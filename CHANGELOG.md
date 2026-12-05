@@ -32,5 +32,17 @@ First public release.
 
 - Classical key exchange in a project whose own code ships a hybrid costs half (`kex_hybrid_available_factor`).
 - `golang.org/x/crypto` is no longer "upgrade for PQ" when `x/crypto/ssh`, the only package with PQ, is not imported.
+- C and C++ include gates follow the project's own headers, so libraries included only from a private header (oqs-provider, libssh2) are detected.
+
+### Security hardening before release (from the 2026-12-05 review)
+
+- `--no-repo-config` also ignores `.gitignore` files, which could otherwise hide tracked code. The action turns it on by default for pull requests from forks (`repo-config: auto`).
+- Removed the unused `fail_on` key from `.qready.yml`. `--fail-on` stays a CLI and action input, so a pull request cannot relax its own gate.
+- Repository config and `.git` metadata are read only as regular, non-symlinked files under a size cap.
+- Line handling is linear in file size, so crafted files can't make a scan quadratic. Clones time out (`scan <url>` after 15 minutes, `batch --repo-timeout`, default 30 minutes).
+- Terminal output strips control characters and bidi overrides from repository text. Markdown escapes HTML, links, mentions and table pipes.
+- Key redaction also covers key blocks past the start of a file, PGP private key blocks, and raw hex or base64 keys.
+- A `--tls-target` that cannot be probed exits 2 instead of 0.
+- The action's attestation check is pinned to the release workflow and tag.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
