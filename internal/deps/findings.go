@@ -44,7 +44,7 @@ func depRank(d model.Dependency) int {
 	if d.Direct {
 		r += 4
 	}
-	if IsExactVersion(d.Version) {
+	if isExactFor(d.Ecosystem, d.Version) {
 		r += 2
 	}
 	if d.Version != "" {
@@ -88,7 +88,7 @@ func Findings(all []model.Dependency, db *DB) []model.Finding {
 		best := g.deps[0]
 		direct, allDev, directKnown := false, true, false
 		for _, d := range g.deps {
-			if depRank(d) > depRank(best) {
+			if betterDep(d, best) {
 				best = d
 			}
 			direct = direct || d.Direct
@@ -110,9 +110,30 @@ func Findings(all []model.Dependency, db *DB) []model.Finding {
 	return out
 }
 
+// betterDep reports whether a should represent its group instead of b: the
+// higher depRank wins. On a tie (several copies of a library nested in one
+// lockfile, two versions in a Cargo.lock) the lowest version wins, the
+// conservative choice since it is installed too; then manifest and line, so
+// the pick never depends on map order.
+func betterDep(a, b model.Dependency) bool {
+	if ra, rb := depRank(a), depRank(b); ra != rb {
+		return ra > rb
+	}
+	if c := CompareFor(a.Ecosystem, a.Version, b.Version); c != 0 {
+		return c < 0
+	}
+	if a.Version != b.Version {
+		return a.Version < b.Version
+	}
+	if a.Manifest != b.Manifest {
+		return a.Manifest < b.Manifest
+	}
+	return a.Line < b.Line
+}
+
 func finding(lib *Lib, d model.Dependency, direct, dev, directKnown bool) model.Finding {
 	ver := d.Version
-	exact := ver != "" && (IsExactVersion(ver) || IsLockfile(d.Manifest))
+	exact := ver != "" && (isExactFor(d.Ecosystem, ver) || IsLockfile(d.Manifest))
 	f := model.Finding{
 		Symbol:   d.Ecosystem + ":" + d.Name,
 		Params:   ver,
@@ -163,20 +184,34 @@ func finding(lib *Lib, d model.Dependency, direct, dev, directKnown bool) model.
 			f.Algorithm = pqAlgs
 			f.Message = fmt.Sprintf("depends on %s (%s); version not resolved, %s available from %s%s",
 				d.Name, classical, pqAlgs, lib.PQSince, suffix)
-		case exact && CompareVersions(ver, lib.PQSince) < 0:
+		case exact && CompareFor(d.Ecosystem, ver, lib.PQSince) < 0:
 			f.RuleID = "QR401"
 			f.Message = fmt.Sprintf("depends on %s (%s); %s available from %s%s", shown, classical, pqAlgs, lib.PQSince, suffix)
 			f.Fix.Library = fmt.Sprintf("%s >= %s", d.Name, lib.PQSince)
 		case exact:
 			f.RuleID, f.Algorithm = "QR402", pqAlgs
 			f.Message = fmt.Sprintf("depends on %s: %s available in this version (since %s)%s", shown, pqAlgs, lib.PQSince, suffix)
-		default: // a range: compare its floor
-			floor := FloorVersion(ver)
-			if floor != "" && CompareVersions(floor, lib.PQSince) >= 0 {
+		default: // a range: compare the lowest version it can resolve to
+			floor, kind := rangeFloor(d.Ecosystem, ver)
+			switch {
+			case kind == rangeUnknown: // a dist-tag, URL or alias: as good as no version
+				f.RuleID, f.Confidence = "QR402", model.ConfLow
+				f.Algorithm = pqAlgs
+				f.Message = fmt.Sprintf("depends on %s (%s); declared version %q is not a range qready can resolve, %s available from %s%s",
+					d.Name, classical, ver, pqAlgs, lib.PQSince, suffix)
+			case kind == rangeUnbounded:
+				// "<49" or "*": the range may resolve below the first
+				// PQ-capable release, but a resolver picks the newest allowed
+				// version, which usually is not. LOW, not MEDIUM.
+				f.RuleID, f.Confidence = "QR401", model.ConfLow
+				f.Message = fmt.Sprintf("depends on %s (%s): declared range has no lower bound and may resolve below %s, the first release with %s%s",
+					shown, classical, lib.PQSince, pqAlgs, suffix)
+				f.Fix.Library = fmt.Sprintf("%s >= %s", d.Name, lib.PQSince)
+			case CompareFor(d.Ecosystem, floor, lib.PQSince) >= 0:
 				f.RuleID, f.Algorithm = "QR402", pqAlgs
 				f.Message = fmt.Sprintf("depends on %s: declared range allows only PQ-capable releases (%s since %s)%s",
 					shown, pqAlgs, lib.PQSince, suffix)
-			} else {
+			default:
 				f.RuleID = "QR401"
 				f.Message = fmt.Sprintf("depends on %s (%s): declared range is not locked and may resolve below %s, the first release with %s%s",
 					shown, classical, lib.PQSince, pqAlgs, suffix)

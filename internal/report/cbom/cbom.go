@@ -265,12 +265,15 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 	}
 
 	// 2. Dependency findings: remember which algorithms each library exposes.
-	provides := map[string][]string{} // ecosystem:name -> algorithm names
+	// Findings are per manifest directory: x/crypto v0.20.0 in svc-a (QR401,
+	// classical) must not inherit svc-b's v0.40.0 (QR402, ML-KEM).
+	provides := map[string][]string{} // depProvidesKey(dir, ecosystem:name) -> algorithm names
 	for _, f := range r.Findings {
 		if f.Suppressed || f.Tier != model.TierDependency || f.Symbol == "" {
 			continue
 		}
-		provides[f.Symbol] = append(provides[f.Symbol], splitAlgs(f.Algorithm)...)
+		k := depProvidesKey(f.Loc.File, f.Symbol)
+		provides[k] = append(provides[k], splitAlgs(f.Algorithm)...)
 	}
 	// A library provides the algorithm in general, not a specific key or
 	// parameter set seen in code: point at the bare per-algorithm asset.
@@ -1042,15 +1045,27 @@ func (b *builder) libraries(deps []model.Dependency, provides map[string][]strin
 		comps = append(comps, c)
 		de := dependency{Ref: c.BOMRef}
 		set := map[string]bool{}
-		for _, alg := range provides[l.d.Ecosystem+":"+l.d.Name] {
-			if a := b.assets[key(alg, "")]; a != nil {
-				set[a.ref] = true
+		for m := range l.manifests {
+			for _, alg := range provides[depProvidesKey(m, l.d.Ecosystem+":"+l.d.Name)] {
+				if a := b.assets[key(alg, "")]; a != nil {
+					set[a.ref] = true
+				}
 			}
 		}
 		de.Provides = sortedKeys(set)
 		depEntries = append(depEntries, de)
 	}
 	return comps, depEntries
+}
+
+// depProvidesKey identifies a dependency finding: one per library per
+// manifest directory.
+func depProvidesKey(manifest, symbol string) string {
+	dir := "."
+	if i := strings.LastIndexByte(manifest, '/'); i >= 0 {
+		dir = manifest[:i]
+	}
+	return dir + "\x00" + symbol
 }
 
 func splitGroup(d model.Dependency) (string, string) {

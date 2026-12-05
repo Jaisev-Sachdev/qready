@@ -96,9 +96,82 @@ func TestParsePackageLockV3(t *testing.T) {
 func TestParsePackageLockV1(t *testing.T) {
 	check(t, parseFixture(t, "npm-v1/package-lock.json"), EcoNPM, []want{
 		{"elliptic", "6.5.4", 5, true, false},
-		{"bn.js", "4.12.0", 0, false, false},
+		{"bn.js", "4.12.0", 9, false, false}, // its own entry, not elliptic's "requires" on line 7
 		{"node-forge", "1.3.1", 12, true, true},
 	})
+}
+
+// lockfileVersion 1: a package is located on its own entry, a hoisted
+// package that others require is not called direct, and the pick among
+// nested copies does not depend on map iteration order.
+func TestParsePackageLockV1Requires(t *testing.T) {
+	src := `{
+  "lockfileVersion": 1,
+  "dependencies": {
+    "aaa": {
+      "version": "1.0.0",
+      "requires": {
+        "jose": "^4.0.0"
+      }
+    },
+    "jose": {
+      "version": "4.15.0"
+    }
+  }
+}`
+	got, err := Parse("package-lock.json", []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, got, EcoNPM, []want{
+		{"aaa", "1.0.0", 4, true, false},
+		{"jose", "4.15.0", 10, false, false},
+	})
+
+	nested := `{
+  "lockfileVersion": 1,
+  "dependencies": {
+    "a": {"version": "1.0.0", "dependencies": {"jose": {"version": "6.1.0"}}},
+    "b": {"version": "1.0.0", "dependencies": {"jose": {"version": "4.15.0"}}},
+    "c": {"version": "1.0.0"}, "d": {"version": "1.0.0"}, "e": {"version": "1.0.0"}
+  }
+}`
+	for i := 0; i < 50; i++ {
+		ds, err := Parse("package-lock.json", []byte(nested))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var jose []model.Finding
+		for _, f := range Findings(ds, nil) {
+			if f.Symbol == "npm:jose" {
+				jose = append(jose, f)
+			}
+		}
+		// Both copies are installed: report the lowest, conservatively.
+		if len(jose) != 1 || jose[0].RuleID != "QR401" || jose[0].Params != "4.15.0" || jose[0].Loc.StartLine != 5 {
+			t.Fatalf("run %d: want QR401 jose 4.15.0 at line 5, got %+v", i, jose)
+		}
+	}
+}
+
+func TestParseGoModReplace(t *testing.T) {
+	check(t, parseFixture(t, "gomod-replace/go.mod"), EcoGo, []want{
+		{"golang.org/x/crypto", "v0.40.0", 15, true, false},       // same path, new version
+		{"github.com/cloudflare/circl", "v1.6.1", 8, true, false}, // replace of another version: no effect
+		{"github.com/fork/jwt/v5", "v5.3.0", 17, true, false},     // another module path
+		{"filippo.io/age", "", 18, true, false},                   // local directory: no version claim
+		{"golang.org/x/net", "v0.30.0", 19, false, false},         // exact-version replace beats the wildcard
+	})
+	fs := findingsFor(t, "gomod-replace/go.mod")
+	if f := fs["go:golang.org/x/crypto"]; f.RuleID != "QR402" || f.Confidence != model.ConfHigh || f.Loc.StartLine != 15 {
+		t.Errorf("x/crypto replaced by v0.40.0: want QR402 HIGH at the replace line, got %s/%s line %d: %s", f.RuleID, f.Confidence, f.Loc.StartLine, f.Message)
+	}
+	if f := fs["go:filippo.io/age"]; f.RuleID != "QR402" || f.Confidence != model.ConfLow {
+		t.Errorf("age replaced by a directory: want QR402 LOW (version not resolved), got %s/%s: %s", f.RuleID, f.Confidence, f.Message)
+	}
+	if _, ok := fs["go:github.com/golang-jwt/jwt/v5"]; ok {
+		t.Error("jwt/v5 is replaced by a fork: the fork is what is built")
+	}
 }
 
 func TestParseRequirements(t *testing.T) {

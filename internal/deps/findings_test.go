@@ -170,6 +170,54 @@ func TestFindingsManifestOnlyRange(t *testing.T) {
 	}
 }
 
+// Upper bounds are not floors, "||" takes the lowest alternative, and an npm
+// partial version is a range (review inputs).
+func TestFindingsRanges(t *testing.T) {
+	for _, c := range []struct {
+		file, src string
+		rule      string
+		conf      model.Confidence
+		msg       string
+	}{
+		{"requirements.txt", "cryptography<49\n", "QR401", model.ConfLow, "no lower bound"},
+		{"requirements.txt", "cryptography<=50\n", "QR401", model.ConfLow, "no lower bound"},
+		{"requirements.txt", "cryptography>=48,<50\n", "QR402", model.ConfMedium, "only PQ-capable"},
+		{"requirements.txt", "cryptography~=46.0\n", "QR401", model.ConfMedium, "may resolve below"},
+		{"requirements.txt", "cryptography==48.*\n", "QR402", model.ConfMedium, "only PQ-capable"},
+		{"requirements.txt", "cryptography==1!1.0\n", "QR402", model.ConfHigh, "available in this version"}, // epoch 1 > any epoch-0 release
+		{"package.json", `{"dependencies":{"jose":"<7"}}`, "QR401", model.ConfLow, "no lower bound"},
+		{"package.json", `{"dependencies":{"jose":"^7 || ^5"}}`, "QR401", model.ConfMedium, "may resolve below"},
+		{"package.json", `{"dependencies":{"jose":"^5 || ^7"}}`, "QR401", model.ConfMedium, "may resolve below"},
+		{"package.json", `{"dependencies":{"jose":"^6.1.0 || ^7"}}`, "QR402", model.ConfMedium, "only PQ-capable"},
+		{"package.json", `{"dependencies":{"jose":"6"}}`, "QR401", model.ConfMedium, "may resolve below"},
+		{"package.json", `{"dependencies":{"jose":"6.x"}}`, "QR401", model.ConfMedium, "may resolve below"},
+		{"package.json", `{"dependencies":{"jose":"7"}}`, "QR402", model.ConfMedium, "only PQ-capable"},
+		{"package.json", `{"dependencies":{"jose":"6.1.0"}}`, "QR402", model.ConfHigh, "available in this version"},
+		{"package.json", `{"dependencies":{"jose":"*"}}`, "QR401", model.ConfLow, "no lower bound"},
+		{"package.json", `{"dependencies":{"jose":"latest"}}`, "QR402", model.ConfLow, "not a range"},
+		{"package.json", `{"dependencies":{"jose":"github:panva/jose#v6.1.0"}}`, "QR402", model.ConfLow, "not a range"},
+		{"pom.xml", "<project><dependencies><dependency><groupId>org.bouncycastle</groupId><artifactId>bcprov-jdk18on</artifactId><version>(,1.80]</version></dependency></dependencies></project>",
+			"QR401", model.ConfLow, "no lower bound"},
+		{"pom.xml", "<project><dependencies><dependency><groupId>org.bouncycastle</groupId><artifactId>bcprov-jdk18on</artifactId><version>[1.79,)</version></dependency></dependencies></project>",
+			"QR402", model.ConfMedium, "only PQ-capable"},
+		{"pom.xml", "<project><dependencies><dependency><groupId>org.bouncycastle</groupId><artifactId>bcprov-jdk18on</artifactId><version>[1.70,1.75],[1.80,)</version></dependency></dependencies></project>",
+			"QR401", model.ConfMedium, "may resolve below"},
+	} {
+		ds, err := Parse(c.file, []byte(c.src))
+		if err != nil || len(ds) != 1 {
+			t.Fatalf("%s %s: %v %+v", c.file, c.src, err, ds)
+		}
+		fs := Findings(ds, nil)
+		if len(fs) != 1 {
+			t.Fatalf("%s %q: %d findings", c.file, ds[0].Version, len(fs))
+		}
+		f := fs[0]
+		if f.RuleID != c.rule || f.Confidence != c.conf || !strings.Contains(f.Message, c.msg) {
+			t.Errorf("%s %q: got %s/%s %q, want %s/%s containing %q", c.file, ds[0].Version, f.RuleID, f.Confidence, f.Message, c.rule, c.conf, c.msg)
+		}
+	}
+}
+
 func TestFindingsPython(t *testing.T) {
 	got := findingsFor(t, "py/requirements.txt")
 	expect(t, got, map[string]wantF{

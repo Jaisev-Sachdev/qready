@@ -622,6 +622,11 @@ func cmdPrecision(args []string, stdout io.Writer) (int, error) {
 	if err != nil {
 		return exitError, err
 	}
+	if um := precision.Unmatched(ls, fsx); len(um) > 0 {
+		// fs.Output() is os.Stderr: this command gets no stderr writer.
+		fmt.Fprintln(fs.Output(), strings.TrimSpace(fmt.Sprintf("%d labels matched no finding (fingerprint changed or finding gone); first: %s %s",
+			len(um), um[0].Fingerprint, um[0].Repo)))
+	}
 	rows := precision.Compute(ls, fsx)
 	if *format == "json" {
 		enc := json.NewEncoder(stdout)

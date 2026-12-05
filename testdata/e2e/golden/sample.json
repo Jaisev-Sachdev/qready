@@ -95,7 +95,7 @@
         "snippet": "FROM debian:bookworm-slim"
       },
       "context": "prod",
-      "fingerprint": "1d9286ab112c53d9bbc18a88"
+      "fingerprint": "54b32279acfae5320d430e64"
     },
     {
       "rule_id": "QR500",
@@ -120,7 +120,7 @@
       },
       "context": "prod",
       "language": "go",
-      "fingerprint": "ed271b87a3678e738e807273",
+      "fingerprint": "2da5ddf433f8eca1f10a0123",
       "overridden": true
     },
     {
@@ -148,7 +148,7 @@
       },
       "context": "prod",
       "language": "go",
-      "fingerprint": "8ac229d94ce948cabbbc0e0a"
+      "fingerprint": "157ff2d03df28425ac5a7751"
     },
     {
       "rule_id": "QR400",
@@ -175,7 +175,7 @@
       },
       "context": "prod",
       "language": "go",
-      "fingerprint": "a777a7fa4c75b674e06f444f"
+      "fingerprint": "b8cf769dcc6b16797842707a"
     },
     {
       "rule_id": "QR200",
@@ -514,7 +514,7 @@
       },
       "context": "prod",
       "language": "javascript",
-      "fingerprint": "777f3f5bdcd4953833f49d7c"
+      "fingerprint": "6ef90fe40cd2a68a1897750e"
     },
     {
       "rule_id": "QR401",
@@ -543,7 +543,7 @@
       },
       "context": "prod",
       "language": "javascript",
-      "fingerprint": "10fac8c19da55fa79329b006"
+      "fingerprint": "b19b4442c675c8bffee767ae"
     },
     {
       "rule_id": "QR301",

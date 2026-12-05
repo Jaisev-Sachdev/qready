@@ -12,8 +12,13 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/testutil"
 )
 
-func fnd(rule, alg, file string, line int, tier model.Tier) model.Finding {
-	return testutil.Finding(rule, alg, "", file, line, "go", tier, model.ConfHigh)
+func fnd(rule, alg, file string, line int, tier model.Tier) RepoFinding {
+	return RepoFinding{Finding: testutil.Finding(rule, alg, "", file, line, "go", tier, model.ConfHigh)}
+}
+
+func inRepo(repo string, f RepoFinding) RepoFinding {
+	f.Repo = repo
+	return f
 }
 
 func TestComputeAndTable(t *testing.T) {
@@ -30,7 +35,7 @@ func TestComputeAndTable(t *testing.T) {
 		{Fingerprint: "gone", Label: "TP"},
 	}
 	// a appears twice (two scans of the same repo): counted once.
-	rows := Compute(labels, []model.Finding{a, a, b, c, d, e})
+	rows := Compute(labels, []RepoFinding{a, a, b, c, d, e})
 	want := []Row{
 		{Family: "QR1xx", Tier: "ast", TP: 1, FP: 1, Precision: 0.5},
 		{Family: "QR2xx", Tier: "ast", TP: 1, Unlabeled: 1, Precision: 1},
@@ -58,7 +63,7 @@ func TestComputeAndTable(t *testing.T) {
 		}
 	}
 
-	um := Unmatched(labels, []model.Finding{a, b, c, d, e})
+	um := Unmatched(labels, []RepoFinding{a, b, c, d, e})
 	if len(um) != 1 || um[0].Fingerprint != "gone" {
 		t.Errorf("Unmatched = %+v, want the one stale label", um)
 	}
@@ -104,7 +109,8 @@ func TestReadFindings(t *testing.T) {
 	hidden.Hidden, hidden.Context = true, model.CtxTest
 
 	r := testutil.Result()
-	r.Findings = []model.Finding{a, hidden}
+	r.Target.Name = "local-checkout"
+	r.Findings = []model.Finding{a.Finding, hidden.Finding}
 	b, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +119,7 @@ func TestReadFindings(t *testing.T) {
 	if err := os.WriteFile(scanJSON, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	line, _ := json.Marshal(map[string]any{"repo": "o__r", "findings": []model.Finding{a}})
+	line, _ := json.Marshal(map[string]any{"repo": "o__r", "findings": []model.Finding{a.Finding}})
 	dataset := filepath.Join(dir, "data.jsonl")
 	if err := os.WriteFile(dataset, append(append(line, '\n'), '\n'), 0o644); err != nil {
 		t.Fatal(err)
@@ -124,6 +130,55 @@ func TestReadFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(fs) != 2 || fs[0].Fingerprint != a.Fingerprint || fs[1].Fingerprint != a.Fingerprint {
-		t.Errorf("want the visible finding from the scan and the dataset line, got %d findings", len(fs))
+		t.Fatalf("want the visible finding from the scan and the dataset line, got %d findings", len(fs))
+	}
+	if fs[0].Repo != "local-checkout" || fs[1].Repo != "o__r" {
+		t.Errorf("repos = %q, %q; want the scan's target name and the dataset's repo", fs[0].Repo, fs[1].Repo)
+	}
+}
+
+// The same finding (same fingerprint) in two repos is two findings, and a
+// label naming a repo applies to that repo only (review input).
+func TestCrossRepoLabels(t *testing.T) {
+	gomod := fnd("QR500", "X25519MLKEM768", "go.mod", 3, model.TierPosture)
+	a, b := inRepo("org__a", gomod), inRepo("org__b", gomod)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "batch.jsonl")
+	var lines []byte
+	for _, f := range []RepoFinding{a, b} {
+		l, _ := json.Marshal(map[string]any{"repo": f.Repo, "findings": []model.Finding{f.Finding}})
+		lines = append(append(lines, l...), '\n')
+	}
+	if err := os.WriteFile(p, lines, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs, err := ReadFindings([]string{p})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rows := Compute([]Label{{Fingerprint: gomod.Fingerprint, Label: "FP", Repo: "org__a"}}, fs)
+	want := Row{Family: "QR5xx", Tier: "posture", FP: 1, Unlabeled: 1, Precision: 0}
+	if len(rows) != 1 || rows[0] != want {
+		t.Errorf("repo label: rows = %+v, want %+v", rows, want)
+	}
+	// A label without a repo applies in every repo; a repo label wins over it.
+	rows = Compute([]Label{
+		{Fingerprint: gomod.Fingerprint, Label: "TP"},
+		{Fingerprint: gomod.Fingerprint, Label: "FP", Repo: "org__b"},
+	}, fs)
+	want = Row{Family: "QR5xx", Tier: "posture", TP: 1, FP: 1, Precision: 0.5}
+	if len(rows) != 1 || rows[0] != want {
+		t.Errorf("repo-less + repo label: rows = %+v, want %+v", rows, want)
+	}
+
+	labels := []Label{
+		{Fingerprint: gomod.Fingerprint, Label: "TP", Repo: "org__a"},
+		{Fingerprint: gomod.Fingerprint, Label: "TP", Repo: "org__c"}, // no such repo scanned
+		{Fingerprint: gomod.Fingerprint, Label: "TP"},
+	}
+	um := Unmatched(labels, fs)
+	if len(um) != 1 || um[0].Repo != "org__c" {
+		t.Errorf("Unmatched = %+v, want only the org__c label", um)
 	}
 }

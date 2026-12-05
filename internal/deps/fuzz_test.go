@@ -47,6 +47,8 @@ func FuzzCompareVersions(f *testing.F) {
 	for _, s := range [][2]string{
 		{"1.2.3", "1.2.3"}, {"1.0.0-rc1", "1.0.0"}, {"1.0.post1", "1.0.1"}, {"1:9.2p1-2", "9.2p1"},
 		{"1.0-SNAPSHOT", "1.0-rc1"}, {"v0.38.0", "0.38"}, {"20240101120000", "9"}, {"", "x"},
+		{"1!1.0", "2.0"}, {"v1.2.4-0.20210101000000-abcdef123456", "v1.2.4"}, {"^7 || ^5", "<49"},
+		{"(,1.80],[2.0,)", "~=48.0, !=48.1"},
 	} {
 		f.Add(s[0], s[1])
 	}
@@ -58,7 +60,15 @@ func FuzzCompareVersions(f *testing.F) {
 		if CompareVersions(a, a) != 0 {
 			t.Fatalf("CompareVersions(%q, %q) != 0", a, a)
 		}
-		_ = FloorVersion(a)
+		for _, eco := range []string{EcoGo, EcoNPM, EcoPyPI, EcoMaven, EcoCargo} {
+			ab, ba := CompareFor(eco, a, b), CompareFor(eco, b, a)
+			if ab < -1 || ab > 1 || ab != -ba || CompareFor(eco, a, a) != 0 {
+				t.Fatalf("CompareFor(%s, %q, %q) = %d, reverse = %d", eco, a, b, ab, ba)
+			}
+			if f, k := rangeFloor(eco, a); (k == rangeFloored) != (f != "") {
+				t.Fatalf("rangeFloor(%s, %q) = %q, %d", eco, a, f, k)
+			}
+		}
 		if IsExactVersion(a) && strings.ContainsAny(strings.TrimSpace(a), "^~<>*| ") {
 			t.Fatalf("IsExactVersion(%q) accepted a range", a)
 		}

@@ -128,6 +128,41 @@ func TestDockerfileHeredocAndEscape(t *testing.T) {
 	dockerCheck(t, "escape", src, nil)
 }
 
+// BuildKit skips blank lines inside a continuation, so the pin after one
+// still belongs to the RUN.
+func TestDockerfileBlankLineInContinuation(t *testing.T) {
+	src := "FROM debian:12-slim\nRUN apt-get update && apt-get install -y \\\n\n    libssl3=3.5.1-1 \\\n    curl\n"
+	dockerCheck(t, "blank-continuation", src, []dockerWant{
+		{"QR502", "X25519MLKEM768", 4, model.ConfMedium, "pinned libssl3 3.5.1-1"},
+	})
+}
+
+// $((1<<n)) and <<< here-strings are not heredocs: the final FROM is still
+// read. Several heredocs in one RUN are read in order.
+func TestDockerfileHeredocWords(t *testing.T) {
+	src := "FROM golang:1.24 AS build\nSHELL [\"/bin/bash\", \"-c\"]\nRUN grep -q x <<<\"$(go env)\" && echo $((1<<n))\nFROM debian:12-slim\n"
+	dockerCheck(t, "arith", src, []dockerWant{
+		{"QR503", "TLS-groups", 4, model.ConfMedium, "OpenSSL 3.0"},
+	})
+	src = "FROM debian:12\nRUN <<A cat && bash <<-\"B\"\necho hi\nA\napt-get install -y libssl3=3.5.1-1\nB\nUSER nobody\n"
+	dockerCheck(t, "two-heredocs", src, []dockerWant{
+		{"QR502", "X25519MLKEM768", 5, model.ConfMedium, "pinned libssl3 3.5.1-1"},
+	})
+}
+
+// ENV set in a parent stage is part of its image and reaches FROM <stage>;
+// ARG does not outlive its stage.
+func TestDockerfileEnvInherited(t *testing.T) {
+	src := "FROM debian:13 AS base\nENV SSLV=3.0.11-1\nFROM base\nRUN apt-get install -y libssl3=${SSLV}\n"
+	dockerCheck(t, "env-inherited", src, []dockerWant{
+		{"QR503", "TLS-groups", 4, model.ConfMedium, "pinned libssl3 3.0.11-1"},
+	})
+	src = "FROM debian:13 AS base\nARG SSLV=3.0.11-1\nFROM base\nRUN apt-get install -y libssl3=${SSLV}\n"
+	dockerCheck(t, "arg-not-inherited", src, []dockerWant{
+		{"QR502", "X25519MLKEM768", 1, model.ConfMedium, "OpenSSL 3.5"},
+	})
+}
+
 func TestDockerNormRefAndGlob(t *testing.T) {
 	for in, want := range map[string]string{
 		"debian:12":                         "debian:12",

@@ -109,6 +109,42 @@ func GoMinor(v string) int {
 	return n
 }
 
+// hasMLKEMDirective reports //go:debug settings that can change tlsmlkem.
+func hasMLKEMDirective(goDebug map[string]string) bool {
+	_, tls := goDebug["tlsmlkem"]
+	_, def := goDebug["default"]
+	return tls || def
+}
+
+// mlkemOffBy resolves tlsmlkem the way cmd/go builds a program's default
+// GODEBUG: the main module's godebug lines, overridden key by key by the
+// main package's //go:debug directives (file may be nil); an explicit
+// tlsmlkem wins, otherwise default=go1.N sets the baseline, and tlsmlkem
+// defaults to 0 before Go 1.24. It returns the setting that turns hybrid
+// ML-KEM off ("tlsmlkem=0" or "default=go1.23"), or "", and whether that
+// setting came from the file.
+func mlkemOffBy(mod, file map[string]string) (string, bool) {
+	get := func(k string) (string, bool, bool) {
+		if v, ok := file[k]; ok {
+			return v, true, true
+		}
+		v, ok := mod[k]
+		return v, ok, false
+	}
+	if v, ok, inFile := get("tlsmlkem"); ok {
+		if v == "0" {
+			return "tlsmlkem=0", inFile
+		}
+		return "", false
+	}
+	if v, ok, inFile := get("default"); ok {
+		if n := GoMinor(v); n >= 0 && n < 24 {
+			return "default=" + v, inFile
+		}
+	}
+	return "", false
+}
+
 // Packages that terminate or originate TLS through crypto/tls.
 var indirectTLS = []string{
 	"net/http", "net/smtp", "google.golang.org/grpc/credentials", "github.com/quic-go/quic-go",
@@ -167,8 +203,11 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 				}
 			}
 		}
-		if f.GoDebug["tlsmlkem"] == "0" {
-			s.disabledAt = append(s.disabledAt, f.Rel)
+		if hasMLKEMDirective(f.GoDebug) {
+			// A cause that comes from go.mod is reported once, below.
+			if why, inFile := mlkemOffBy(m.Godebug, f.GoDebug); inFile {
+				s.disabledAt = append(s.disabledAt, f.Rel+" (//go:debug "+why+")")
+			}
 		}
 	}
 	for _, f := range findings {
@@ -218,8 +257,9 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 			Params:     "go " + m.GoVersion,
 			Loc:        model.Location{File: m.Rel, StartLine: m.GoLine, EndLine: m.GoLine, Snippet: "go " + m.GoVersion},
 		}
-		if v, ok := m.Godebug["tlsmlkem"]; ok && v == "0" {
-			s.disabledAt = append(s.disabledAt, fmt.Sprintf("%s:%d (godebug block)", m.Rel, m.GodebugLine["tlsmlkem"]))
+		if why, _ := mlkemOffBy(m.Godebug, nil); why != "" {
+			key, _, _ := strings.Cut(why, "=")
+			s.disabledAt = append(s.disabledAt, fmt.Sprintf("%s:%d (godebug %s)", m.Rel, m.GodebugLine[key], why))
 		}
 		switch {
 		case minor >= 24:
@@ -235,7 +275,7 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 			if len(s.disabledAt) > 0 {
 				sort.Strings(s.disabledAt)
 				f.Overridden = true
-				f.Message += "; disabled by tlsmlkem=0 at " + strings.Join(s.disabledAt, ", ")
+				f.Message += "; hybrid ML-KEM disabled (tlsmlkem=0) at " + strings.Join(s.disabledAt, ", ")
 			}
 			if len(s.overriddenAt) > 0 {
 				sort.Strings(s.overriddenAt)

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -390,11 +391,17 @@ func timeline(fs []model.Finding) ([]tlItem, []footnote, string) {
 	return items, notes, note
 }
 
+// depStatusKey identifies a dependency finding: one per library per manifest
+// directory (svc-a/go.mod and svc-b/go.mod each get their own).
+func depStatusKey(manifest, symbol string) string {
+	return path.Dir(manifest) + "\x00" + symbol
+}
+
 func deps(r *model.Result) []depRow {
 	status := map[string]model.Finding{}
 	for _, f := range r.Findings {
 		if f.Tier == model.TierDependency && f.Symbol != "" && !f.Suppressed {
-			status[f.Symbol] = f
+			status[depStatusKey(f.Loc.File, f.Symbol)] = f
 		}
 	}
 	rows := make([]depRow, 0, len(r.Dependencies))
@@ -411,7 +418,7 @@ func deps(r *model.Result) []depRow {
 			kind += ", dev"
 		}
 		dr := depRow{Ecosystem: d.Ecosystem, Name: d.Name, Version: d.Version, Manifest: m, Kind: kind}
-		if f, ok := status[d.Ecosystem+":"+d.Name]; ok {
+		if f, ok := status[depStatusKey(d.Manifest, d.Ecosystem+":"+d.Name)]; ok {
 			dr.RuleID = f.RuleID
 			dr.Status = f.Title
 			if dr.Status == "" {

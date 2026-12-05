@@ -966,7 +966,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "1d9286ab112c53d9bbc18a88"
+            "qreadyFingerprint/v1": "54b32279acfae5320d430e64"
           },
           "properties": {
             "algorithm": "TLS-groups",
@@ -1004,7 +1004,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "ed271b87a3678e738e807273"
+            "qreadyFingerprint/v1": "2da5ddf433f8eca1f10a0123"
           },
           "properties": {
             "algorithm": "X25519MLKEM768",
@@ -1040,7 +1040,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "8ac229d94ce948cabbbc0e0a"
+            "qreadyFingerprint/v1": "157ff2d03df28425ac5a7751"
           },
           "properties": {
             "algorithm": "RSA/ECDSA/Ed25519",
@@ -1076,7 +1076,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "a777a7fa4c75b674e06f444f"
+            "qreadyFingerprint/v1": "b8cf769dcc6b16797842707a"
           },
           "properties": {
             "algorithm": "X25519/Ed25519/SSH-key/ECDH",
@@ -1435,7 +1435,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "777f3f5bdcd4953833f49d7c"
+            "qreadyFingerprint/v1": "6ef90fe40cd2a68a1897750e"
           },
           "properties": {
             "algorithm": "RSA/ECDSA",
@@ -1471,7 +1471,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "10fac8c19da55fa79329b006"
+            "qreadyFingerprint/v1": "b19b4442c675c8bffee767ae"
           },
           "properties": {
             "algorithm": "RSA/ECDSA/Ed25519/ECDH/X25519",
