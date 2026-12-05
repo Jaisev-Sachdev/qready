@@ -22,7 +22,7 @@ func schema(t *testing.T) *jsonschema.Schema {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	doc, err := jsonschema.UnmarshalJSON(fh)
 	if err != nil {
 		t.Fatal(err)
@@ -111,5 +111,46 @@ func TestProbeFindingsExcluded(t *testing.T) {
 		if strings.HasPrefix(res.Locations[0].PhysicalLocation.ArtifactLocation.URI, "tls://") {
 			t.Fatal("probe findings have no source location and must not be in SARIF")
 		}
+	}
+}
+
+// Artifact URIs are relative URI references: each path segment is
+// percent-encoded, slashes are kept, the fingerprint is untouched.
+func TestArtifactURIEncoded(t *testing.T) {
+	for in, want := range map[string]string{
+		"src/main.go":                 "src/main.go",
+		"my dir/a#b%20c/package.json": "my%20dir/a%23b%2520c/package.json",
+		"q?x/über.go":                 "q%3Fx/%C3%BCber.go",
+		"a:b/c.go":                    "a%3Ab/c.go",
+		"weird;name,x/[1]+@&=$.go":    "weird%3Bname%2Cx/%5B1%5D+@&=$.go",
+	} {
+		if got := relURI(in); got != want {
+			t.Errorf("relURI(%q) = %q, want %q", in, got, want)
+		}
+	}
+	r := testutil.Result()
+	f := r.Findings[0]
+	f.Loc.File = "my dir/a#b%20c/package.json"
+	r.Findings = []model.Finding{f}
+	res := Build(r, ruleset.Default(), Options{}).Runs[0].Results
+	if len(res) != 1 {
+		t.Fatalf("results = %d", len(res))
+	}
+	if uri := res[0].Locations[0].PhysicalLocation.ArtifactLocation.URI; uri != "my%20dir/a%23b%2520c/package.json" {
+		t.Errorf("uri = %q", uri)
+	}
+	if res[0].PartialFingerprints["qreadyFingerprint/v1"] != f.Fingerprint {
+		t.Error("partialFingerprints must stay the finding's fingerprint")
+	}
+	var buf bytes.Buffer
+	if err := Write(&buf, r, ruleset.Default(), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	var doc any
+	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := schema(t).Validate(doc); err != nil {
+		t.Errorf("schema: %v", err)
 	}
 }

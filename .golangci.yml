@@ -1,0 +1,26 @@
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      # Terminal and report text: a failed write to stdout, stderr or an
+      # in-memory buffer has no useful recovery. Writes to files are checked
+      # at Close/Flush instead, which is where a full disk shows up.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    rules:
+      # The Go AST tier resolves identifiers per file without type
+      # information, using the parser's ast.Object scopes (see the comment
+      # on fileCtx.reassigned). Standalone staticcheck reads the
+      # //lint:ignore directives there; golangci-lint needs this.
+      - path: internal/detect/golang/golang.go
+        linters: [staticcheck]
+        text: "SA1019: go/ast.Object has been deprecated"
+
+issues:
+  # Show every instance, not the first three of each kind.
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -5,12 +5,22 @@ qready is a static inventory and posture tool. It is useful because it is honest
 ## Detection
 
 - **Wrappers and indirection.** Detection is per file. A project that hides `rsa.GenerateKey` behind its own `crypto.NewSigner()` gets a finding at the wrapper, not at each caller. Interface dispatch, reflection, dependency injection and config-driven algorithm selection (`getInstance(config.get("alg"))`) are not followed. Constants are resolved only within one file.
-- **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports. Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. The JavaScript comment stripper does not recognise regex literals, so a regex containing `//` can hide the rest of that line.
+- **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports (for C and C++, also includes reached through the project's own headers). Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. The JavaScript comment stripper does not recognise regex literals, so a regex containing `//` can hide the rest of that line. Code inside `#if 0` blocks is still scanned, and `.h` files are read as C, so C++ raw strings in headers are not recognised.
 - **Languages not covered.** Rust, C#, Kotlin, Swift, Ruby, PHP, Scala, Elixir and others have no source tier in v0.1. Rust is covered through `Cargo.lock` only. The Visibility verdict reports the share of files qready could not analyse, so a "protected" verdict on a mostly-Rust repository says little.
-- **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`), the finding says "key type unresolved" and names the most likely family.
+- **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`, libgcrypt's `gcry_pk_sign`), the finding says "key type unresolved" and names the most likely family.
 - **Git subtrees and copied-in libraries.** Only conventional vendor directories (`vendor/`, `third_party/`, `node_modules/`, `deps/` and similar) count as vendored. A subtree like bitcoin's `src/secp256k1/` is scored as the project's own code. Use `exclude_paths` in `.qready.yml` if that is wrong for you.
 - **Protocol-mandated primitives.** A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet. It also cannot tell that a call such as `box.SealAnonymous` is required by a third-party API (GitHub's secrets endpoint).
 - **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.
+
+## Untrusted pull requests
+
+`--no-repo-config` (the action's default for pull requests from forks) stops a pull request from configuring away its own findings: `.qready.yml`, `.gitignore` files and inline `qready:ignore` are all ignored. Git ignores only untracked files, so a `.gitignore` entry never removes shipped code; it only hides it from a scanner that honours it. What `--no-repo-config` does not close:
+
+- **Path and content heuristics.** Files under `vendor/`, `third_party/`, `testdata/`, test paths and docs are scored as non-production, and so are files that declare themselves generated. Files over the size cap (2 MiB) and files that look binary (a NUL byte in the first 8,000 bytes) are skipped. A pull request can move code into such a path or add such a header. The report's footer counts what was omitted, and `--include-tests` scans tests and docs.
+- **Baselines.** With `fail-on: new`, the baseline file decides what counts as new. Generate it from the base branch in a job the pull request cannot change, not from a file in the pull request's own tree.
+- **Build output.** Without `.gitignore`, anything earlier workflow steps wrote into the workspace (other than `node_modules/` and similar vendor directories) is scanned too. Run qready before build steps.
+
+Repository files are read as data and never executed. Symlinks are never followed, and `.gitignore`, `.qready.yml` and the `.git` metadata are read only if they are regular files under a size cap, so a link to `/dev/zero` cannot hang a CI job. Text from the scanned tree (paths, snippets, library names) is stripped of control characters in terminal output and escaped in Markdown.
 
 ## Posture
 

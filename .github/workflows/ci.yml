@@ -32,6 +32,13 @@ jobs:
       - run: go vet ./...
       - name: staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      - name: actionlint (workflows)
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yml
+      - name: Action shell steps parse
+        run: |
+          awk '/^      run: \|/{f=1; n++; next} f && /^    - name:/{f=0} f && /^      [a-z]/{f=0} f{sub(/^        /,""); print > ("step" n ".sh")}' action/action.yml
+          for s in step*.sh; do bash -n "$s"; done
+          rm -f step*.sh
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
@@ -53,7 +60,11 @@ jobs:
           go-version-file: go.mod
       - name: Detector tiers (AST must be available with cgo)
         shell: bash
-        run: go run ./cmd/qready version | tee /dev/stderr | grep -q 'python=ast'
+        # (no `tee /dev/stderr`: it does not exist in Git Bash on Windows)
+        run: |
+          out="$(go run ./cmd/qready version)"
+          echo "$out"
+          grep -q 'python=ast' <<<"$out"
       - name: Test
         run: go test ./...
       - name: Race

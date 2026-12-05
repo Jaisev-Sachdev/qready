@@ -62,6 +62,18 @@ These are hypotheses the scan was meant to confirm or reject (spec §9.2). They 
 - **cosign `box.SealAnonymous`** encrypts a secret for the GitHub Actions secrets API, which requires a libsodium sealed box. The project cannot switch it alone.
 - **OpenSSH at 100**: the +15 credits absorb the penalties for 19 classical signing paths. The SIG verdict ("migrate") carries that information. The number does not.
 
+## Follow-up: the full seed list, before and after the review fixes
+
+Later the same day, all 40 repositories in `lists/seed.yaml` were scanned midway through the review, then scanned again at the same commits once all the review fixes were in. The list was still not frozen, so these are not headline numbers either. 26 results were unchanged. The 14 that changed:
+
+- **Intended fixes.**
+  - oqs-provider includes liboqs only through a private header. It now gets PQ credit: 6 PQ key-exchange and 30 PQ signature findings in place of 7 classical ones (87 → 100).
+  - libssh2 went from 3 to 30 findings. Its classical ECDH and DH key exchange and its signatures now show next to the ML-KEM key exchange (100 → 98).
+  - In tailscale, a classical `CurvePreferences` pin in a debug command no longer marks the whole module "hybrid default overridden". Key exchange is still at risk from 16 classical sites (58 → 66).
+  - In cloudflare/circl and bc-java, Dilithium findings (QR303) moved from key exchange to signatures.
+- **Precision.** OpenSSL went from 226 to 107 findings, OpenVPN from 10 to 3 and s2n-tls from 11 to 6. The removed findings were `EVP_PKEY_*` constants in type checks, `switch` cases and lookup tables. That covers all 12 removed from OpenVPN and s2n-tls, and the 45 of OpenSSL's 127 that were reviewed. OpenSSL's 8 new findings are real key operations (`DH_compute_key`, `EVP_PKEY_assign`).
+- **New coverage.** gnupg went from 0 to 73 findings through the libgcrypt rules, and keepassxc from 1 to 14 through the Botan rules. libgcrypt's `gcry_pk_*` calls take any key type, so those findings say "key type unresolved" and name RSA (see [limitations](limitations.md)). GnuPG also uses them for ECDH.
+
 ## Not covered by this run
 
 - No precision labels yet. The 300 hand labels come after the list is frozen.

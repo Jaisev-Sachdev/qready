@@ -25,6 +25,10 @@ algorithms:
   - {name: ML-KEM,     family: ML-KEM,  primitive: kem,        quantum: pq,     classical_level: 192, nist_quantum_level: 3}
   - {name: ML-DSA,     family: ML-DSA,  primitive: signature,  quantum: pq,     classical_level: 192, nist_quantum_level: 3}
   - {name: SLH-DSA,    family: SLH-DSA, primitive: signature,  quantum: pq,     classical_level: 128, nist_quantum_level: 1}
+  - {name: Falcon,     family: FN-DSA,  primitive: signature,  quantum: pq,     classical_level: 128, nist_quantum_level: 1}
+  - {name: FrodoKEM,   family: FrodoKEM, primitive: kem,       quantum: pq,     classical_level: 128, nist_quantum_level: 1}
+  - {name: HQC,        family: HQC,     primitive: kem,        quantum: pq,     classical_level: 128, nist_quantum_level: 1}
+  - {name: Classic-McEliece, family: Classic-McEliece, primitive: kem, quantum: pq, classical_level: 128, nist_quantum_level: 1}
   - {name: X25519MLKEM768, family: ML-KEM, primitive: kem,    quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
   - {name: SecP256r1MLKEM768, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
   - {name: SecP384r1MLKEM1024, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 192, nist_quantum_level: 5}

@@ -149,9 +149,26 @@ type dockerInstr struct {
 }
 
 var (
-	reDockerEscape  = regexp.MustCompile(`(?i)^#\s*escape\s*=\s*([\\` + "`" + `])\s*$`)
-	reDockerHeredoc = regexp.MustCompile(`<<-?\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?`)
+	reDockerEscape = regexp.MustCompile(`(?i)^#\s*escape\s*=\s*([\\` + "`" + `])\s*$`)
+	// A heredoc marker is a whole word (BuildKit: ^(\d*)<<(-?)([^<]*)$ on
+	// each shell word), so $((1<<n)) and <<<"here-string" are not heredocs.
+	reDockerHeredoc = regexp.MustCompile(`^\d*<<-?([^<\s]+)$`)
 )
+
+// dockerHeredocs returns the heredoc terminators of a RUN, COPY or ADD
+// instruction (the only ones BuildKit reads heredocs for), in order.
+func dockerHeredocs(cmd, args string) []string {
+	if cmd != "RUN" && cmd != "COPY" && cmd != "ADD" {
+		return nil
+	}
+	var out []string
+	for _, w := range dockerFields(args) { // quotes are removed: <<"EOF" -> <<EOF
+		if m := reDockerHeredoc.FindStringSubmatch(w); m != nil {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
 
 func dockerParse(src []byte) []dockerInstr {
 	raw := strings.Split(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n")
@@ -179,8 +196,8 @@ func dockerParse(src []byte) []dockerInstr {
 			}
 			cur = &dockerInstr{line: n}
 			buf.Reset()
-		} else if strings.HasPrefix(trim, "#") {
-			continue // comment inside a continuation is dropped by docker
+		} else if trim == "" || strings.HasPrefix(trim, "#") {
+			continue // blank and comment lines inside a continuation are skipped
 		}
 		cur.lines = append(cur.lines, dockerPhys{line: n, text: line})
 		r := strings.TrimRight(line, " \t")
@@ -190,20 +207,20 @@ func dockerParse(src []byte) []dockerInstr {
 			continue
 		}
 		buf.WriteString(line)
-		logical := strings.TrimSpace(buf.String())
-		// heredoc: RUN <<EOF ... EOF
-		if m := reDockerHeredoc.FindStringSubmatch(logical); m != nil {
+		cmd, args, _ := strings.Cut(strings.TrimSpace(buf.String()), " ")
+		cmd = strings.ToUpper(cmd)
+		// heredocs: RUN <<EOF ... EOF (several are read one after another)
+		for _, word := range dockerHeredocs(cmd, args) {
 			for i+1 < len(raw) {
 				i++
 				cur.lines = append(cur.lines, dockerPhys{line: i + 1, text: raw[i]})
-				if strings.TrimSpace(raw[i]) == m[1] {
+				if strings.TrimSpace(raw[i]) == word {
 					break
 				}
-				logical += "\n" + raw[i]
+				args += "\n" + raw[i]
 			}
 		}
-		cmd, args, _ := strings.Cut(logical, " ")
-		cur.cmd, cur.args = strings.ToUpper(cmd), strings.TrimSpace(args)
+		cur.cmd, cur.args = cmd, strings.TrimSpace(args)
 		out = append(out, *cur)
 		cur = nil
 	}
@@ -249,15 +266,16 @@ func dockerSubst(s string, vars map[string]string) (string, bool) {
 }
 
 // dockerKV parses ARG/ENV arguments: `A=1 B="2"`, or legacy `ENV A 1`.
-func dockerKV(cmd, args string, vars map[string]string, onlyIfUnset bool) {
+// It returns the keys it set.
+func dockerKV(cmd, args string, vars map[string]string, onlyIfUnset bool) (set []string) {
 	args = strings.TrimSpace(args)
 	if args == "" {
-		return
+		return nil
 	}
 	if cmd == "ENV" && !strings.Contains(strings.Fields(args)[0], "=") {
 		k, v, _ := strings.Cut(args, " ")
 		vars[k] = strings.Trim(strings.TrimSpace(v), `"'`)
-		return
+		return []string{k}
 	}
 	for _, f := range dockerFields(args) {
 		k, v, hasV := strings.Cut(f, "=")
@@ -268,13 +286,15 @@ func dockerKV(cmd, args string, vars map[string]string, onlyIfUnset bool) {
 			continue // ARG without default: value (if any) comes from a global ARG
 		}
 		if onlyIfUnset {
-			if _, set := vars[k]; set {
+			if _, ok := vars[k]; ok {
 				continue
 			}
 		}
 		v, _ = dockerSubst(strings.Trim(v, `"'`), vars)
 		vars[k] = v
+		set = append(set, k)
 	}
+	return set
 }
 
 // dockerFields splits on whitespace outside quotes.
@@ -314,7 +334,8 @@ type dockerStage struct {
 	parent   int    // index of the stage this one is FROM, or -1
 	fromLine int
 	instrs   []dockerInstr
-	vars     map[string]string
+	vars     map[string]string // ARG and ENV values visible in the stage
+	env      map[string]string // ENV values, inherited by FROM <this stage>
 }
 
 func dockerStages(instrs []dockerInstr) []dockerStage {
@@ -360,7 +381,7 @@ func dockerStages(instrs []dockerInstr) []dockerStage {
 			if !ok {
 				ref = "" // unresolved ARG without default
 			}
-			st := dockerStage{name: name, ref: ref, parent: -1, fromLine: in.line, vars: map[string]string{}}
+			st := dockerStage{name: name, ref: ref, parent: -1, fromLine: in.line, vars: map[string]string{}, env: map[string]string{}}
 			for i := range stages {
 				if stages[i].name != "" && stages[i].name == strings.ToLower(ref) {
 					st.parent = i
@@ -369,6 +390,11 @@ func dockerStages(instrs []dockerInstr) []dockerStage {
 			if idx, err := strconv.Atoi(ref); err == nil && idx >= 0 && idx < len(stages) {
 				st.parent = idx
 			}
+			if st.parent >= 0 { // ENV is part of the image; ARG ends with its stage
+				for k, v := range stages[st.parent].env {
+					st.vars[k], st.env[k] = v, v
+				}
+			}
 			stages = append(stages, st)
 		default:
 			if len(stages) == 0 {
@@ -376,7 +402,9 @@ func dockerStages(instrs []dockerInstr) []dockerStage {
 			}
 			st := &stages[len(stages)-1]
 			if in.cmd == "ENV" {
-				dockerKV("ENV", in.args, st.vars, false)
+				for _, k := range dockerKV("ENV", in.args, st.vars, false) {
+					st.env[k] = st.vars[k]
+				}
 			}
 			st.instrs = append(st.instrs, in)
 		}

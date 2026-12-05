@@ -101,7 +101,7 @@ func TestAboveTheFold(t *testing.T) {
 	score := idx("<b>71/100</b> (scoring v1)")
 	tl := idx(`class="timeline"`)
 	fixNow := idx(`id="fix-now"`)
-	if !(head < tiles && tiles < score && score < tl && tl < fixNow) {
+	if head >= tiles || tiles >= score || score >= tl || tl >= fixNow {
 		t.Error("above-the-fold order should be headline, tiles, score, timeline, then findings")
 	}
 	for _, want := range []string{"2027-01-01", "2030", "2031-12-31", "2033", "2035", "NIST IR 8547", "CNSSP 15", "OMB M-26-15"} {
@@ -218,6 +218,49 @@ func TestProductionRuleset(t *testing.T) {
 	defer func() { ruleLookup = saved }()
 	ruleLookup = set.Rule
 	render(t, fixtureResult())
+}
+
+// Dependency findings are per manifest directory: the same library at two
+// versions in two modules gets each module's own status.
+func TestDependencyStatusPerDirectory(t *testing.T) {
+	dep := func(rule, file, ver string) model.Finding {
+		return model.Finding{RuleID: rule, Tier: model.TierDependency, Symbol: "go:golang.org/x/crypto", Params: ver,
+			Loc: model.Location{File: file, StartLine: 5}}
+	}
+	r := &model.Result{
+		Findings: []model.Finding{dep("QR401", "svc-a/go.mod", "v0.20.0"), dep("QR402", "svc-b/go.mod", "v0.40.0")},
+		Dependencies: []model.Dependency{
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.20.0", Manifest: "svc-a/go.mod", Line: 5, Direct: true},
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.40.0", Manifest: "svc-b/go.mod", Line: 5, Direct: true},
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.40.0", Manifest: "svc-c/go.mod", Line: 5, Direct: true},
+		},
+	}
+	got := map[string]string{}
+	for _, row := range deps(r) {
+		got[row.Manifest] = row.RuleID
+	}
+	want := map[string]string{"svc-a/go.mod:5": "QR401", "svc-b/go.mod:5": "QR402", "svc-c/go.mod:5": ""}
+	for m, rule := range want {
+		if got[m] != rule {
+			t.Errorf("%s: status %q, want %q (all: %v)", m, got[m], rule, got)
+		}
+	}
+
+	// deps groups PyPI names normalised: pyproject's "PyJWT" shares the
+	// finding reported for poetry.lock's "pyjwt".
+	r = &model.Result{
+		Findings: []model.Finding{{RuleID: "QR401", Tier: model.TierDependency, Symbol: "pypi:pyjwt",
+			Loc: model.Location{File: "py/poetry.lock", StartLine: 9}}},
+		Dependencies: []model.Dependency{
+			{Ecosystem: "pypi", Name: "PyJWT", Version: ">=2", Manifest: "py/pyproject.toml", Line: 3, Direct: true},
+			{Ecosystem: "pypi", Name: "pyjwt", Version: "2.8.0", Manifest: "py/poetry.lock", Line: 9},
+		},
+	}
+	for _, row := range deps(r) {
+		if row.RuleID != "QR401" {
+			t.Errorf("%s %s: status %q, want QR401", row.Manifest, row.Name, row.RuleID)
+		}
+	}
 }
 
 func htmlEscape(s string) string {

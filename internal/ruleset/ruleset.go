@@ -162,6 +162,22 @@ func (s *Set) IsLongLivedPath(p string) bool {
 	return s.longLived.MatchString(strings.ToLower(p))
 }
 
+// exposureFor returns the rule's exposure, adjusted when the detector gave
+// the finding a different role than the rule's: a pre-standard Dilithium
+// signature (QR303, a KEX/HNDL rule) is a forgery risk, never key exchange.
+func exposureFor(r *model.Rule, role model.Role) model.Exposure {
+	if role == r.Role || r.Exposure == model.ExposureNone {
+		return r.Exposure
+	}
+	switch role {
+	case model.RoleSIG:
+		return model.ExposureForgery
+	case model.RoleKEX, model.RoleENC:
+		return model.ExposureHNDL
+	}
+	return r.Exposure
+}
+
 // Apply fills rule-derived fields the detector left empty.
 func (s *Set) Apply(f *model.Finding) error {
 	r := s.byID[f.RuleID]
@@ -175,7 +191,7 @@ func (s *Set) Apply(f *model.Finding) error {
 		f.Role = r.Role
 	}
 	if f.Exposure == "" {
-		f.Exposure = r.Exposure
+		f.Exposure = exposureFor(r, f.Role)
 	}
 	if f.Status == "" {
 		f.Status = r.Status

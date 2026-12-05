@@ -274,6 +274,11 @@ func (d *Detector) Detect(in detect.Input) (detect.Output, error) {
 				gated = true
 				imports[importName(code, m)] = true
 			}
+			// Includes reached through project headers open the gate too.
+			for _, m := range gr.FindAllSubmatchIndex(in.Inherited, -1) {
+				gated = true
+				imports[importName(in.Inherited, m)] = true
+			}
 		}
 		if !gated {
 			continue
@@ -442,7 +447,7 @@ func (d *Detector) add(in detect.Input, p *pattern, oc outcome, subs []string, c
 	} else {
 		sym = expand(sym, subs, capVal, mm)
 	}
-	line, col := detect.LineCol(in.Src, off)
+	line, col := in.LineCol(off)
 	key := strings.Join([]string{oc.rule, alg, params, sym, strconv.Itoa(line)}, "\x1f")
 	if seen[key] {
 		return

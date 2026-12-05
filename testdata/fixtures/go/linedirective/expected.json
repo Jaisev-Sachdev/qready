@@ -1,0 +1,5 @@
+[
+  {"rule_id": "QR110", "algorithm": "RSA", "line": 12, "params": "2048"},
+  {"rule_id": "QR100", "algorithm": "RSA", "line": 13, "params": "PKCS1v15"},
+  {"rule_id": "QR100", "algorithm": "RSA", "line": 14, "params": "OAEP"}
+]

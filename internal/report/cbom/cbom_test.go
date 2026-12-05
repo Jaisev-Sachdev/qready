@@ -33,7 +33,7 @@ func compileCycloneDX(t *testing.T, version string) *jsonschema.Schema {
 			t.Fatalf("open schema %s: %v", name, err)
 		}
 		doc, err := jsonschema.UnmarshalJSON(fh)
-		fh.Close()
+		_ = fh.Close()
 		if err != nil {
 			t.Fatalf("parse schema %s: %v", name, err)
 		}
@@ -298,6 +298,57 @@ func TestContent17(t *testing.T) {
 				t.Errorf("RS256 family = %q", ap.AlgorithmFamily)
 			}
 		}
+	}
+}
+
+// A library component provides only the algorithms of the findings in its
+// own manifest directories: svc-a's x/crypto v0.20.0 (classical) must not
+// list svc-b's v0.40.0 ML-KEM support.
+func TestProvidesPerDirectory(t *testing.T) {
+	dep := func(rule, alg, file, ver string) model.Finding {
+		return model.Finding{RuleID: rule, Algorithm: alg, Tier: model.TierDependency, Symbol: "go:golang.org/x/crypto",
+			Params: ver, Loc: model.Location{File: file, StartLine: 5}, Context: model.CtxProd}
+	}
+	r := &model.Result{
+		SchemaVersion: model.SchemaVersion,
+		Findings: []model.Finding{
+			dep("QR401", "X25519/Ed25519", "svc-a/go.mod", "v0.20.0"),
+			dep("QR402", "mlkem768x25519-sha256", "svc-b/go.mod", "v0.40.0"),
+		},
+		Dependencies: []model.Dependency{
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.20.0", Manifest: "svc-a/go.mod", Line: 5, Direct: true},
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.40.0", Manifest: "svc-b/go.mod", Line: 5, Direct: true},
+		},
+	}
+	out, err := Marshal(r, Spec16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d doc
+	if err := json.Unmarshal(out, &d); err != nil {
+		t.Fatal(err)
+	}
+	refName := map[string]string{}
+	for _, c := range d.Components {
+		refName[c.BOMRef] = c.Name
+	}
+	prov := map[string][]string{}
+	for _, dep := range d.Dependencies {
+		for _, p := range dep.Provides {
+			prov[dep.Ref] = append(prov[dep.Ref], refName[p])
+		}
+	}
+	for ref, names := range prov {
+		joined := strings.Join(names, ",")
+		switch {
+		case strings.Contains(ref, "v0.20.0") && strings.Contains(joined, "mlkem"):
+			t.Errorf("v0.20.0 provides %v", names)
+		case strings.Contains(ref, "v0.40.0") && !strings.Contains(joined, "mlkem"):
+			t.Errorf("v0.40.0 provides %v, want the ML-KEM hybrid", names)
+		}
+	}
+	if len(prov) != 2 {
+		t.Errorf("provides = %v, want entries for both versions", prov)
 	}
 }
 

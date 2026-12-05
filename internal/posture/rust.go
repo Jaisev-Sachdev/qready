@@ -57,16 +57,16 @@ func Rust(all []model.Dependency) []model.Finding {
 		}
 		best := l.rustls[0]
 		for _, d := range l.rustls[1:] {
-			if deps.CompareVersions(d.Version, best.Version) > 0 {
+			if deps.CompareFor(deps.EcoCargo, d.Version, best.Version) > 0 {
 				best = d
 			}
 		}
-		if deps.CompareVersions(best.Version, rustlsPQSupported) < 0 {
+		if deps.CompareFor(deps.EcoCargo, best.Version, rustlsPQSupported) < 0 {
 			continue
 		}
 		msg := fmt.Sprintf("Cargo.lock resolves rustls %s with aws-lc-rs: X25519MLKEM768 is the preferred key exchange by default (rustls >= %s)",
 			best.Version, rustlsPQPreferred)
-		if deps.CompareVersions(best.Version, rustlsPQPreferred) < 0 {
+		if deps.CompareFor(deps.EcoCargo, best.Version, rustlsPQPreferred) < 0 {
 			msg = fmt.Sprintf("Cargo.lock resolves rustls %s with aws-lc-rs: X25519MLKEM768 is supported by default but at low priority; >= %s prefers it",
 				best.Version, rustlsPQPreferred)
 		}

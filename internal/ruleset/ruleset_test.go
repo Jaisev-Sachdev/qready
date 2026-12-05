@@ -57,3 +57,28 @@ func TestApplyLongLived(t *testing.T) {
 		t.Error("unknown rule should error")
 	}
 }
+
+// QR303 is a key-exchange rule; a pre-standard Dilithium finding re-roled to
+// SIG by the detector must carry the forgery exposure, so it is never
+// counted as classical key exchange.
+func TestApplyExposureFollowsRole(t *testing.T) {
+	s := Default()
+	dil := model.Finding{RuleID: "QR303", Algorithm: "Dilithium", Role: model.RoleSIG, Loc: model.Location{File: "a.py"}}
+	if err := s.Apply(&dil); err != nil {
+		t.Fatal(err)
+	}
+	if dil.Role != model.RoleSIG || dil.Exposure != model.ExposureForgery || dil.Status != model.StatusPrestandard {
+		t.Errorf("Dilithium: role=%s exposure=%s status=%s, want SIG/FORGERY/PRESTANDARD", dil.Role, dil.Exposure, dil.Status)
+	}
+	kyb := model.Finding{RuleID: "QR303", Algorithm: "Kyber", Loc: model.Location{File: "a.go"}}
+	_ = s.Apply(&kyb)
+	if kyb.Role != model.RoleKEX || kyb.Exposure != model.ExposureHNDL {
+		t.Errorf("Kyber: role=%s exposure=%s, want KEX/HNDL", kyb.Role, kyb.Exposure)
+	}
+	// Positive rules keep exposure NONE whatever the role.
+	pq := model.Finding{RuleID: "QR600", Role: model.RoleSIG, Loc: model.Location{File: "a.go"}}
+	_ = s.Apply(&pq)
+	if pq.Exposure != model.ExposureNone {
+		t.Errorf("QR600 with SIG role: exposure=%s, want NONE", pq.Exposure)
+	}
+}

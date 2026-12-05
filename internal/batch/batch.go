@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -106,22 +107,37 @@ type Options struct {
 	AllowLatest bool   // allow entries without a frozen SHA
 	ToolVersion string
 	Log         io.Writer
+	// RepoTimeout bounds clone + scan of one repository (default 30m), so a
+	// stalled server or a pathological tree cannot stall the whole batch.
+	RepoTimeout time.Duration
 }
+
+// DefaultRepoTimeout is used when Options.RepoTimeout is zero.
+const DefaultRepoTimeout = 30 * time.Minute
 
 var unsafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// Slug turns a repository URL into "owner__repo".
+// Slug turns a repository URL into "owner__repo". The result is used as a
+// directory and file name, so it never contains a separator and is never
+// empty, "." or "..".
 func Slug(url string) string {
 	u := strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git")
+	if !strings.Contains(u, "://") {
+		u = strings.Replace(u, ":", "/", 1) // scp-style git@host:owner/repo
+	}
 	parts := strings.Split(u, "/")
 	if len(parts) >= 2 {
 		u = parts[len(parts)-2] + "__" + parts[len(parts)-1]
 	}
-	return unsafe.ReplaceAllString(u, "_")
+	u = strings.TrimLeft(unsafe.ReplaceAllString(u, "_"), ".")
+	if u == "" {
+		u = "_"
+	}
+	return u
 }
 
 // Run scans every repository and writes JSONL to out.
-func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
+func Run(ctx context.Context, l *List, out io.Writer, o Options) (err error) {
 	if o.Log == nil {
 		o.Log = io.Discard
 	}
@@ -132,7 +148,7 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 		}
 		o.WorkDir = d
 		if !o.Keep {
-			defer os.RemoveAll(d)
+			defer func() { _ = os.RemoveAll(d) }()
 		}
 	}
 	if o.CBOMDir != "" {
@@ -141,7 +157,12 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 		}
 	}
 	bw := bufio.NewWriter(out)
-	defer bw.Flush()
+	// A failed flush (full disk) must fail the run, not truncate the dataset.
+	defer func() {
+		if ferr := bw.Flush(); err == nil {
+			err = ferr
+		}
+	}()
 	enc := json.NewEncoder(bw)
 	enc.SetEscapeHTML(false)
 	for i, repo := range l.Repos {
@@ -156,19 +177,19 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 			_ = enc.Encode(line)
 			continue
 		}
-		dir := filepath.Join(o.WorkDir, slug)
-		_ = os.RemoveAll(dir)
-		sha, err := gitclone.Clone(ctx, repo.URL, repo.SHA, dir)
-		if err != nil {
-			line.Error = err.Error()
+		// Validate before touching the filesystem: the clone dir is removed
+		// first, and a bad entry must not get anywhere near RemoveAll.
+		if !gitclone.IsURL(repo.URL) || strings.HasPrefix(repo.URL, "-") {
+			line.Error = fmt.Sprintf("not a git URL: %q", repo.URL)
 			_ = enc.Encode(line)
 			continue
 		}
-		line.SHA = sha
-		res, err := scan.Run(ctx, scan.Options{
-			Root: dir, ToolVersion: o.ToolVersion, NoRepoConfig: true,
-			Target: model.Target{Name: slug, GitURL: repo.URL, GitSHA: sha},
-		})
+		dir := filepath.Join(o.WorkDir, slug)
+		_ = os.RemoveAll(dir)
+		sha, res, err := cloneAndScan(ctx, o, repo, slug, dir)
+		if sha != "" {
+			line.SHA = sha
+		}
 		if !o.Keep {
 			_ = os.RemoveAll(dir)
 		}
@@ -196,7 +217,9 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 			fh, err := os.Create(filepath.Join(o.CBOMDir, slug+".cdx.json"))
 			if err == nil {
 				err = cbom.Write(fh, res, "1.6")
-				fh.Close()
+				if cerr := fh.Close(); err == nil {
+					err = cerr
+				}
 			}
 			if err != nil {
 				fmt.Fprintf(o.Log, "  cbom: %v\n", err)
@@ -235,4 +258,29 @@ func Summary(lines []Line) map[string]any {
 		out["category:"+c] = map[string]any{"n": len(s), "mean_score": float64(sum) / float64(len(s))}
 	}
 	return out
+}
+
+// cloneAndScan clones repo into dir and scans it within o.RepoTimeout.
+// sha is set once the clone succeeds, even if the scan then fails.
+func cloneAndScan(ctx context.Context, o Options, repo Repo, slug, dir string) (sha string, res *model.Result, err error) {
+	limit := o.RepoTimeout
+	if limit <= 0 {
+		limit = DefaultRepoTimeout
+	}
+	rctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	defer func() {
+		if err != nil && ctx.Err() == nil && errors.Is(rctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("timed out after %s", limit)
+		}
+	}()
+	sha, err = gitclone.Clone(rctx, repo.URL, repo.SHA, dir)
+	if err != nil {
+		return "", nil, err
+	}
+	res, err = scan.Run(rctx, scan.Options{
+		Root: dir, ToolVersion: o.ToolVersion, NoRepoConfig: true,
+		Target: model.Target{Name: slug, GitURL: repo.URL, GitSHA: sha},
+	})
+	return sha, res, err
 }

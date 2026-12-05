@@ -326,11 +326,11 @@
                 "text": "Hybrid ML-KEM disabled by GODEBUG tlsmlkem=0"
               },
               "fullDescription": {
-                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program."
+                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\ngodebug default=go1.23 or older (in go.mod or a //go:debug\ndirective) does the same unless tlsmlkem is set explicitly."
               },
               "help": {
-                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\n\nFix: Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).",
-                "markdown": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\n\n**Fix:** Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\ngodebug default=go1.23 or older (in go.mod or a //go:debug\ndirective) does the same unless tlsmlkem is set explicitly.\n\nFix: Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).",
+                "markdown": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\ngodebug default=go1.23 or older (in go.mod or a //go:debug\ndirective) does the same unless tlsmlkem is set explicitly.\n\n**Fix:** Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
               },
               "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr302",
               "defaultConfiguration": {
@@ -358,11 +358,11 @@
                 "text": "Pre-standard post-quantum algorithm (Kyber / Dilithium drafts)"
               },
               "fullDescription": {
-                "text": "Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are\ndeprecated and have been removed from Go and browsers. Interop will\nsilently fall back to classical key exchange."
+                "text": "Draft Kyber code points (e.g. X25519Kyber768Draft00) are deprecated and\nhave been removed from Go and browsers, so interop silently falls back\nto classical key exchange (recorded-traffic risk). Round-3 Dilithium is\na signature scheme: those findings carry forgery exposure instead, and\nthe fix is ML-DSA (FIPS 204)."
               },
               "help": {
-                "text": "Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are\ndeprecated and have been removed from Go and browsers. Interop will\nsilently fall back to classical key exchange.\n\nFix: Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).",
-                "markdown": "Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are\ndeprecated and have been removed from Go and browsers. Interop will\nsilently fall back to classical key exchange.\n\n**Fix:** Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+                "text": "Draft Kyber code points (e.g. X25519Kyber768Draft00) are deprecated and\nhave been removed from Go and browsers, so interop silently falls back\nto classical key exchange (recorded-traffic risk). Round-3 Dilithium is\na signature scheme: those findings carry forgery exposure instead, and\nthe fix is ML-DSA (FIPS 204).\n\nFix: Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).",
+                "markdown": "Draft Kyber code points (e.g. X25519Kyber768Draft00) are deprecated and\nhave been removed from Go and browsers, so interop silently falls back\nto classical key exchange (recorded-traffic risk). Round-3 Dilithium is\na signature scheme: those findings carry forgery exposure instead, and\nthe fix is ML-DSA (FIPS 204).\n\n**Fix:** Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
               },
               "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr303",
               "defaultConfiguration": {
@@ -966,7 +966,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "1d9286ab112c53d9bbc18a88"
+            "qreadyFingerprint/v1": "54b32279acfae5320d430e64"
           },
           "properties": {
             "algorithm": "TLS-groups",
@@ -1004,7 +1004,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "ed271b87a3678e738e807273"
+            "qreadyFingerprint/v1": "2da5ddf433f8eca1f10a0123"
           },
           "properties": {
             "algorithm": "X25519MLKEM768",
@@ -1040,7 +1040,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "8ac229d94ce948cabbbc0e0a"
+            "qreadyFingerprint/v1": "157ff2d03df28425ac5a7751"
           },
           "properties": {
             "algorithm": "RSA/ECDSA/Ed25519",
@@ -1076,7 +1076,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "a777a7fa4c75b674e06f444f"
+            "qreadyFingerprint/v1": "b8cf769dcc6b16797842707a"
           },
           "properties": {
             "algorithm": "X25519/Ed25519/SSH-key/ECDH",
@@ -1435,7 +1435,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "777f3f5bdcd4953833f49d7c"
+            "qreadyFingerprint/v1": "6ef90fe40cd2a68a1897750e"
           },
           "properties": {
             "algorithm": "RSA/ECDSA",
@@ -1471,7 +1471,7 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "10fac8c19da55fa79329b006"
+            "qreadyFingerprint/v1": "b19b4442c675c8bffee767ae"
           },
           "properties": {
             "algorithm": "RSA/ECDSA/Ed25519/ECDH/X25519",

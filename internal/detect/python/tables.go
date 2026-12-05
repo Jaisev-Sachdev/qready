@@ -1,3 +1,5 @@
+//go:build cgo
+
 package python
 
 import "github.com/Jaisev-Sachdev/qready/internal/model"
@@ -27,6 +29,9 @@ var exact = map[string]spec{
 	cry + "dh.DHParameterNumbers":    {rule: "QR101", alg: "DH"},
 	cry + "padding.OAEP":             {rule: "QR100", alg: "RSA", params: "OAEP"},
 	cry + "padding.PSS":              {rule: "QR201", alg: "RSA", params: "PSS"},
+	// PKCS#1 v1.5 pads both encryption and signatures; the rule follows the
+	// call it is passed to (pub.encrypt / priv.sign).
+	cry + "padding.PKCS1v15": {rule: "QR110", alg: "RSA", params: "PKCS1v15", pfn: "pkcs1v15"},
 
 	"jwt.encode":                     {rule: "QR200", pfn: "jwtalg"},
 	"jwt.decode":                     {rule: "QR200", pfn: "jwtalg"},

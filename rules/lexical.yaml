@@ -29,15 +29,24 @@ groups:
       - {re: '\bRSA_generate_key(?:_ex)?\s*\(', rule: QR110, alg: RSA}
       - {re: '\bEVP_RSA_gen\s*\(', rule: QR110, alg: RSA}
       - {re: '\bEVP_EC_gen\s*\(\s*(?:"([^"]*)")?', rule: QR110, alg: EC, params: '{1}', symbol: EVP_EC_gen}
-      - {re: '\bEVP_PKEY_RSA_PSS\b', rule: QR201, alg: RSA, params: PSS}
-      - {re: '\bEVP_PKEY_RSA\b', rule: QR110, alg: RSA}
-      - {re: '\bEVP_PKEY_EC\b', rule: QR110, alg: EC}
-      - {re: '\bEVP_PKEY_X25519\b', rule: QR101, alg: X25519}
-      - {re: '\bEVP_PKEY_X448\b', rule: QR101, alg: X448}
-      - {re: '\bEVP_PKEY_ED25519\b', rule: QR201, alg: Ed25519}
-      - {re: '\bEVP_PKEY_ED448\b', rule: QR201, alg: Ed448}
-      - {re: '\bEVP_PKEY_DHX?\b', rule: QR101, alg: DH, symbol: EVP_PKEY_DH}
-      - {re: '\bEVP_PKEY_DSA\b', rule: QR201, alg: DSA}
+      # EVP_PKEY_<type> constants count only as the key-type argument of a
+      # call that creates a key or context. Elsewhere (a switch over
+      # EVP_PKEY_get_base_id(), comparisons, returns) they only name a type.
+      - re: '\b(EVP_PKEY_CTX_new_id|EVP_PKEY_new_raw_(?:private|public)_key)\s*\(\s*EVP_PKEY_(\w+)\b'
+        capture: 2
+        symbol: '{1}'
+        map: &evppkey
+          - {match: '^RSA_PSS$', rule: QR201, alg: RSA, params: PSS}
+          - {match: '^RSA2?$', rule: QR110, alg: RSA}
+          - {match: '^EC$', rule: QR110, alg: EC}
+          - {match: '^X25519$', rule: QR101, alg: X25519}
+          - {match: '^X448$', rule: QR101, alg: X448}
+          - {match: '^ED25519$', rule: QR201, alg: Ed25519}
+          - {match: '^ED448$', rule: QR201, alg: Ed448}
+          - {match: '^DHX?$', rule: QR101, alg: DH}
+          - {match: '^DSA$', rule: QR201, alg: DSA}
+      - {re: '\b(EVP_PKEY_assign|EVP_PKEY_set_type)\s*\(\s*[^,;()]+,\s*EVP_PKEY_(\w+)\b', capture: 2, symbol: '{1}', map: *evppkey}
+      - {re: '\b(TLSv1(?:_[12])?_(?:client_|server_)?method)\s*\(', rule: QR304, alg: TLS1.2, params: '{1}', symbol: '{1}'}
       - {re: '\bEC_KEY_new_by_curve_name\s*\(\s*(NID_\w+)?', rule: QR110, alg: EC, params: '{1}', symbol: EC_KEY_new_by_curve_name}
       - {re: '\bEC_KEY_generate_key\s*\(', rule: QR110, alg: EC}
       - {re: '\bECDSA_(?:do_)?sign(?:_ex)?\s*\(', rule: QR201, alg: ECDSA}
@@ -59,7 +68,7 @@ groups:
           - {match: '\S', rule: QR301, alg: TLS-groups, params: '{cap}'}
       - {re: '\bSSL_(?:CTX_)?set_max_proto_version\s*\(\s*[^,;]+,\s*(TLS1_[0-2]_VERSION|TLS1_VERSION|SSL3_VERSION)\b', rule: QR304, alg: TLS1.2, params: '{1}', symbol: SSL_set_max_proto_version}
       - {re: '\bSSL_(?:CTX_)?set_options\s*\([^;]*\bSSL_OP_NO_TLSv1_3\b', rule: QR304, alg: TLS1.2, params: SSL_OP_NO_TLSv1_3, symbol: SSL_set_options}
-      - re: '\bEVP_(?:PKEY_CTX_new_from_name|PKEY_Q_keygen|SIGNATURE_fetch|KEM_fetch|KEYMGMT_fetch)\s*\([^;"]*"([A-Za-z0-9-]+)"'
+      - re: '\bEVP_(?:PKEY_CTX_new_from_name|PKEY_Q_keygen|SIGNATURE_fetch|KEM_fetch|KEYMGMT_fetch|PKEY_new_raw_(?:private|public)_key_ex)\s*\([^;"]*"([A-Za-z0-9-]+)"'
         map:
           - {match: '(?i)^X25519MLKEM768$', rule: QR600, alg: X25519MLKEM768, status: HYBRID}
           - {match: '(?i)^ML-?KEM-?(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
@@ -130,7 +139,11 @@ groups:
     langs: [c, cpp]
     gate: ['#\s*include\s*[<"](gnutls/[\w.]+)[>"]']
     patterns:
-      - re: '\bGNUTLS_PK_([A-Z0-9_]+)\b'
+      # GNUTLS_PK_* counts only as the algorithm argument of key generation;
+      # name lookups, switches and comparisons do not use the algorithm.
+      - re: '\b(gnutls_(?:x509_)?privkey_generate2?)\s*\(\s*[^,;()]+,\s*GNUTLS_PK_([A-Z0-9_]+)\b'
+        capture: 2
+        symbol: '{1}'
         map:
           - {match: '^MLKEM(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
           - {match: '^MLDSA(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
@@ -197,6 +210,84 @@ groups:
           - {match: '(?i)^slh_dsa', rule: QR601, alg: SLH-DSA, params: '{cap}'}
           - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
           - {match: '(?i)sphincs', rule: QR303, alg: SLH-DSA, role: SIG, params: '{cap}'}
+
+  # libgcrypt (GnuPG). Keys are described by S-expressions such as
+  # "(genkey (rsa (nbits 4:2048)))" or "(genkey (ecc (curve Ed25519)))"; the
+  # string literal names the algorithm, so those patterns start at the
+  # opening quote. The gcry_pk_* operations take keys of any type.
+  - name: libgcrypt
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](gcrypt\.h)[>"]']
+    patterns:
+      - re: '"\s*\(\s*(genkey|public-key|private-key)\s*(\((?:[^"\\\n]|\\.)*)"'
+        capture: 2
+        symbol: 'gcry sexp {1}'
+        map:
+          - {match: '^\(\s*rsa\b', rule: QR110, alg: RSA}
+          - {match: '^\(\s*dsa\b', rule: QR201, alg: DSA}
+          - {match: '(?i)\(\s*curve\s+(?:\\"|\d+:)?\s*ed25519\b', rule: QR201, alg: Ed25519}
+          - {match: '(?i)\(\s*curve\s+(?:\\"|\d+:)?\s*ed448\b', rule: QR201, alg: Ed448}
+          - {match: '(?i)\(\s*curve\s+(?:\\"|\d+:)?\s*(?:curve25519|cv25519|x25519)\b', rule: QR101, alg: X25519}
+          - {match: '(?i)\(\s*curve\s+(?:\\"|\d+:)?\s*(?:curve448|cv448|x448)\b', rule: QR101, alg: X448}
+          - {match: '^\(\s*eddsa\b', rule: QR201, alg: Ed25519}
+          - {match: '^\(\s*ecdsa\b', rule: QR201, alg: ECDSA}
+          - {match: '^\(\s*ecdh\b', rule: QR101, alg: ECDH}
+          - {match: '(?i)\(\s*curve\s+(?:\\"|\d+:)?\s*((?:nist |brainpool)?[a-z]*-?p?\d{3}\w*)', rule: QR110, alg: EC, params: '{m1}'}
+          - {match: '^\(\s*ecc\b', rule: QR110, alg: EC}
+      - {re: '\bgcry_pk_(sign|verify)\s*\(', rule: QR201, alg: RSA, params: key type unresolved, symbol: 'gcry_pk_{1}'}
+      - {re: '\bgcry_pk_(encrypt|decrypt)\s*\(', rule: QR100, alg: RSA, params: key type unresolved, symbol: 'gcry_pk_{1}'}
+      - re: '\bgcry_ecc_mul_point\s*\(\s*GCRY_ECC_(CURVE25519|CURVE448)\b'
+        symbol: gcry_ecc_mul_point
+        map:
+          - {match: '25519', rule: QR101, alg: X25519}
+          - {match: '448', rule: QR101, alg: X448}
+      - re: '\b(gcry_kem_(?:keypair|encap|decap))\s*\(\s*GCRY_KEM_(\w+)'
+        capture: 2
+        symbol: '{1}'
+        map:
+          - {match: '^MLKEM(512|768|1024)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '^CM\d+', rule: QR600, alg: Classic-McEliece, params: '{cap}'}
+          - {match: '448', rule: QR101, alg: X448, params: '{cap}'}
+          - {match: '25519', rule: QR101, alg: X25519, params: '{cap}'}
+
+  # Botan 3 (C++). Key objects are matched where they are constructed
+  # (Botan::RSA_PrivateKey key(rng, 3072), make_unique<...>(...)), not where
+  # a type is merely named; operations only where the padding names RSA.
+  - name: botan
+    langs: [cpp]
+    gate: ['#\s*include\s*[<"](botan/[\w./]+)[>"]']
+    patterns:
+      - re: '\b(?:Botan\s*::\s*)?((RSA|Ed25519|Ed448|ECDSA|ECDH|X25519|Curve25519|X448|DH|DSA|ML_KEM|Kyber|ML_DSA|Dilithium|SLH_DSA|SphincsPlus|FrodoKEM)_(?:PrivateKey|PublicKey))\b(?:\s*>)?\s*(?:\w+\s*)?[({]'
+        capture: 2
+        symbol: 'Botan::{1}'
+        map:
+          - {match: '^RSA$', rule: QR110, alg: RSA}
+          - {match: '^Ed25519$', rule: QR201, alg: Ed25519}
+          - {match: '^Ed448$', rule: QR201, alg: Ed448}
+          - {match: '^ECDSA$', rule: QR201, alg: ECDSA}
+          - {match: '^ECDH$', rule: QR101, alg: ECDH}
+          - {match: '^(X25519|Curve25519)$', rule: QR101, alg: X25519}
+          - {match: '^X448$', rule: QR101, alg: X448}
+          - {match: '^DH$', rule: QR101, alg: DH}
+          - {match: '^DSA$', rule: QR201, alg: DSA}
+          - {match: '^ML_KEM$', rule: QR600, alg: ML-KEM}
+          - {match: '^Kyber$', rule: QR600, alg: ML-KEM, params: 'Kyber_PrivateKey (ML-KEM or Kyber round 3 mode)'}
+          - {match: '^ML_DSA$', rule: QR601, alg: ML-DSA}
+          - {match: '^Dilithium$', rule: QR601, alg: ML-DSA, params: 'Dilithium_PrivateKey (ML-DSA or Dilithium round 3 mode)'}
+          - {match: '^(SLH_DSA|SphincsPlus)$', rule: QR601, alg: SLH-DSA}
+          - {match: '^FrodoKEM$', rule: QR600, alg: FrodoKEM}
+      - re: '\b(PK_Signer|PK_Verifier)\b\s*(?:\w+\s*)?[({][^;]*?"(EMSA4|EMSA_PSSR|EMSA-PSS|PSSR?|EMSA3|EMSA_PKCS1|EMSA-PKCS1-v1_5|PKCS1v15)\b'
+        capture: 2
+        symbol: 'Botan::{1}'
+        map:
+          - {match: 'PSS|EMSA4', rule: QR201, alg: RSA, params: PSS}
+          - {match: '.', rule: QR201, alg: RSA, params: PKCS1v15}
+      - re: '\b(PK_Encryptor_EME|PK_Decryptor_EME)\b\s*(?:\w+\s*)?[({][^;]*?"(EME1|OAEP|EME-OAEP|EME-PKCS1-v1_5|PKCS1v15)\b'
+        capture: 2
+        symbol: 'Botan::{1}'
+        map:
+          - {match: 'OAEP|EME1', rule: QR100, alg: RSA, params: OAEP}
+          - {match: '.', rule: QR100, alg: RSA, params: PKCS1v15}
 
   # =====================================================================
   # JavaScript / TypeScript
@@ -359,6 +450,23 @@ groups:
       - {re: '\becdhCurve\s*:\s*{Q}({NQ}*){Q}', symbol: tls.ecdhCurve, map: *grouplist}
       - {re: '\bDEFAULT_ECDH_CURVE\s*=\s*{Q}({NQ}*){Q}', symbol: tls.DEFAULT_ECDH_CURVE, map: *grouplist}
       - {re: '\bmaxVersion\s*:\s*{Q}(TLSv1(?:\.[0-2])?){Q}', rule: QR304, alg: TLS1.2, params: '{1}', symbol: tls.maxVersion}
+      - {re: '\bsecureProtocol\s*:\s*{Q}(TLSv1(?:_[12])?_(?:client_|server_)?method){Q}', rule: QR304, alg: TLS1.2, params: '{1}', symbol: tls.secureProtocol}
+
+  # node-forge: pure-JS RSA / Ed25519 / X.509 (its pki key PEM helpers are
+  # RSA-only).
+  - name: node-forge
+    langs: [javascript, typescript]
+    gate:
+      - 'require\(\s*{Q}(node-forge){Q}\s*\)'
+      - '\bfrom\s+{Q}(node-forge){Q}'
+      - '\bimport\s*\(\s*{Q}(node-forge){Q}\s*\)'
+    patterns:
+      - {re: '\bpki\s*\.\s*rsa\s*\.\s*generateKeyPair\s*\(\s*(?:\{\s*bits\s*:\s*)?(\d+)?', rule: QR110, alg: RSA, params: '{1}', symbol: forge.pki.rsa.generateKeyPair}
+      - {re: '\bpki\s*\.\s*(privateKeyFromPem|publicKeyFromPem)\s*\(', rule: QR110, alg: RSA, symbol: 'forge.pki.{1}'}
+      - {re: '\b(publicKey|privateKey)\s*\.\s*(encrypt|decrypt)\s*\((?:[^;\n]*?,\s*{Q}(RSA-OAEP|RSAES-PKCS1-V1_5|RAW){Q})?', rule: QR100, alg: RSA, params: '{3}', symbol: '{1}.{2}'}
+      - {re: '\b(privateKey\s*\.\s*sign|publicKey\s*\.\s*verify)\s*\(', rule: QR201, alg: RSA, symbol: '{1}'}
+      - {re: '\bpki\s*\.\s*ed25519\s*\.\s*(generateKeyPair|sign|verify)\s*\(', rule: QR201, alg: Ed25519, symbol: 'forge.pki.ed25519.{1}'}
+      - {re: '\bpki\s*\.\s*createCertificate\s*\(', rule: QR203, alg: X.509, symbol: forge.pki.createCertificate}
 
   - name: noble-post-quantum
     langs: [javascript, typescript]
@@ -388,6 +496,8 @@ groups:
       - {re: '\bEd448PrivateKey\s*\.\s*(?:generate|from_private_bytes)\s*\(', rule: QR201, alg: Ed448}
       - {re: '\bpadding\s*\.\s*OAEP\s*\(', rule: QR100, alg: RSA, params: OAEP, symbol: padding.OAEP}
       - {re: '\bpadding\s*\.\s*PSS\s*\(', rule: QR201, alg: RSA, params: PSS, symbol: padding.PSS}
+      - {re: '\.\s*(?:encrypt|decrypt)\s*\([^\n]*?\bpadding\s*\.\s*PKCS1v15\s*\(', rule: QR100, alg: RSA, params: PKCS1v15, symbol: padding.PKCS1v15}
+      - {re: '\.\s*(?:sign|verify)\s*\([^\n]*?\bpadding\s*\.\s*PKCS1v15\s*\(', rule: QR201, alg: RSA, params: PKCS1v15, symbol: padding.PKCS1v15}
 
   - name: py-jwt
     langs: [python]
@@ -421,11 +531,15 @@ groups:
         map:
           - {match: '(?i)^ML-KEM-(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
           - {match: '(?i)kyber', rule: QR303, alg: Kyber, params: '{cap}'}
+          - {match: '(?i)frodo', rule: QR600, alg: FrodoKEM, params: '{cap}'}
+          - {match: '(?i)^hqc', rule: QR600, alg: HQC, params: '{cap}'}
+          - {match: '(?i)mceliece', rule: QR600, alg: Classic-McEliece, params: '{cap}'}
       - re: '\bSignature\s*\(\s*{Q}([^''"`]+){Q}'
         symbol: oqs.Signature
         map:
           - {match: '(?i)^ML-DSA-(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
           - {match: '(?i)^SLH-DSA', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '(?i)falcon', rule: QR601, alg: Falcon, params: '{cap}'}
           - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
           - {match: '(?i)sphincs', rule: QR303, alg: SLH-DSA, role: SIG, params: '{cap}'}
 
@@ -450,6 +564,7 @@ groups:
           - {match: '(?i)^RSASSA-PSS$', rule: QR201, alg: RSA, params: PSS}
           - {match: '(?i)^RSA$', rule: QR110, alg: RSA}
           - {match: '(?i)^EC$', rule: QR110, alg: EC}
+          - {match: '(?i)^(ECDH|ECDHC|ECMQV)$', rule: QR101, alg: ECDH, params: '{cap}'}
           - {match: '(?i)^DSA$', rule: QR201, alg: DSA}
           - {match: '(?i)^(DH|DiffieHellman)$', rule: QR101, alg: DH}
           - {match: '(?i)^(X25519|XDH)$', rule: QR101, alg: X25519}

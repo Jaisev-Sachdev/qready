@@ -151,3 +151,75 @@ func FuzzClassifyContext(f *testing.F) {
 		_ = ClassifyContext(rel)
 	})
 }
+
+func TestNoGitignore(t *testing.T) {
+	// git ignores only untracked files: a PR that adds `vuln.go` to
+	// .gitignore still ships vuln.go, so an untrusted scan must see it.
+	root := t.TempDir()
+	write(t, root, ".gitignore", "vuln.go\n")
+	write(t, root, "sub/.gitignore", "*\n")
+	write(t, root, "vuln.go", "package main\n")
+	write(t, root, "sub/x.go", "package sub\n")
+	for _, c := range []struct {
+		off  bool
+		want int
+	}{{false, 0}, {true, 2}} {
+		res, err := Walk(root, Options{NoGitignore: c.off})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, f := range res.Files {
+			if f.Rel == "vuln.go" || f.Rel == "sub/x.go" {
+				n++
+			}
+		}
+		if n != c.want {
+			t.Errorf("NoGitignore=%v: saw %d of the ignored files, want %d", c.off, n, c.want)
+		}
+	}
+}
+
+func TestGitignoreIsBounded(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "main.go", "package main\n")
+	// Oversized: not honoured at all (and never read into memory whole).
+	write(t, root, ".gitignore", "main.go\n"+strings.Repeat("#\n", maxGitignoreBytes))
+	res, err := Walk(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) != 1 {
+		t.Errorf("oversized .gitignore should be ignored; files = %v", res.Files)
+	}
+	// Rule count is capped: rules past the cap are dropped.
+	var b strings.Builder
+	for i := 0; i < maxIgnoreRules; i++ {
+		b.WriteString("nomatch-" + strings.Repeat("x", i%7) + "\n")
+	}
+	b.WriteString("main.go\n")
+	write(t, root, ".gitignore", b.String())
+	if res, err = Walk(root, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) != 1 {
+		t.Errorf("rules past maxIgnoreRules must be dropped; files = %v", res.Files)
+	}
+}
+
+func TestSymlinkedGitignoreNotFollowed(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	write(t, outside, "ignore", "main.go\n")
+	write(t, root, "main.go", "package main\n")
+	if err := os.Symlink(filepath.Join(outside, "ignore"), filepath.Join(root, ".gitignore")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	res, err := Walk(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) != 1 {
+		t.Errorf("a symlinked .gitignore must not be honoured; files = %v", res.Files)
+	}
+}

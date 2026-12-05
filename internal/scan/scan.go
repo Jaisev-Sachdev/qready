@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,6 +25,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/detect/lexical"
 	"github.com/Jaisev-Sachdev/qready/internal/detect/python"
 	"github.com/Jaisev-Sachdev/qready/internal/gitclone"
+	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/posture"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
@@ -143,10 +145,10 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 			}
 		}
 	} else {
-		res.Notices = append(res.Notices, "--no-repo-config: .qready.yml and inline qready:ignore are not honoured")
+		res.Notices = append(res.Notices, "--no-repo-config: .qready.yml, .gitignore and inline qready:ignore are not honoured")
 	}
 
-	w, err := walk.Walk(root, walk.Options{MaxFileSize: opts.MaxFileSize, Exclude: cfg.ExcludePaths})
+	w, err := walk.Walk(root, walk.Options{MaxFileSize: opts.MaxFileSize, Exclude: cfg.ExcludePaths, NoGitignore: opts.NoRepoConfig})
 	if err != nil {
 		return nil, err
 	}
@@ -154,6 +156,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		res.Notices = append(res.Notices, "file-count cap reached; scan is partial")
 	}
 	dets := NewDetectors()
+	incl := buildIncludeGraph(w.Files)
 
 	jobs := make(chan walk.File)
 	results := make(chan fileResult)
@@ -163,7 +166,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		go func() {
 			defer wg.Done()
 			for f := range jobs {
-				results <- analyse(f, dets, !opts.NoRepoConfig)
+				results <- analyse(f, dets, incl, !opts.NoRepoConfig)
 			}
 		}()
 	}
@@ -219,7 +222,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 			mods = append(mods, r.gomod)
 		}
 		if r.file.Lang == "go" {
-			goFiles = append(goFiles, posture.GoFile{Rel: r.file.Rel, Context: r.file.Context, Imports: r.facts.Imports, GoDebug: r.facts.GoDebug})
+			goFiles = append(goFiles, posture.GoFile{Rel: r.file.Rel, Context: r.file.Context, Imports: r.facts.Imports, GoDebug: r.facts.GoDebug, GoDebugLine: r.facts.GoDebugLine})
 		}
 	}
 
@@ -320,7 +323,7 @@ func isGeneratedHeader(b []byte) bool {
 		bytes.Contains(h, []byte("AUTO-GENERATED FILE"))
 }
 
-func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
+func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInline bool) (r fileResult) {
 	r.file = f
 	defer func() {
 		if p := recover(); p != nil {
@@ -336,10 +339,13 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 		r.skipped = "binary"
 		return r
 	}
-	if bytes.Contains(src[:min(len(src), 4096)], []byte("-----BEGIN ")) && bytes.Contains(src, []byte("PRIVATE KEY-----")) && f.Kind == walk.KindSource {
-		// Never parse or echo secret material; note only.
-		r.notice = "possible private key material in " + f.Rel + " (not parsed, not echoed; check it is not a real key)"
+	if pemPrivateKey.Match(src) {
+		// Never echo secret material; note only (path, never content).
+		r.notice = "possible private key material in " + f.Rel + " (not echoed; check it is not a real key)"
 	}
+	// Every snippet is checked, whether or not a PEM block was seen: raw hex
+	// keys (wallets) and keys past the start of a file have no marker.
+	defer func() { redactKeyMaterial(src, r.findings) }()
 	switch f.Kind {
 	case walk.KindManifest:
 		ds, err := deps.Parse(f.Rel, src)
@@ -370,7 +376,8 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 	if ctxt == model.CtxProd && isGeneratedHeader(src) {
 		ctxt = model.CtxGenerated
 	}
-	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt})
+	lines := lineindex.New(src)
+	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt, Lines: lines, Inherited: incl.Inherited(f.Rel)})
 	if err != nil && len(out.Findings) == 0 {
 		r.notice = fmt.Sprintf("parse error in %s: %v", f.Rel, err)
 	}
@@ -382,13 +389,10 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 		fi := &out.Findings[i]
 		fi.Context = ctxt
 		if honourInline {
-			if ok, why := suppress.Inline(src, fi.Loc.StartLine, fi.RuleID); ok {
+			if ok, why := suppress.Inline(lines, fi.Loc.StartLine, fi.RuleID); ok {
 				fi.Suppressed, fi.SuppressReason = true, why
 			}
 		}
-	}
-	if r.notice != "" && strings.HasPrefix(r.notice, "possible private key") {
-		redactKeyMaterial(src, out.Findings)
 	}
 	r.findings = out.Findings
 	return r
@@ -397,38 +401,85 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 // Redacted replaces a snippet that could contain key material.
 const Redacted = "[redacted: near private key material]"
 
-var base64Run = regexp.MustCompile(`[A-Za-z0-9+/=]{40,}`)
+var (
+	// PEM, OpenSSH, encrypted PKCS#8 and PGP private keys, anywhere in a file.
+	pemPrivateKey = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----`)
+	base64Run     = regexp.MustCompile(`[A-Za-z0-9+/=_-]{40,}`) // incl. base64url (JWK "d")
+	// 32-byte keys as hex (secp256k1 wallet keys, Ed25519 seeds) and longer.
+	hexRun = regexp.MustCompile(`(?i)(?:0x)?[0-9a-f]{40,}`)
+	// Content digests are public identifiers, not keys (image@sha256:…, SRI).
+	digest = regexp.MustCompile(`(?i)sha(?:1|224|256|384|512)[:=-][0-9a-f]{40,}`)
+)
 
-// redactKeyMaterial blanks the snippet of any finding that sits inside a
-// PEM private-key block, or whose snippet carries a PEM marker or a long
-// base64 run. Reports must never echo secret material.
-func redactKeyMaterial(src []byte, fs []model.Finding) {
-	type span struct{ from, to int }
-	var spans []span
-	start := 0
-	for i, ln := range strings.Split(string(src), "\n") {
-		n := i + 1
-		switch {
-		case strings.Contains(ln, "-----BEGIN ") && strings.Contains(ln, "PRIVATE KEY"):
-			start = n
-		case start > 0 && strings.Contains(ln, "-----END ") && strings.Contains(ln, "PRIVATE KEY"):
-			spans = append(spans, span{start, n})
-			start = 0
+// keyish reports whether s could carry secret key material.
+func keyish(s string) bool {
+	if strings.Contains(s, "PRIVATE KEY") {
+		return true
+	}
+	s = digest.ReplaceAllString(s, "")
+	if hexRun.MatchString(s) {
+		return true
+	}
+	// A long run counts as base64 only if it mixes upper case, lower case
+	// and digits, as key material does. Long identifiers and paths don't.
+	for _, run := range base64Run.FindAllString(s, -1) {
+		var up, lo, dig bool
+		for _, c := range run {
+			switch {
+			case c >= 'A' && c <= 'Z':
+				up = true
+			case c >= 'a' && c <= 'z':
+				lo = true
+			case c >= '0' && c <= '9':
+				dig = true
+			}
+		}
+		if up && lo && dig {
+			return true
 		}
 	}
-	if start > 0 {
-		spans = append(spans, span{start, start + 100})
+	return false
+}
+
+// redactKeyMaterial blanks the snippet (and params) of any finding that
+// sits inside a private-key block, or whose snippet carries a PEM marker,
+// a long base64 run or a long hex run. Over-redacting a hash is harmless;
+// echoing a key is not. Reports must never contain secret material.
+func redactKeyMaterial(src []byte, fs []model.Finding) {
+	if len(fs) == 0 {
+		return
+	}
+	type span struct{ from, to int }
+	var spans []span
+	if pemPrivateKey.Match(src) {
+		start := 0
+		for i, ln := range strings.Split(string(src), "\n") {
+			n := i + 1
+			switch {
+			case strings.Contains(ln, "-----BEGIN ") && strings.Contains(ln, "PRIVATE KEY"):
+				start = n
+			case start > 0 && strings.Contains(ln, "-----END ") && strings.Contains(ln, "PRIVATE KEY"):
+				spans = append(spans, span{start, n})
+				start = 0
+			}
+		}
+		if start > 0 {
+			spans = append(spans, span{start, start + 100})
+		}
 	}
 	for i := range fs {
 		f := &fs[i]
-		bad := strings.Contains(f.Loc.Snippet, "PRIVATE KEY") || base64Run.MatchString(f.Loc.Snippet)
+		bad := keyish(f.Loc.Snippet)
 		for _, s := range spans {
-			if f.Loc.StartLine >= s.from && f.Loc.StartLine <= s.to {
+			if f.Loc.StartLine <= s.to && max(f.Loc.EndLine, f.Loc.StartLine) >= s.from {
 				bad = true
 			}
 		}
 		if bad {
 			f.Loc.Snippet = Redacted
+		}
+		if keyish(f.Params) {
+			f.Params = "[redacted]"
 		}
 	}
 }
@@ -443,7 +494,9 @@ func Dedupe(in []model.Finding) []model.Finding {
 		k := f.DedupeKey()
 		if i, ok := idx[k]; ok {
 			o := &out[i]
-			o.Lines = appendLine(o.Lines, f.Loc.StartLine)
+			if f.Loc.StartLine > 0 {
+				o.Lines = append(o.Lines, f.Loc.StartLine)
+			}
 			// a finding stays suppressed only if every occurrence is
 			if !f.Suppressed {
 				o.Suppressed, o.SuppressReason = false, ""
@@ -453,30 +506,25 @@ func Dedupe(in []model.Finding) []model.Finding {
 			}
 			continue
 		}
-		f.Lines = appendLine(nil, f.Loc.StartLine)
+		f.Lines = nil
+		if f.Loc.StartLine > 0 {
+			f.Lines = []int{f.Loc.StartLine}
+		}
 		idx[k] = len(out)
 		out = append(out, f)
 	}
+	// Sort and de-duplicate once at the end: per-append sorting is
+	// quadratic when one finding repeats on thousands of lines.
 	for i := range out {
-		if len(out[i].Lines) <= 1 {
-			out[i].Lines = nil
+		ls := out[i].Lines
+		sort.Ints(ls)
+		ls = slices.Compact(ls)
+		if len(ls) <= 1 {
+			ls = nil
 		}
+		out[i].Lines = ls
 	}
 	return out
-}
-
-func appendLine(ls []int, l int) []int {
-	if l <= 0 {
-		return ls
-	}
-	for _, x := range ls {
-		if x == l {
-			return ls
-		}
-	}
-	ls = append(ls, l)
-	sort.Ints(ls)
-	return ls
 }
 
 // SortFindings orders by file, line, column, rule, algorithm, params.
@@ -500,4 +548,25 @@ func SortFindings(fs []model.Finding) {
 		}
 		return a.Params < b.Params
 	})
+}
+
+// buildIncludeGraph reads the #include lines of every C/C++ file so the
+// lexical gates can follow project headers (see lexical.IncludeGraph). It
+// returns nil when the tree has no C or C++.
+func buildIncludeGraph(files []walk.File) *lexical.IncludeGraph {
+	var g *lexical.IncludeGraph
+	for _, f := range files {
+		if f.Kind != walk.KindSource || (f.Lang != "c" && f.Lang != "cpp") {
+			continue
+		}
+		src, err := os.ReadFile(f.Abs)
+		if err != nil || isBinary(src) {
+			continue
+		}
+		if g == nil {
+			g = lexical.NewIncludeGraph()
+		}
+		g.Add(f.Rel, src)
+	}
+	return g
 }

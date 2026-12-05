@@ -1,0 +1,43 @@
+name: Wrong finding (false positive)
+description: qready flagged something that is not classical public-key crypto, or got the algorithm, exposure or fix wrong.
+title: "FP: <rule ID> on <short description>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. Precision is the point of qready, so every wrong finding is a bug.
+        **Do not paste private code or key material.** Shrink it to a minimal snippet.
+  - type: input
+    id: version
+    attributes:
+      label: qready version
+      description: Output of `qready version`.
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule ID and tier
+      description: For example `QR201 (ast/HIGH)`, as printed in the text report or JSON.
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal snippet
+      description: The smallest input that reproduces it, including the imports or includes.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is wrong
+      description: What the code actually does, and what qready should have said (nothing, or a different rule).
+    validations:
+      required: true
+  - type: input
+    id: public
+    attributes:
+      label: Public repository and commit (optional)
+      description: Only if it is public, for example `owner/repo@sha path/to/file.go:42`.

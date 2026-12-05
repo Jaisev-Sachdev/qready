@@ -1,0 +1,8 @@
+[
+  {"rule_id": "QR600", "algorithm": "X25519MLKEM768", "line": 8},
+  {"rule_id": "QR600", "algorithm": "X25519MLKEM768", "line": 14, "params": "X25519MLKEM768"},
+  {"rule_id": "QR600", "algorithm": "SecP384r1MLKEM1024", "line": 15, "params": "SecP384r1MLKEM1024"},
+  {"rule_id": "QR600", "algorithm": "ML-KEM", "line": 16, "params": "ML-KEM-1024"},
+  {"rule_id": "QR301", "algorithm": "TLS-groups", "line": 23, "params": "CurveP256, X25519"},
+  {"rule_id": "QR301", "algorithm": "TLS-groups", "line": 28, "params": "CurveP384"}
+]

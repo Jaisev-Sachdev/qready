@@ -5,27 +5,28 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 )
 
 func TestInline(t *testing.T) {
 	src := []byte("a := 1\n// qready:ignore QR201 reason=\"release key rotates yearly\"\nsig := ecdsa.Sign()\nk := rsa.Gen() // qready:ignore\nx := ecdh.P256() // qready:ignore QR999\n")
-	if ok, r := Inline(src, 3, "QR201"); !ok || r != "release key rotates yearly" {
+	if ok, r := Inline(lineindex.New(src), 3, "QR201"); !ok || r != "release key rotates yearly" {
 		t.Errorf("line above: %v %q", ok, r)
 	}
-	if ok, _ := Inline(src, 3, "QR101"); ok {
+	if ok, _ := Inline(lineindex.New(src), 3, "QR101"); ok {
 		t.Error("directive names QR201 only")
 	}
-	if ok, r := Inline(src, 4, "QR110"); !ok || r != "inline qready:ignore" {
+	if ok, r := Inline(lineindex.New(src), 4, "QR110"); !ok || r != "inline qready:ignore" {
 		t.Errorf("bare directive on same line: %v %q", ok, r)
 	}
-	if ok, _ := Inline(src, 5, "QR101"); ok {
+	if ok, _ := Inline(lineindex.New(src), 5, "QR101"); ok {
 		t.Error("wrong rule id must not suppress")
 	}
-	if ok, _ := Inline(src, 1, "QR101"); ok {
+	if ok, _ := Inline(lineindex.New(src), 1, "QR101"); ok {
 		t.Error("line 1 has no directive")
 	}
-	if ok, _ := Inline(src, 99, "QR101"); ok {
+	if ok, _ := Inline(lineindex.New(src), 99, "QR101"); ok {
 		t.Error("out of range line")
 	}
 }
@@ -84,6 +85,38 @@ func FuzzInline(f *testing.F) {
 	f.Add([]byte(""), 0, "")
 	f.Add([]byte("\n\n\n"), -3, "QR1")
 	f.Fuzz(func(t *testing.T, src []byte, n int, rule string) {
-		_, _ = Inline(src, n, rule)
+		_, _ = Inline(lineindex.New(src), n, rule)
 	})
+}
+
+func TestConfigRefusesSymlinksAndHugeFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".qready.yml"), make([]byte, maxConfigBytes+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadConfig(dir); err == nil {
+		t.Error("an oversized config should be an error")
+	}
+
+	dir = t.TempDir()
+	target := filepath.Join(t.TempDir(), "cfg.yml")
+	if err := os.WriteFile(target, []byte("ignore_rules: [QR203]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, ".qready.yml")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, _, err := LoadConfig(dir); err == nil {
+		t.Error("a symlinked config must not be followed")
+	}
+}
+
+func TestConfigNoLongerAcceptsFailOn(t *testing.T) {
+	// fail_on was accepted but never used; --fail-on is a CLI/Action input
+	// so that a pull request cannot relax its own gate.
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, ".qready.yml"), []byte("fail_on: none\n"), 0o644)
+	if _, _, err := LoadConfig(dir); err == nil {
+		t.Error("fail_on in .qready.yml should be rejected as an unknown key")
+	}
 }

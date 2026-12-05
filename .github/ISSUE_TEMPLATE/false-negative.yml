@@ -1,0 +1,38 @@
+name: Missed finding (false negative)
+description: qready did not report classical public-key crypto, or post-quantum adoption, that it should have.
+title: "FN: <API or pattern> in <language>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste private code or key material.** Shrink it to a minimal snippet.
+        Check [docs/limitations.md](https://github.com/Jaisev-Sachdev/qready/blob/main/docs/limitations.md) first, because some gaps are known (Rust source, cross-file constants, reflection).
+  - type: input
+    id: version
+    attributes:
+      label: qready version
+      description: Output of `qready version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language or file type
+      options: [Go, Python, Java, C, C++, JavaScript, TypeScript, Dependency manifest or lockfile, Dockerfile, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal snippet
+      description: The smallest input that should produce a finding, including the imports or includes.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected finding
+      description: Algorithm, and whether it is key exchange, encryption or signing (or PQ adoption that should earn credit).
+    validations:
+      required: true

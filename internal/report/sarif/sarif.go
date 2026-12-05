@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
 	"strings"
 
@@ -245,7 +246,7 @@ func Build(r *model.Result, rs *ruleset.Set, opts Options) *Log {
 			RuleID: f.RuleID, RuleIndex: index[f.RuleID], Level: resultLevel(f),
 			Message: Message{Text: msg},
 			Locations: []Location{{PhysicalLocation: PhysicalLocation{
-				ArtifactLocation: ArtifactLocation{URI: f.Loc.File, URIBaseID: "%SRCROOT%"},
+				ArtifactLocation: ArtifactLocation{URI: relURI(f.Loc.File), URIBaseID: "%SRCROOT%"},
 				Region:           region(f),
 			}}},
 			PartialFingerprints: map[string]string{"qreadyFingerprint/v1": f.Fingerprint},
@@ -299,6 +300,18 @@ func Build(r *model.Result, rs *ruleset.Set, opts Options) *Log {
 		Version: "2.1.0",
 		Runs:    []Run{run},
 	}
+}
+
+// relURI turns a slash-separated relative path into a relative URI
+// reference (RFC 3986): each segment is percent-encoded, so "my dir/a#b"
+// becomes "my%20dir/a%23b" and a literal "%20" in a name stays a name. A
+// ':' is encoded too, so a first segment cannot read as a URI scheme.
+func relURI(p string) string {
+	segs := strings.Split(p, "/")
+	for i, s := range segs {
+		segs[i] = strings.ReplaceAll(url.PathEscape(s), ":", "%3A")
+	}
+	return strings.Join(segs, "/")
 }
 
 func region(f model.Finding) *Region {

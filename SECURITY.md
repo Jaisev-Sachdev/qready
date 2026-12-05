@@ -9,7 +9,8 @@ You'll get an acknowledgement within 7 days. Fixes for confirmed issues are rele
 ## What qready promises
 
 - It never executes code from the repository it scans: no builds, package installs, scripts or git hooks. Git clones are shallow, with `core.hooksPath` pointed at an empty directory, `protocol.file.allow=never`, `core.symlinks=false`, no submodules and `GIT_TERMINAL_PROMPT=0`.
-- It never writes key material to any output. Private keys found in the tree are reported by path only.
+- It never writes key material to any output. Private keys found in the tree are reported by path only, and snippets inside or near a key block, or holding a long hex or base64 secret, are redacted.
+- It treats the scanned tree as hostile. Symlinks are never followed. `.gitignore`, `.qready.yml` and `.git` metadata are read only when they are regular files under a size cap. Clones and batch scans time out. Text from the tree (paths, snippets, library names) is stripped of control characters before it reaches a terminal or CI log, and escaped in Markdown.
 - It sends no telemetry. The only network access is `git` for URLs you pass, and TLS handshakes to `--tls-target` hosts you pass.
 - The TLS probe sends only ordinary client handshakes.
 
