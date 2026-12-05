@@ -220,6 +220,33 @@ func TestProductionRuleset(t *testing.T) {
 	render(t, fixtureResult())
 }
 
+// Dependency findings are per manifest directory: the same library at two
+// versions in two modules gets each module's own status.
+func TestDependencyStatusPerDirectory(t *testing.T) {
+	dep := func(rule, file, ver string) model.Finding {
+		return model.Finding{RuleID: rule, Tier: model.TierDependency, Symbol: "go:golang.org/x/crypto", Params: ver,
+			Loc: model.Location{File: file, StartLine: 5}}
+	}
+	r := &model.Result{
+		Findings: []model.Finding{dep("QR401", "svc-a/go.mod", "v0.20.0"), dep("QR402", "svc-b/go.mod", "v0.40.0")},
+		Dependencies: []model.Dependency{
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.20.0", Manifest: "svc-a/go.mod", Line: 5, Direct: true},
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.40.0", Manifest: "svc-b/go.mod", Line: 5, Direct: true},
+			{Ecosystem: "go", Name: "golang.org/x/crypto", Version: "v0.40.0", Manifest: "svc-c/go.mod", Line: 5, Direct: true},
+		},
+	}
+	got := map[string]string{}
+	for _, row := range deps(r) {
+		got[row.Manifest] = row.RuleID
+	}
+	want := map[string]string{"svc-a/go.mod:5": "QR401", "svc-b/go.mod:5": "QR402", "svc-c/go.mod:5": ""}
+	for m, rule := range want {
+		if got[m] != rule {
+			t.Errorf("%s: status %q, want %q (all: %v)", m, got[m], rule, got)
+		}
+	}
+}
+
 func htmlEscape(s string) string {
 	var b bytes.Buffer
 	for _, r := range s {
