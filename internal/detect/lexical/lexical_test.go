@@ -47,8 +47,12 @@ func TestDetectTable(t *testing.T) {
 		// ---- C / C++ positives ----
 		{"openssl rsa keygen", "c", "#include <openssl/rsa.h>\nvoid f(){ RSA_generate_key_ex(r, 2048, e, NULL); }\n",
 			[]string{"QR110:RSA:2"}},
-		{"openssl evp tokens", "c", "#include <openssl/evp.h>\nctx = EVP_PKEY_CTX_new_id(EVP_PKEY_X25519, NULL);\nk = EVP_PKEY_ED25519;\n",
-			[]string{"QR101:X25519:2", "QR201:Ed25519:3"}},
+		{"openssl evp type as key-creating argument", "c", "#include <openssl/evp.h>\nctx = EVP_PKEY_CTX_new_id(EVP_PKEY_X25519, NULL);\nk = EVP_PKEY_ED25519;\np = EVP_PKEY_new_raw_private_key(EVP_PKEY_ED448, NULL, b, 57);\nEVP_PKEY_set_type(pk, EVP_PKEY_RSA_PSS);\nif (EVP_PKEY_get_base_id(pk) == EVP_PKEY_DH) return 0;\nq = EVP_PKEY_new_raw_public_key_ex(lib, \"X448\", NULL, b, 56);\n",
+			[]string{"QR101:X25519:2", "QR101:X448:7", "QR201:Ed448:4", "QR201:RSA:5"}},
+		{"openssl tls 1.2 method", "c", "#include <openssl/ssl.h>\nSSL_CTX *c = SSL_CTX_new(TLSv1_2_client_method());\nSSL_CTX *d = SSL_CTX_new(TLS_client_method());\n",
+			[]string{"QR304:TLS1.2:2"}},
+		{"gnutls name lookup is not use", "c", "#include <gnutls/gnutls.h>\nconst char *n = gnutls_pk_algorithm_get_name(GNUTLS_PK_RSA);\nif (algo == GNUTLS_PK_EC) return 1;\n",
+			nil},
 		{"openssl ecdsa + rsa encrypt", "cpp", "#include \"openssl/ecdsa.h\"\nECDSA_do_sign(d, n, k);\nRSA_public_encrypt(n, f, t, r, p);\n",
 			[]string{"QR100:RSA:3", "QR201:ECDSA:2"}},
 		{"openssl classical group list", "c", "#include <openssl/ssl.h>\nSSL_CTX_set1_groups_list(ctx, \"X25519:P-256\");\n",
@@ -100,6 +104,11 @@ func TestDetectTable(t *testing.T) {
 			[]string{"QR301:TLS-groups:2", "QR304:TLS1.2:2"}},
 		{"node tls hybrid", "javascript", "const https = require('https');\nhttps.createServer({ ecdhCurve: 'X25519MLKEM768:X25519' });\n",
 			[]string{"QR600:X25519MLKEM768:2"}},
+		{"node tls secureProtocol", "javascript", "const tls = require('tls');\ntls.connect({ host: 'x', secureProtocol: 'TLSv1_2_method' });\ntls.connect({ secureProtocol: 'TLS_method' });\n",
+			[]string{"QR304:TLS1.2:2"}},
+		{"node-forge", "javascript", "const forge = require('node-forge');\nconst kp = forge.pki.rsa.generateKeyPair({ bits: 2048 });\nconst ct = kp.publicKey.encrypt(secret, 'RSA-OAEP');\nconst ed = forge.pki.ed25519.generateKeyPair();\nconst sig = kp.privateKey.sign(md);\n",
+			[]string{"QR100:RSA:3", "QR110:RSA:2", "QR201:Ed25519:4", "QR201:RSA:5"}},
+		{"node-forge gate", "javascript", "const kp = forge.pki.rsa.generateKeyPair({ bits: 2048 });\n", nil},
 		{"noble post-quantum", "typescript", "import { ml_kem768 } from '@noble/post-quantum/ml-kem';\nimport { ml_dsa65 } from '@noble/post-quantum/ml-dsa';\nconst k = ml_kem768.keygen();\nconst s = ml_dsa65.sign(sk, msg);\n",
 			[]string{"QR600:ML-KEM:3", "QR601:ML-DSA:4"}},
 		// ---- JS negatives ----
@@ -118,12 +127,14 @@ func TestDetectTable(t *testing.T) {
 			[]string{"QR202:SSH-key:2"}},
 		{"py nacl", "python", "from nacl.public import PrivateKey, Box\nsk = PrivateKey.generate()\nb = Box(sk, pk)\n",
 			[]string{"QR101:X25519:2", "QR101:X25519:3"}},
-		{"py oqs", "python", "import oqs\nkem = oqs.KeyEncapsulation('ML-KEM-768')\nsig = oqs.Signature(\"ML-DSA-65\")\n",
-			[]string{"QR600:ML-KEM:2", "QR601:ML-DSA:3"}},
+		{"py oqs", "python", "import oqs\nkem = oqs.KeyEncapsulation('ML-KEM-768')\nsig = oqs.Signature(\"ML-DSA-65\")\nf = oqs.KeyEncapsulation('FrodoKEM-640-AES')\ng = oqs.Signature('Falcon-512')\n",
+			[]string{"QR600:FrodoKEM:4", "QR600:ML-KEM:2", "QR601:Falcon:5", "QR601:ML-DSA:3"}},
+		{"py pkcs1v15 padding", "python", "from cryptography.hazmat.primitives.asymmetric import padding\nct = pub.encrypt(m, padding.PKCS1v15())\nsig = priv.sign(m, padding.PKCS1v15(), h)\np = padding.PKCS1v15()\n",
+			[]string{"QR100:RSA:2", "QR201:RSA:3"}},
 		{"py docstring is ignored", "python", "import jwt\n\"\"\"\njwt.decode(t, k, algorithms=['RS256'])\n\"\"\"\n", nil},
 		// ---- Java fallback ----
-		{"java jca", "java", "import java.security.*;\nimport javax.crypto.KeyAgreement;\nclass A { void f() throws Exception {\n KeyPairGenerator.getInstance(\"RSA\");\n Signature.getInstance(\"SHA256withECDSA\");\n KeyAgreement.getInstance(\"X25519\");\n KeyPairGenerator.getInstance(\"ML-KEM\");\n}}\n",
-			[]string{"QR101:X25519:6", "QR110:RSA:4", "QR201:ECDSA:5", "QR600:ML-KEM:7"}},
+		{"java jca", "java", "import java.security.*;\nimport javax.crypto.KeyAgreement;\nclass A { void f() throws Exception {\n KeyPairGenerator.getInstance(\"RSA\");\n Signature.getInstance(\"SHA256withECDSA\");\n KeyAgreement.getInstance(\"X25519\");\n KeyPairGenerator.getInstance(\"ML-KEM\");\n KeyPairGenerator.getInstance(\"ECDH\");\n Signature.getInstance(\"EdDSA\");\n Cipher.getInstance(\"ECIESwithAES-CBC\");\n}}\n",
+			[]string{"QR101:ECDH:10", "QR101:ECDH:8", "QR101:X25519:6", "QR110:RSA:4", "QR201:ECDSA:5", "QR201:Ed25519:9", "QR600:ML-KEM:7"}},
 		{"java bouncy castle pq is never classical", "java", "import org.bouncycastle.pqc.crypto.mlkem.*;\nimport org.bouncycastle.crypto.signers.*;\nclass B { void f() {\n MLKEMKeyPairGenerator g = new MLKEMKeyPairGenerator();\n MLDSASigner s = new MLDSASigner();\n ECDSASigner e = new ECDSASigner();\n}}\n",
 			[]string{"QR201:ECDSA:6", "QR600:ML-KEM:4", "QR601:ML-DSA:5"}},
 		{"java jjwt", "java", "import io.jsonwebtoken.Jwts;\nclass C { void f() { Jwts.builder().signWith(k, Jwts.SIG.RS256); } }\n",
@@ -181,7 +192,7 @@ func TestFindingFields(t *testing.T) {
 }
 
 func TestDedupeSameLine(t *testing.T) {
-	fs := run(t, "c", "#include <openssl/evp.h>\nint a = EVP_PKEY_RSA, b = EVP_PKEY_RSA;\n")
+	fs := run(t, "c", "#include <openssl/evp.h>\nc = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL), d = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, NULL);\n")
 	if len(fs) != 1 {
 		t.Fatalf("same symbol twice on one line should dedupe, got %v", keys(fs))
 	}
