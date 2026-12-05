@@ -41,7 +41,11 @@ go test ./internal/scan -update          # testdata/e2e/golden/*
 go test ./internal/report/html -update   # internal/report/html/testdata/report.html
 ```
 
-Review the golden diff before committing. If the README example output changed, update it too.
+Review the golden diff before committing. If the text or HTML output of the sample changed, regenerate the README images in `docs/assets` and commit them:
+
+```sh
+go run ./tools/screenshots   # needs Chrome, Chromium or Edge; -browser PATH if it isn't found
+```
 
 ## Changing detection
 

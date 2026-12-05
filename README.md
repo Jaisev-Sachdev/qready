@@ -1,24 +1,49 @@
-# qready
+<p align="center">
+  <img src="docs/assets/logo.svg" width="112" height="112" alt="qready logo: a lowercase q with a green check mark">
+</p>
 
-[![ci](https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+<h1 align="center">qready</h1>
 
-A post-quantum readiness scanner. It tells you where a codebase relies on classical public-key cryptography, which uses matter first (recorded traffic before signatures), and which ones your runtime already upgrades for you.
+<p align="center">
+  <b>A post-quantum readiness scanner.</b><br>
+  Finds where a codebase relies on classical public-key cryptography, puts recorded-traffic risk first,<br>
+  and knows when your runtime already upgrades you.
+</p>
 
+<p align="center">
+  <a href="https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml"><img src="https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Jaisev-Sachdev/qready" alt="Go version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/status-pre--release-orange.svg" alt="Status: pre-release"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#github-action">GitHub Action</a> ·
+  <a href="#how-detection-works">How detection works</a> ·
+  <a href="docs/limitations.md">Limitations</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/terminal.png" width="900" alt="qready scan output for the bundled sample project. Key exchange is at risk: a classical CurvePreferences pin overrides Go's hybrid TLS default, RSA-OAEP wraps a key, and a Node server pins ecdhCurve to classical groups. Signatures need migrating: an RS256 JWT, ECDSA release signing and a Java SHA256withECDSA signature. The jose dependency is below its first ML-DSA version. Score 57/100.">
+  <br>
+  <sub>Real output for the sample project in <a href="testdata/e2e/sample"><code>testdata/e2e/sample</code></a>. Plain-text version: <a href="testdata/e2e/golden/sample.txt"><code>sample.txt</code></a>.</sub>
+</p>
+
+## Quick start
+
+```sh
+# Until v0.1.0 is tagged, build from source: Go 1.27+, plus a C compiler for the Python and Java AST tiers
+CGO_ENABLED=1 go install github.com/Jaisev-Sachdev/qready/cmd/qready@latest
+
+qready scan .                                     # scan the current directory
+qready scan https://github.com/OWNER/REPO         # a public repo: shallow clone, hooks off, nothing executed
+qready scan . --format html --out-dir .           # also write qready-report.html
+qready scan . --format sarif --out qready.sarif   # for GitHub code scanning
 ```
-$ qready scan testdata/e2e/sample
-KEY EXCHANGE (recorded traffic)            at risk: hybrid default overridden (internal/tlsconf/client.go:9)
-  go.mod:3  go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil;
-            default overridden at internal/tlsconf/client.go:9  [posture]
-✗ internal/tlsconf/client.go:9  CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},
-        ↳ TLS key-exchange groups pinned to classical-only   QR301  fix: now
-          Remove CurvePreferences (nil = Go's default, hybrid since 1.24) or add tls.X25519MLKEM768.
-✗ internal/wrap/wrap.go:11  return rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, dek, nil)
-        ↳ RSA encryption / key transport   QR100  fix: now
-...
-Score 57/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
-```
 
-*(Abridged. The sample project and its full outputs are in `testdata/e2e/`.)*
+Findings never fail a first run: `--fail-on` defaults to `none`. Use `--fail-on hndl` to fail on recorded-traffic exposure, or save a JSON report and gate on regressions with `--baseline old.json --fail-on new`.
 
 ## Why another scanner
 
@@ -27,6 +52,16 @@ Most crypto scanners grep for `RSA` and stop there. qready aims to be right abou
 1. **Effective posture, not just call sites.** A Go 1.24+ service that uses `crypto/tls` already negotiates hybrid ML-KEM by default, unless something pins `CurvePreferences`, sets `GODEBUG=tlsmlkem=0`, or caps TLS at 1.2. qready resolves this from `go.mod`, `godebug` lines, `//go:debug` directives and the code itself. It applies the same idea to OpenSSL ≥ 3.5 and OpenSSH ≥ 10 base images, and to rustls with aws-lc-rs.
 2. **Exposure before inventory.** Harvest-now-decrypt-later (HNDL) key exchange is urgent today. Signatures only matter once a quantum computer exists, and only for keys that live long. Findings carry an `exposure` (HNDL / FORGERY) and the score weights them that way.
 3. **No false positives on PQ code.** ML-KEM, ML-DSA, Kyber and Dilithium classes are recognised first, so Bouncy Castle's `MLKEMKeyPairGenerator` is a positive finding, not "a key pair generator".
+
+## The HTML report
+
+`--format html` writes one self-contained file with no scripts and no external requests, so you can attach it to a ticket or open it offline. It shows the three verdicts, a deadline timeline marked with your worst finding, and the findings grouped into fix now, plan and informational. It follows the reader's light or dark setting.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/report-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/report-light.png">
+  <img src="docs/assets/report-light.png" width="900" alt="The qready HTML report for the sample project: a headline sentence, Key exchange at risk, Signatures migrate and Visibility full cards, the 57/100 score, and a deadline timeline from now to NIST's 2035 RSA/ECDSA disallowance with cited sources.">
+</picture>
 
 ## Install
 
@@ -50,7 +85,7 @@ Or build from source. This needs Go 1.27+ and a C compiler; tree-sitter parses P
 CGO_ENABLED=1 go install github.com/Jaisev-Sachdev/qready/cmd/qready@latest
 ```
 
-Without cgo (`CGO_ENABLED=0`) the build still works, but Python and Java drop to the lexical tier. `qready version` shows which tier each language gets.
+Without cgo (`CGO_ENABLED=0`) the build still works, but Python and Java drop to the lexical tier. `qready version` shows which tier each language gets. On Windows, see [CONTRIBUTING.md](CONTRIBUTING.md#building) for using zig as the C compiler.
 
 ## Usage
 
@@ -89,9 +124,11 @@ Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` usage or tool erro
 - **json**: the full result (`schema_version: "1"`), stable and sorted. This is the input for `--baseline`, `diff` and `precision`.
 - **sarif**: SARIF 2.1.0 for GitHub code scanning. Results have stable `partialFingerprints`, are capped per rule, and include a notice when truncated.
 - **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials.
-- **html**: one self-contained file with no external requests.
+- **html**: one self-contained file with no external requests (see [above](#the-html-report)).
 - **markdown**: a short summary for CI step summaries and PR comments.
 - **badge**: an SVG score badge.
+
+Sample outputs for each format are in [`testdata/e2e/golden/`](testdata/e2e/golden).
 
 ### Suppressing findings
 
@@ -150,10 +187,10 @@ The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scorin
 
 | Tier | Languages | How |
 |---|---|---|
-| AST | Go | `go/parser` with import resolution (aliases, shadowing, constants) |
-| AST | Python, Java | tree-sitter (cgo) with import/alias binding and constant propagation |
-| Lexical | C, C++, JavaScript, TypeScript (and Python/Java without cgo) | comment-stripped regex with include/import gates and a PQ guard |
-| Manifests | go.mod, package.json, package-lock.json (v1–v3), requirements*.txt, poetry.lock, uv.lock, pom.xml, gradle.lockfile, Cargo.lock, Dockerfiles | library and base-image database (`data/`) |
+| AST | Go | `go/parser` with import resolution (aliases, scoped constants, shadowing) |
+| AST | Python, Java | tree-sitter (cgo) with import/alias binding and scoped constant propagation |
+| Lexical | C, C++, JavaScript, TypeScript (and Python/Java without cgo) | comment-stripped regex with include/import gates (following the project's own headers) and a PQ guard |
+| Manifests | go.mod, package.json, package-lock.json (v1–v3), requirements*.txt, poetry.lock, uv.lock, pom.xml, gradle.lockfile, Cargo.lock, Dockerfiles | library and base-image database (`data/`), compared with each ecosystem's version rules |
 | Probe | TLS endpoints | ordinary client handshakes, one per group offered |
 
 Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or run `qready rules`.
