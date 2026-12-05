@@ -1,0 +1,3 @@
+[
+  {"rule_id": "QR304", "algorithm": "TLS1.2", "line": 17, "params": "VersionTLS12"}
+]

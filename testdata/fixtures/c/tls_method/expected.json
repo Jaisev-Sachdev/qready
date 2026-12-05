@@ -1,0 +1,4 @@
+[
+  {"rule_id": "QR304", "algorithm": "TLS1.2", "line": 4},
+  {"rule_id": "QR304", "algorithm": "TLS1.2", "line": 8}
+]

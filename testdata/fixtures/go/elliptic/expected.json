@@ -1,0 +1,6 @@
+[
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 13, "params": "P-256"},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 14, "params": "P-256"},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 16, "params": "P-384"},
+  {"rule_id": "QR110", "algorithm": "EC", "line": 17, "params": "P-256"}
+]

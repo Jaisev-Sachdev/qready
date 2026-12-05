@@ -34,7 +34,7 @@ type ctx struct {
 	src       []byte
 	explicit  map[string]string // simple class name -> FQN
 	wildcards []string          // imported packages (import a.b.*)
-	consts    map[string]*sitter.Node
+	decls     map[declKey][]*decl
 	hasSSL    bool
 	out       []model.Finding
 }
@@ -52,7 +52,7 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 	}
 	defer tree.Close()
 	root := tree.RootNode()
-	c := &ctx{in: in, src: in.Src, explicit: map[string]string{}, consts: map[string]*sitter.Node{}}
+	c := &ctx{in: in, src: in.Src, explicit: map[string]string{}, decls: map[declKey][]*decl{}}
 
 	var imports []string
 	tsutil.Walk(root, func(n *sitter.Node) {
@@ -74,13 +74,11 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 			if strings.HasPrefix(t, "javax.net.ssl") {
 				c.hasSSL = true
 			}
-		case "variable_declarator":
-			name, val := n.ChildByFieldName("name"), n.ChildByFieldName("value")
-			if name != nil && val != nil {
-				c.consts[c.text(name)] = val
-			}
+		default:
+			c.collectDecl(n)
 		}
 	})
+	tsutil.Walk(root, c.collectWrite)
 
 	tsutil.Walk(root, func(n *sitter.Node) {
 		switch n.Kind() {
@@ -155,10 +153,13 @@ func (c *ctx) args(n *sitter.Node) []*sitter.Node {
 	return out
 }
 
+// deref follows an identifier to its initialiser when that is certain (see
+// valueOf): scope-aware, so a local in one method never resolves to a
+// same-named local in another.
 func (c *ctx) deref(n *sitter.Node) *sitter.Node {
 	for i := 0; n != nil && i < 4 && n.Kind() == "identifier"; i++ {
-		v, ok := c.consts[c.text(n)]
-		if !ok {
+		v := c.valueOf(n)
+		if v == nil {
 			break
 		}
 		n = v

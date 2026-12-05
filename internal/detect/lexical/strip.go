@@ -24,6 +24,7 @@ func Strip(src []byte, lang string) ([]byte, []bool) {
 		s.js = lang == "javascript" || lang == "typescript"
 		s.java = lang == "java"
 		s.cfam = lang == "c" || lang == "cpp"
+		s.cpp = lang == "cpp"
 		s.code(0, false)
 	}
 	return s.out, s.inStr
@@ -34,7 +35,59 @@ type stripper struct {
 	inStr    []bool
 	js       bool
 	java     bool
-	cfam     bool
+	cfam     bool // C or C++
+	cpp      bool // C++ only (raw strings)
+}
+
+// lineCommentEnd returns the index of the newline ending a // comment that
+// starts at i. In C and C++ a backslash at the end of a line splices the
+// next line into the comment (translation phase 2).
+func (s *stripper) lineCommentEnd(i int) int {
+	n := len(s.src)
+	for {
+		j := i
+		for j < n && s.src[j] != '\n' {
+			j++
+		}
+		if !s.cfam || j >= n {
+			return j
+		}
+		k := j - 1
+		if k >= 0 && s.src[k] == '\r' {
+			k--
+		}
+		if k < 0 || s.src[k] != '\\' {
+			return j
+		}
+		i = j + 1
+	}
+}
+
+// rawStringPrefix reports whether the quote at i opens a C++ raw string:
+// it follows R, LR, uR, UR or u8R, which itself follows a non-identifier
+// character (PROG_HDR"…" is a macro followed by a plain string).
+func (s *stripper) rawStringPrefix(i int) bool {
+	for _, p := range []string{"u8R", "LR", "uR", "UR", "R"} {
+		st := i - len(p)
+		if st >= 0 && string(s.src[st:i]) == p && (st == 0 || !isAlnum(s.src[st-1])) {
+			return true
+		}
+	}
+	return false
+}
+
+// validRawDelim reports whether d can be a raw string delimiter: at most 16
+// characters, none of them space, parentheses, backslash or control.
+func validRawDelim(d []byte) bool {
+	if len(d) > 16 {
+		return false
+	}
+	for _, c := range d {
+		if c <= ' ' || c == '(' || c == ')' || c == '\\' || c == '"' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *stripper) blank(a, b int) {
@@ -66,10 +119,7 @@ func (s *stripper) code(i int, untilBrace bool) int {
 		c := s.src[i]
 		switch {
 		case c == '/' && i+1 < n && s.src[i+1] == '/':
-			j := i
-			for j < n && s.src[j] != '\n' {
-				j++
-			}
+			j := s.lineCommentEnd(i)
 			s.blank(i, j)
 			i = j
 		case c == '/' && i+1 < n && s.src[i+1] == '*':
@@ -139,10 +189,10 @@ func (s *stripper) quoted(i int) int {
 		s.mark(i+3, end)
 		return end
 	}
-	if q == '"' && s.cfam && i > 0 && s.src[i-1] == 'R' {
+	if q == '"' && s.cpp && s.rawStringPrefix(i) {
 		// C++ raw string R"delim( … )delim"
 		open := bytes.IndexByte(s.src[i+1:], '(')
-		if open >= 0 && open <= 16 && bytes.IndexByte(s.src[i+1:i+1+open], '\n') < 0 {
+		if open >= 0 && validRawDelim(s.src[i+1:i+1+open]) {
 			delim := s.src[i+1 : i+1+open]
 			closing := append(append([]byte(")"), delim...), '"')
 			start := i + 1 + open + 1

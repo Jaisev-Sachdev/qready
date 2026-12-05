@@ -34,7 +34,7 @@ type ctx struct {
 	in     detect.Input
 	src    []byte
 	bind   map[string]string // local name -> qualified name
-	consts map[string]*sitter.Node
+	scopes map[uintptr]*scope
 	hasSSL bool
 	out    []model.Finding
 }
@@ -52,7 +52,7 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 	}
 	defer tree.Close()
 	root := tree.RootNode()
-	c := &ctx{in: in, src: in.Src, bind: map[string]string{}, consts: map[string]*sitter.Node{}}
+	c := &ctx{in: in, src: in.Src, bind: map[string]string{}, scopes: map[uintptr]*scope{}}
 
 	var imports []string
 	tsutil.Walk(root, func(n *sitter.Node) {
@@ -65,11 +65,13 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 					full := c.text(ch)
 					first := strings.SplitN(full, ".", 2)[0]
 					c.bind[first] = first
+					c.addBinding(ch, first, binding{imported: true})
 					imports = append(imports, full)
 				case "aliased_import":
 					name, alias := ch.ChildByFieldName("name"), ch.ChildByFieldName("alias")
 					if name != nil && alias != nil {
 						c.bind[c.text(alias)] = norm(c.text(name))
+						c.addBinding(alias, c.text(alias), binding{imported: true})
 						imports = append(imports, c.text(name))
 					}
 				}
@@ -89,21 +91,17 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 				switch ch.Kind() {
 				case "dotted_name":
 					c.bind[c.text(ch)] = m + "." + c.text(ch)
+					c.addBinding(ch, c.text(ch), binding{imported: true})
 				case "aliased_import":
 					name, alias := ch.ChildByFieldName("name"), ch.ChildByFieldName("alias")
 					if name != nil && alias != nil {
 						c.bind[c.text(alias)] = m + "." + c.text(name)
+						c.addBinding(alias, c.text(alias), binding{imported: true})
 					}
 				}
 			}
-		case "assignment":
-			l, r := n.ChildByFieldName("left"), n.ChildByFieldName("right")
-			if l != nil && r != nil && l.Kind() == "identifier" {
-				switch r.Kind() {
-				case "string", "integer", "list", "tuple", "identifier", "attribute", "call":
-					c.consts[c.text(l)] = r
-				}
-			}
+		default:
+			c.collectBindings(n)
 		}
 	})
 	for _, q := range c.bind {
@@ -133,7 +131,10 @@ func norm(q string) string {
 
 func (c *ctx) text(n *sitter.Node) string { return n.Utf8Text(c.src) }
 
-// qualify resolves a callee expression to a dotted name via imports.
+// qualify resolves a callee expression to a dotted name via imports. A name
+// bound locally (a parameter or assignment in an enclosing function) shadows
+// the import. Calls are not looked through: in a.b().c() only a.b is a
+// module-qualified name, c is a method of whatever a.b() returned.
 func (c *ctx) qualify(n *sitter.Node) (string, bool) {
 	if n == nil {
 		return "", false
@@ -141,6 +142,9 @@ func (c *ctx) qualify(n *sitter.Node) (string, bool) {
 	switch n.Kind() {
 	case "identifier":
 		q, ok := c.bind[c.text(n)]
+		if ok && c.shadowed(n) {
+			return "", false
+		}
 		return q, ok
 	case "attribute":
 		q, ok := c.qualify(n.ChildByFieldName("object"))
@@ -152,8 +156,6 @@ func (c *ctx) qualify(n *sitter.Node) (string, bool) {
 			return "", false
 		}
 		return q + "." + c.text(a), true
-	case "call":
-		return c.qualify(n.ChildByFieldName("function"))
 	}
 	return "", false
 }
@@ -192,13 +194,17 @@ func (c *ctx) args(call *sitter.Node) ([]*sitter.Node, map[string]*sitter.Node) 
 	return pos, kw
 }
 
+// deref follows an identifier to the value it was assigned, when that is
+// certain: exactly one binding in the scope that owns the name at this use
+// (Python scoping: function, lambda, comprehension, class body, module), and
+// that binding a plain `name = value`. Otherwise the identifier is returned.
 func (c *ctx) deref(n *sitter.Node) *sitter.Node {
 	for i := 0; n != nil && i < 4 && n.Kind() == "identifier"; i++ {
-		v, ok := c.consts[c.text(n)]
-		if !ok {
+		bs := c.bindingsFor(n)
+		if len(bs) != 1 || bs[0].value == nil {
 			break
 		}
-		n = v
+		n = bs[0].value
 	}
 	return n
 }
@@ -419,8 +425,39 @@ func (c *ctx) call(n *sitter.Node) {
 			params = parts[2]
 			s = pqByName(parts[2], s)
 		}
+	case "pkcs1v15":
+		switch c.receivingMethod(n) {
+		case "encrypt", "decrypt":
+			s = spec{rule: "QR100", alg: "RSA"}
+		case "sign", "verify", "recover_data_from_signature":
+			s = spec{rule: "QR201", alg: "RSA"}
+		}
 	}
 	c.emit(n, s, sym, params)
+}
+
+// receivingMethod returns the method name of the call that n is passed to
+// as an argument (pub.encrypt(data, n) -> "encrypt"), or "".
+func (c *ctx) receivingMethod(n *sitter.Node) string {
+	p := n.Parent()
+	if p != nil && p.Kind() == "keyword_argument" {
+		p = p.Parent()
+	}
+	if p == nil || p.Kind() != "argument_list" {
+		return ""
+	}
+	call := p.Parent()
+	if call == nil || call.Kind() != "call" {
+		return ""
+	}
+	fn := call.ChildByFieldName("function")
+	if fn == nil || fn.Kind() != "attribute" {
+		return ""
+	}
+	if a := fn.ChildByFieldName("attribute"); a != nil {
+		return c.text(a)
+	}
+	return ""
 }
 
 func (c *ctx) dictAlg(d *sitter.Node) []string {
@@ -480,6 +517,14 @@ func pqByName(v string, def spec) spec {
 		return spec{rule: "QR303", alg: "Dilithium", role: model.RoleSIG}
 	case strings.Contains(l, "slh-dsa") || strings.Contains(l, "sphincs"):
 		return spec{rule: "QR601", alg: "SLH-DSA"}
+	case strings.Contains(l, "frodo"):
+		return spec{rule: "QR600", alg: "FrodoKEM"}
+	case strings.Contains(l, "hqc"):
+		return spec{rule: "QR600", alg: "HQC"}
+	case strings.Contains(l, "mceliece"):
+		return spec{rule: "QR600", alg: "Classic-McEliece"}
+	case strings.Contains(l, "falcon") || strings.Contains(l, "fn-dsa"):
+		return spec{rule: "QR601", alg: "Falcon"}
 	}
 	return def
 }

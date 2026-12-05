@@ -1,0 +1,6 @@
+[
+  {"rule_id": "QR600", "algorithm": "FrodoKEM", "line": 5, "params": "FrodoKEM-640-AES"},
+  {"rule_id": "QR600", "algorithm": "HQC", "line": 7, "params": "HQC-128"},
+  {"rule_id": "QR601", "algorithm": "Falcon", "line": 12, "params": "Falcon-512"},
+  {"rule_id": "QR303", "algorithm": "Dilithium", "line": 13, "params": "Dilithium3"}
+]
