@@ -66,6 +66,8 @@ func jcaSpec(class, alg string) (spec, bool) {
 			return spec{rule: "QR110", alg: "RSA"}, true
 		case "EC", "ECDSA":
 			return spec{rule: "QR110", alg: "EC"}, true
+		case "ECDH", "ECDHC", "ECMQV": // Bouncy Castle aliases for EC keys meant for key agreement
+			return spec{rule: "QR101", alg: "ECDH"}, true
 		case "DSA":
 			return spec{rule: "QR201", alg: "DSA"}, true
 		case "DH", "DIFFIEHELLMAN":
@@ -84,17 +86,18 @@ func jcaSpec(class, alg string) (spec, bool) {
 			return spec{rule: "QR201", alg: "Ed25519", params: "EdDSA"}, true
 		}
 	case "Signature":
+		// EdDSA names contain "DSA": check them before the DSA catch-all.
 		switch {
+		case a == "ED25519" || a == "EDDSA" || a == "PURE_ED25519":
+			return spec{rule: "QR201", alg: "Ed25519"}, true
+		case a == "ED448" || a == "PURE_ED448":
+			return spec{rule: "QR201", alg: "Ed448"}, true
 		case strings.Contains(a, "ECDSA"):
 			return spec{rule: "QR201", alg: "ECDSA"}, true
 		case strings.Contains(a, "RSA") || a == "RSASSA-PSS":
 			return spec{rule: "QR201", alg: "RSA"}, true
 		case strings.Contains(a, "DSA"):
 			return spec{rule: "QR201", alg: "DSA"}, true
-		case a == "ED25519" || a == "EDDSA":
-			return spec{rule: "QR201", alg: "Ed25519"}, true
-		case a == "ED448":
-			return spec{rule: "QR201", alg: "Ed448"}, true
 		}
 	case "KeyAgreement":
 		switch base {
@@ -111,8 +114,9 @@ func jcaSpec(class, alg string) (spec, bool) {
 		switch base {
 		case "RSA":
 			return spec{rule: "QR100", alg: "RSA"}, true
-		case "ECIES":
-			return spec{rule: "QR101", alg: "ECDH", params: "ECIES"}, true
+		}
+		if strings.HasPrefix(base, "ECIES") { // ECIES, ECIESwithAES-CBC, ECIESwithDESede-CBC ...
+			return spec{rule: "QR101", alg: "ECDH"}, true
 		}
 	case "KEM":
 		if strings.HasPrefix(a, "DHKEM") {

@@ -1,0 +1,8 @@
+[
+  {"rule_id": "QR201", "algorithm": "Ed25519", "line": 9, "params": "EdDSA"},
+  {"rule_id": "QR201", "algorithm": "Ed448", "line": 10, "params": "Ed448"},
+  {"rule_id": "QR201", "algorithm": "DSA", "line": 11, "params": "SHA256withDSA"},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 12, "params": "ECDH"},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 13, "params": "ECIESwithAES-CBC"},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 14, "params": "ECIES"}
+]
