@@ -13,7 +13,7 @@
   <a href="https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml"><img src="https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Jaisev-Sachdev/qready" alt="Go version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/status-pre--release-orange.svg" alt="Status: pre-release"></a>
+  <a href="https://github.com/Jaisev-Sachdev/qready/releases/latest"><img src="https://img.shields.io/github/v/release/Jaisev-Sachdev/qready" alt="Latest release"></a>
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@
 ## Quick start
 
 ```sh
-# Until v0.1.0 is tagged, build from source (Go 1.27+, C compiler for cgo)
+# Download a release binary (see Install), or build with Go 1.27+ and cgo
 CGO_ENABLED=1 go install github.com/Jaisev-Sachdev/qready/cmd/qready@latest
 
 # Scan a directory, or a public repo (shallow clone, nothing is executed)
@@ -67,9 +67,7 @@ Most crypto scanners grep for `RSA` and stop there. qready aims to be right abou
 
 ## Install
 
-> **Pre-release.** v0.1.0 is not out yet, so the download links below will work once it is tagged. Until then, build from source (see the end of this section).
-
-Download a release binary and check it against `checksums.txt`:
+Download a release binary from [Releases](https://github.com/Jaisev-Sachdev/qready/releases/latest) and check it against `checksums.txt`. Builds: `linux_amd64`, `linux_arm64` (static), `darwin_arm64`, `darwin_amd64` and `windows_amd64` (`.zip`).
 
 ```sh
 # Linux / macOS

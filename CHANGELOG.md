@@ -2,7 +2,7 @@
 
 All notable changes are listed here. Versions follow [semantic versioning](https://semver.org/). Scores are comparable only within one `scoring_version`.
 
-## [Unreleased] (planned v0.1.0)
+## [0.1.0] - 2026-12-05
 
 First public release.
 
@@ -54,9 +54,11 @@ First public release.
 - Removed the unused `fail_on` key from `.qready.yml`. `--fail-on` stays a CLI and action input, so a pull request cannot relax its own gate.
 - Repository config and `.git` metadata are read only as regular, non-symlinked files under a size cap.
 - Line handling is linear in file size, so crafted files can't make a scan quadratic. Clones time out (`scan <url>` after 15 minutes, `batch --repo-timeout`, default 30 minutes).
-- Terminal output strips control characters and bidi overrides from repository text. Markdown escapes HTML, links, mentions and table pipes.
+- Terminal output strips control characters and bidi overrides from repository text. Markdown escapes HTML, links, bare URLs, mentions and table pipes.
 - Key redaction also covers key blocks past the start of a file, PGP private key blocks, and raw hex or base64 keys.
 - A `--tls-target` that cannot be probed exits 2 instead of 0.
 - The action's attestation check is pinned to the release workflow and tag.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
+
+[0.1.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.1.0
