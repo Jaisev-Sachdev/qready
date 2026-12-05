@@ -34,6 +34,20 @@ First public release.
 - `golang.org/x/crypto` is no longer "upgrade for PQ" when `x/crypto/ssh`, the only package with PQ, is not imported.
 - C and C++ include gates follow the project's own headers, so libraries included only from a private header (oqs-provider, libssh2) are detected.
 
+### Detection and reporting fixes before release (from the 2026-12-05 review)
+
+- Constants resolve per scope in Go, Python and Java. A local that shadows an import or a module constant is no longer read as that constant, and reassigned variables stay unresolved.
+- A classical `CurvePreferences` pin inside a function that also builds a default (hybrid) TLS config no longer overrides the whole module's Go posture. Constants and `tls.CurveID(0x11ec)` in `CurvePreferences` resolve.
+- `godebug default=go1.N` (N < 24) turns the Go hybrid default off, the way `cmd/go` resolves it.
+- QR303 Dilithium findings carry forgery exposure, not key exchange.
+- Python PKCS#1 v1.5 encrypt/sign and chained calls, Go `//line` directives, and Java ECDH/ECIES generators and transformations are recognised.
+- New lexical coverage: OpenSSL `TLSv1*_method` and Node `secureProtocol` pins, node-forge, libgcrypt and Botan. OpenSSL `EVP_PKEY_*` and GnuTLS `GNUTLS_PK_*` constants count only in key-creating calls.
+- Dependency versions use each ecosystem's rules: semver ranges, PEP 440, `||` unions, Maven ranges, dist-tags and URLs, `go.mod` `replace`. In package-lock files, findings point at each package's own entry.
+- Dockerfile parsing handles blank lines in continuations, BuildKit heredocs and ENV inherited from a parent stage.
+- Dependency and posture fingerprints no longer include the version, so a version bump doesn't make a finding look new against a baseline. Code findings are unchanged.
+- The HTML report and CBOM key dependency status by manifest directory. SARIF artifact URIs are percent-encoded.
+- `qready precision` joins labels per repository and warns on stderr about labels that match no finding.
+
 ### Security hardening before release (from the 2026-12-05 review)
 
 - `--no-repo-config` also ignores `.gitignore` files, which could otherwise hide tracked code. The action turns it on by default for pull requests from forks (`repo-config: auto`).

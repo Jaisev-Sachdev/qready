@@ -155,3 +155,23 @@ func TestFailedTLSTargetIsAToolError(t *testing.T) {
 		t.Errorf("tls: exit %d, stderr %q", code, errb)
 	}
 }
+
+func TestPrecisionReportsUnmatchedLabels(t *testing.T) {
+	dir := t.TempDir()
+	scanOut := filepath.Join(dir, "scan.json")
+	if code, _, errb := cli(t, "scan", sample, "--format", "json", "--out", scanOut); code != 0 {
+		t.Fatalf("scan: exit %d: %s", code, errb)
+	}
+	labels := filepath.Join(dir, "labels.jsonl")
+	line := `{"fingerprint":"0000000000000000","label":"TP","reason":"gone","labeller":"test"}` + "\n"
+	if err := os.WriteFile(labels, []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errb := cli(t, "precision", "--labels", labels, scanOut)
+	if code != 0 {
+		t.Fatalf("precision: exit %d: %s", code, errb)
+	}
+	if !strings.Contains(errb, "1 labels matched no finding") || strings.Contains(out, "matched no finding") {
+		t.Errorf("unmatched-label warning belongs on stderr; stdout %q stderr %q", out, errb)
+	}
+}

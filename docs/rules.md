@@ -183,9 +183,11 @@ tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange
 
 - Role: KEX · Exposure: HNDL · Status: PRESTANDARD · Penalty class: pre-standard · Fix availability: now
 
-Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are
-deprecated and have been removed from Go and browsers. Interop will
-silently fall back to classical key exchange.
+Draft Kyber code points (e.g. X25519Kyber768Draft00) are deprecated and
+have been removed from Go and browsers, so interop silently falls back
+to classical key exchange (recorded-traffic risk). Round-3 Dilithium is
+a signature scheme: those findings carry forgery exposure instead, and
+the fix is ML-DSA (FIPS 204).
 
 **Fix:** Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).
 

@@ -32,6 +32,10 @@ type fileCtx struct {
 	imports map[string]string // local name -> import path
 	// reassigned holds variables written after their declaration; their
 	// initial value is not propagated.
+	// ast.Object is deprecated in favour of go/types, which needs every import
+	// resolved. This tier is per-file and has no type information, so it
+	// uses the parser's syntactic scope resolution, kept by the Go 1 promise.
+	//lint:ignore SA1019 per-file resolution without type information
 	reassigned map[*ast.Object]bool
 	// scoped holds tls.Config literals whose classical pins sit next to a
 	// default-groups tls.Config in the same function.
@@ -73,6 +77,7 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 		return detect.Output{}, err
 	}
 	// A partial AST is still useful; parse errors are not fatal.
+	//lint:ignore SA1019 see fileCtx.reassigned
 	fc := &fileCtx{in: in, fset: fset, imports: map[string]string{}, reassigned: map[*ast.Object]bool{}, scoped: map[*ast.CompositeLit]bool{}}
 	out := detect.Output{Facts: detect.Facts{Package: file.Name.Name, GoDebug: map[string]string{}}}
 	out.Facts.Generated = ast.IsGenerated(file)
@@ -756,6 +761,7 @@ func (fc *fileCtx) resolve(e ast.Expr) ast.Expr {
 	return e
 }
 
+//lint:ignore SA1019 see fileCtx.reassigned
 func (fc *fileCtx) valueOf(obj *ast.Object) ast.Expr {
 	switch obj.Kind {
 	case ast.Con:

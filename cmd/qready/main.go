@@ -99,7 +99,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "rules":
 		code, err = cmdRules(args[1:], stdout)
 	case "precision":
-		code, err = cmdPrecision(args[1:], stdout)
+		code, err = cmdPrecision(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "qready %s (scoring %s, rules as of %s)\n", toolVersion(), ruleset.Default().Scoring.Version, ruleset.Default().AsOf)
 		tiers := scan.NewDetectors().Tiers()
@@ -603,8 +603,9 @@ func orNone(s string) string {
 	return s
 }
 
-func cmdPrecision(args []string, stdout io.Writer) (int, error) {
+func cmdPrecision(args []string, stdout, stderr io.Writer) (int, error) {
 	fs := flag.NewFlagSet("precision", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	labels := fs.String("labels", "testdata/labels.jsonl", "hand labels (JSONL: fingerprint, label TP|FP|unclear, reason, labeller)")
 	format := fs.String("format", "markdown", "markdown|json")
 	pos, err := parseInterleaved(fs, args)
@@ -623,8 +624,7 @@ func cmdPrecision(args []string, stdout io.Writer) (int, error) {
 		return exitError, err
 	}
 	if um := precision.Unmatched(ls, fsx); len(um) > 0 {
-		// fs.Output() is os.Stderr: this command gets no stderr writer.
-		fmt.Fprintln(fs.Output(), strings.TrimSpace(fmt.Sprintf("%d labels matched no finding (fingerprint changed or finding gone); first: %s %s",
+		fmt.Fprintln(stderr, strings.TrimSpace(fmt.Sprintf("%d labels matched no finding (fingerprint changed or finding gone); first: %s %s",
 			len(um), um[0].Fingerprint, um[0].Repo)))
 	}
 	rows := precision.Compute(ls, fsx)
