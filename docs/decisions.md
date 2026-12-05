@@ -2,6 +2,22 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-05: Classical KEX next to an in-code hybrid costs half (scoring v1, before the freeze)
+
+**Decision.** If a project's own code (AST or lexical tier) ships a hybrid or PQ key exchange, its `kex-classical` penalty is multiplied by `kex_hybrid_available_factor` (0.5, in `rules/scoring.yaml`). The penalty line in every report carries a note naming the hybrid site. Positives that come only from posture, such as Go's TLS default, do not qualify. They cover TLS, not a NaCl box or a custom protocol elsewhere in the code. The KEX verdict stays "at risk", because those classical sites are still exposed to harvest-now-decrypt-later (HNDL).
+
+**Why.** In the 2026-12-05 shakedown (`docs/shakedown-2026-12-05.md`), age tied wireguard-go at 80. age ships ML-KEM-768 + X25519 hybrid recipients and keeps X25519 and SSH-RSA recipients. wireguard-go has no PQ at all. age has more code paths, so it hit the 3× site cap, and the +10 credit did not cover the gap. Spec §7 defines KEX-classical as classical key exchange "with no hybrid fallback", and it says the rubric is wrong if a control fails to outrank wireguard-go. 0.5 places "available but opt-in" between "absent" (×1) and "default-on" (positive, no penalty). That is the three-way split in spec §9.1.
+
+**Known crudeness.** The discount applies across the whole repo, not per protocol. A project with a hybrid in one protocol and a classical-only second protocol gets the discount on both.
+
+**Revisit** if the labelled seed set shows repos where the discount hides a classical-only protocol, or once the head-to-head and the labels are in. The factor is frozen with the rest of scoring v1 at launch.
+
+## 2026-12-05: Go dependencies whose PQ is in a package the project does not import are not "upgrade for PQ"
+
+**Decision.** A library in `data/libs.yaml` can declare `pq_scope`, the import paths that carry its PQ support. `golang.org/x/crypto` declares `[golang.org/x/crypto/ssh]`. If no production Go file imports a `pq_scope` path, QR401 ("upgrade to the PQ-capable version") becomes QR400 (informational, unscored), and its fix text says why.
+
+**Why.** wireguard-go and the e2e sample use `x/crypto/curve25519` and friends. Bumping x/crypto to v0.38+ adds `mlkem768x25519-sha256` to `x/crypto/ssh` only, so telling them to upgrade for PQ was wrong and cost points.
+
 ## 2026-12-05: Release builds are native per OS, not GoReleaser
 
 **Decision.** `.github/workflows/release.yml` builds on a native runner per OS (Linux amd64/arm64 static, macOS arm64 with amd64 via `clang -arch x86_64`, Windows amd64 with the runner's MinGW gcc). A final job writes one `checksums.txt`, creates build-provenance attestations, and opens a **draft** release that is published by hand.

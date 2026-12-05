@@ -112,12 +112,18 @@ var calls = map[string]map[string]spec{
 		"Verify":        {rule: "QR601", alg: "ML-DSA"},
 	},
 	"crypto/hpke": {
-		"MLKEM768X25519": {rule: "QR600", alg: "MLKEM768X25519", params: "HPKE", status: model.StatusHybrid},
-		"MLKEM768P256":   {rule: "QR600", alg: "ML-KEM", params: "HPKE MLKEM768-P256", status: model.StatusHybrid},
-		"MLKEM1024P384":  {rule: "QR600", alg: "ML-KEM", params: "HPKE MLKEM1024-P384", status: model.StatusHybrid},
-		"MLKEM768":       {rule: "QR600", alg: "ML-KEM", params: "HPKE ML-KEM-768"},
-		"MLKEM1024":      {rule: "QR600", alg: "ML-KEM", params: "HPKE ML-KEM-1024"},
-		"DHKEM":          {rule: "QR101", alg: "ECDH", params: "HPKE DHKEM"},
+		"MLKEM768X25519":      {rule: "QR600", alg: "MLKEM768X25519", params: "HPKE", status: model.StatusHybrid},
+		"MLKEM768P256":        {rule: "QR600", alg: "ML-KEM", params: "HPKE MLKEM768-P256", status: model.StatusHybrid},
+		"MLKEM1024P384":       {rule: "QR600", alg: "ML-KEM", params: "HPKE MLKEM1024-P384", status: model.StatusHybrid},
+		"MLKEM768":            {rule: "QR600", alg: "ML-KEM", params: "HPKE ML-KEM-768"},
+		"MLKEM1024":           {rule: "QR600", alg: "ML-KEM", params: "HPKE ML-KEM-1024"},
+		"DHKEM":               {rule: "QR101", alg: "ECDH", params: "HPKE DHKEM"},
+		"NewHybridPublicKey":  {rule: "QR600", alg: "ML-KEM", params: "HPKE hybrid", status: model.StatusHybrid},
+		"NewHybridPrivateKey": {rule: "QR600", alg: "ML-KEM", params: "HPKE hybrid", status: model.StatusHybrid},
+		"NewMLKEMPublicKey":   {rule: "QR600", alg: "ML-KEM", params: "HPKE ML-KEM"},
+		"NewMLKEMPrivateKey":  {rule: "QR600", alg: "ML-KEM", params: "HPKE ML-KEM"},
+		"NewDHKEMPublicKey":   {rule: "QR101", alg: "ECDH", params: "HPKE DHKEM"},
+		"NewDHKEMPrivateKey":  {rule: "QR101", alg: "ECDH", params: "HPKE DHKEM"},
 	},
 	"github.com/ethereum/go-ethereum/crypto": {
 		"GenerateKey":     {rule: "QR204", alg: "secp256k1"},
@@ -262,4 +268,15 @@ var knownPkgNames = map[string]string{
 	"github.com/form3tech-oss/jwt-go":           "jwt",
 	"github.com/btcsuite/btcd/btcec/v2":         "btcec",
 	"github.com/decred/dcrd/dcrec/secp256k1/v4": "secp256k1",
+}
+
+// Modules that mirror a standard-library crypto API under another path.
+var mirrors = map[string]string{
+	"filippo.io/hpke": "crypto/hpke", // standalone crypto/hpke (used by age before Go 1.26)
+}
+
+func init() {
+	for mod, std := range mirrors {
+		calls[mod] = calls[std]
+	}
 }

@@ -77,6 +77,23 @@ func Compute(all []model.Finding, stats model.Stats, probes []model.ProbeResult,
 			}
 		}
 	}
+	var kexPos, sigPos []model.Finding
+	var inCodeKEX *model.Finding
+	for i, f := range fs {
+		if !f.IsPositive() || f.Overridden {
+			continue
+		}
+		switch f.Role {
+		case model.RoleSIG:
+			sigPos = append(sigPos, f)
+		default:
+			kexPos = append(kexPos, f)
+			if inCodeKEX == nil && (f.Tier == model.TierAST || f.Tier == model.TierLexical) {
+				inCodeKEX = &fs[i]
+			}
+		}
+	}
+
 	total := 0.0
 	names := make([]string, 0, len(classes))
 	for c := range classes {
@@ -88,24 +105,18 @@ func Compute(all []model.Finding, stats model.Stats, probes []model.ProbeResult,
 		w := sc.Classes[c]
 		mult := a.mult / float64(a.n)
 		factor := math.Min(1+math.Log2(float64(a.n)), sc.SiteCap)
-		p := round1(w * factor * mult)
+		raw := w * factor * mult
+		note := ""
+		if c == model.ClassKEXClassical && inCodeKEX != nil && sc.KEXHybridAvailableFactor > 0 && sc.KEXHybridAvailableFactor < 1 {
+			raw *= sc.KEXHybridAvailableFactor
+			note = fmt.Sprintf("×%g: the code already ships hybrid/PQ key exchange (%s); classical sites count as fallback or not-yet-default", sc.KEXHybridAvailableFactor, loc(*inCodeKEX))
+		}
+		p := round1(raw)
 		total += p
-		out.Penalties = append(out.Penalties, model.PenaltyLine{Class: c, Weight: w, Sites: a.n, Multiplier: round2(mult), Penalty: p})
+		out.Penalties = append(out.Penalties, model.PenaltyLine{Class: c, Weight: w, Sites: a.n, Multiplier: round2(mult), Penalty: p, Note: note})
 	}
 
 	// ---- credits ----
-	var kexPos, sigPos []model.Finding
-	for _, f := range fs {
-		if !f.IsPositive() || f.Overridden {
-			continue
-		}
-		switch f.Role {
-		case model.RoleSIG:
-			sigPos = append(sigPos, f)
-		default:
-			kexPos = append(kexPos, f)
-		}
-	}
 	credit := 0.0
 	if len(kexPos) > 0 && sc.Credits.PQKEX > 0 {
 		credit += sc.Credits.PQKEX
@@ -161,7 +172,46 @@ func isKEXSide(f model.Finding) bool {
 	return f.Exposure == model.ExposureHNDL || f.Role == model.RoleKEX || f.Role == model.RoleENC
 }
 
+const kexNotObserved = "no key exchange or TLS use seen"
+
+// kexVerdict adds, when nothing stronger shows PQ, the post-quantum
+// libraries found in lockfiles (QR403). They earn no credit (spec §7 credits
+// PQ in code or on an endpoint), but a repo whose source qready cannot read
+// (libsignal's Rust) must not be headlined as plainly classical.
 func kexVerdict(fs []model.Finding, pos []model.Finding) model.Verdict {
+	v := kexVerdictCore(fs, pos)
+	if len(pos) == 0 {
+		if libs := pqDepLibs(fs); libs != "" {
+			v.Reason += "; PQ libraries in dependencies, use not verified in code: " + libs
+		}
+	}
+	return v
+}
+
+func pqDepLibs(fs []model.Finding) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, f := range fs {
+		if f.RuleID != "QR403" {
+			continue
+		}
+		name := f.Algorithm
+		if _, n, ok := strings.Cut(f.Symbol, ":"); ok && n != "" {
+			name = n
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if len(names) > 3 {
+		return strings.Join(names[:3], ", ") + fmt.Sprintf(" and %d more", len(names)-3)
+	}
+	return strings.Join(names, ", ")
+}
+
+func kexVerdictCore(fs []model.Finding, pos []model.Finding) model.Verdict {
 	var bad, plan []model.Finding
 	var overridden *model.Finding
 	for i, f := range fs {
@@ -213,7 +263,7 @@ func kexVerdict(fs []model.Finding, pos []model.Finding) model.Verdict {
 	case len(plan) > 0:
 		return model.Verdict{State: "plan", Reason: fmt.Sprintf("%d classical key-exchange %s, none scored as fixable today (e.g. %s)", len(plan), plural(len(plan), "item", "items"), loc(plan[0])), Level: "warn"}
 	}
-	return model.Verdict{State: "not observed", Reason: "no key exchange or TLS use seen", Level: "neutral"}
+	return model.Verdict{State: "not observed", Reason: kexNotObserved, Level: "neutral"}
 }
 
 func sigVerdict(fs []model.Finding, pos []model.Finding) model.Verdict {
@@ -327,6 +377,9 @@ func headline(s model.ScoreResult) string {
 		kex = "classical, no actionable fix flagged (" + s.KEX.Reason + ")"
 	default:
 		kex = "no key exchange observed"
+		if extra := strings.TrimPrefix(s.KEX.Reason, kexNotObserved+"; "); extra != s.KEX.Reason {
+			kex += " (" + extra + ")"
+		}
 	}
 	var sig string
 	switch s.SIG.State {

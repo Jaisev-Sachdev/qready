@@ -33,6 +33,7 @@ libs:
     pq_algorithms: [mlkem768x25519-sha256]
     pq_since: v0.38.0
     pq_note: "ssh: mlkem768x25519-sha256 key exchange (ssh/mlkem.go) first present in v0.38.0 (absent at v0.33-v0.37). SSH host/user keys stay classical."
+    pq_scope: [golang.org/x/crypto/ssh]
     url: https://github.com/golang/crypto/blob/v0.38.0/ssh/mlkem.go
     verified: true
 
@@ -585,6 +586,33 @@ libs:
     pq_algorithms: [ML-DSA]
     pq_note: "RustCrypto ML-DSA. Not re-checked."
     url: https://crates.io/crates/ml-dsa
+    verified: false
+
+  - ecosystem: cargo
+    name: libcrux-ml-kem
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM]
+    pq_note: "Cryspen libcrux ML-KEM (formally verified); used by libsignal and OpenSSH. Not re-checked."
+    url: https://crates.io/crates/libcrux-ml-kem
+    verified: false
+
+  - ecosystem: cargo
+    name: libcrux-ml-dsa
+    classical: []
+    pq: library
+    pq_algorithms: [ML-DSA]
+    pq_note: "Cryspen libcrux ML-DSA. Not re-checked."
+    url: https://crates.io/crates/libcrux-ml-dsa
+    verified: false
+
+  - ecosystem: cargo
+    name: spqr
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM]
+    pq_note: "Signal Sparse Post-Quantum Ratchet (ML-KEM based), seen in libsignal Cargo.lock. Not re-checked."
+    url: https://signal.org/blog/spqr/
     verified: false
 
   - ecosystem: cargo

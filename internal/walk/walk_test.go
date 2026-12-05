@@ -28,6 +28,13 @@ func TestClassifyContext(t *testing.T) {
 		"src/test/java/com/example/TokensTest.java":  model.CtxTest,
 		"examples/demo/src/main/java/com/x/App.java": model.CtxDocs,
 		"vendor/lib/src/main/java/com/x/App.java":    model.CtxVendor,
+		"src/secp256k1/src/ctime_tests.c":            model.CtxTest,
+		"src/modules/ecdh/tests_exhaustive_impl.h":   model.CtxTest,
+		"src/modules/ecdh/bench_impl.h":              model.CtxTest,
+		"lib/foo_test.cpp":                           model.CtxTest,
+		"src/attest.c":                               model.CtxProd,
+		"src/contest.h":                              model.CtxProd,
+		"src/key.cpp":                                model.CtxProd,
 	}
 	for rel, want := range cases {
 		if got := ClassifyContext(rel); got != want {

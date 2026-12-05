@@ -13,7 +13,7 @@ KEY EXCHANGE (recorded traffic)            at risk: hybrid default overridden (i
 ✗ internal/wrap/wrap.go:11  return rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, dek, nil)
         ↳ RSA encryption / key transport   QR100  fix: now
 ...
-Score 55/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
+Score 57/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
 ```
 
 *(Abridged. The sample project and its full outputs are in `testdata/e2e/`.)*
@@ -131,7 +131,7 @@ The action downloads the release binary for the runner, verifies its SHA-256 aga
 
 ## Score
 
-The score starts at 100. Each penalty class costs `weight × min(1 + log2(sites), 3) × confidence`, so one site costs the weight, 8 or more sites cost three times the weight, and nothing grows without bound. PQ key exchange earns +10 and PQ signatures +5. Findings in tests, vendored or generated code, findings with no PQ replacement available yet (JOSE, SSH keys, blockchain signatures), and suppressed findings never cost points.
+The score starts at 100. Each penalty class costs `weight × min(1 + log2(sites), 3) × confidence`, so one site costs the weight, 8 or more sites cost three times the weight, and nothing grows without bound. PQ key exchange earns +10 and PQ signatures +5. If the project's own code already ships a hybrid key exchange, its classical key-exchange sites cost half: they are the fallback, not the only option. Findings in tests, vendored or generated code, findings with no PQ replacement available yet (JOSE, SSH keys, blockchain signatures), and suppressed findings never cost points.
 
 The number comes with three sub-verdicts, which matter more than the number:
 
@@ -165,6 +165,7 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 - [docs/limitations.md](docs/limitations.md): what it misses, and why
 - [docs/accuracy.md](docs/accuracy.md): how precision is measured (and the current numbers once labelled)
 - [docs/decisions.md](docs/decisions.md): design decisions and their reasons
+- [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md): pre-launch run on 8 real repositories, what broke and what changed
 - [docs/rules.md](docs/rules.md): rule catalogue
 - [SECURITY.md](SECURITY.md): reporting a vulnerability in qready
 

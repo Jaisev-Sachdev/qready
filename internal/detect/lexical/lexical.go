@@ -57,6 +57,9 @@ type groupYAML struct {
 	Langs    []string      `yaml:"langs"`
 	Gate     []string      `yaml:"gate"`
 	Patterns []patternYAML `yaml:"patterns"`
+	// InString lets gates and patterns match inside string literals. Only for
+	// names that are unambiguous on their own (e.g. SSH KEX identifiers).
+	InString bool `yaml:"in_string"`
 }
 
 type fileYAML struct {
@@ -90,6 +93,7 @@ type group struct {
 	langs    map[string]bool
 	gates    []*regexp.Regexp
 	patterns []pattern
+	inString bool
 }
 
 var (
@@ -131,7 +135,7 @@ func load() ([]*group, string, error) {
 	}
 	var out []*group
 	for gi, gy := range f.Groups {
-		g := &group{name: gy.Name, langs: map[string]bool{}}
+		g := &group{name: gy.Name, langs: map[string]bool{}, inString: gy.InString}
 		if g.name == "" {
 			g.name = "#" + strconv.Itoa(gi)
 		}
@@ -264,7 +268,7 @@ func (d *Detector) Detect(in detect.Input) (detect.Output, error) {
 		gated := false
 		for _, gr := range g.gates {
 			for _, m := range gr.FindAllSubmatchIndex(code, -1) {
-				if inStr[m[0]] {
+				if inStr[m[0]] && !g.inString {
 					continue
 				}
 				gated = true
@@ -280,7 +284,7 @@ func (d *Detector) Detect(in detect.Input) (detect.Output, error) {
 				continue
 			}
 			for _, m := range p.re.FindAllSubmatchIndex(code, -1) {
-				if inStr[m[0]] {
+				if inStr[m[0]] && !g.inString {
 					continue
 				}
 				d.emitMatch(in, code, p, m, seen, &out)

@@ -1,5 +1,6 @@
 [
-  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 7},
-  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 12},
-  {"rule_id": "QR101", "algorithm": "ECDH", "line": 17}
+  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 8},
+  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 13},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 18},
+  {"rule_id": "QR101", "algorithm": "ECDH", "line": 24}
 ]

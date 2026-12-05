@@ -35,7 +35,8 @@ type Scoring struct {
 		PQKEX       float64 `yaml:"pq_kex"`
 		PQSignature float64 `yaml:"pq_signature"`
 	} `yaml:"credits"`
-	LongLivedPathHints []string `yaml:"longlived_path_hints"`
+	KEXHybridAvailableFactor float64  `yaml:"kex_hybrid_available_factor"`
+	LongLivedPathHints       []string `yaml:"longlived_path_hints"`
 }
 
 // Set is the loaded rule data.

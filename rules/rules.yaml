@@ -297,7 +297,7 @@ rules:
   # ---- QR4xx: dependencies ----
   - id: QR400
     name: dependency-classical-no-path
-    title: Depends on a classical-only crypto library (no PQ release yet)
+    title: Classical-only crypto dependency (no PQ upgrade applies)
     role: IDENTITY
     exposure: NONE
     status: INFO
@@ -305,8 +305,10 @@ rules:
     availability: none-yet
     fix: "No PQ-capable release of this library is known; track upstream."
     help: |
-      Inventory: the library exposes classical public-key algorithms and has
-      no known PQ-capable release. Not penalised.
+      Inventory: the library exposes classical public-key algorithms and
+      either has no known PQ-capable release, or its PQ support lives in a
+      package this project does not import (golang.org/x/crypto ships PQ only
+      in x/crypto/ssh), so upgrading would add no PQ. Not penalised.
     references: []
     tags: [pqc, dependency]
 

@@ -230,7 +230,17 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		}
 	}
 	extra := posture.Go(mods, goFiles, findings)
-	extra = append(extra, deps.Findings(res.Dependencies, deps.DefaultDB())...)
+	depFindings := deps.Findings(res.Dependencies, deps.DefaultDB())
+	goImports := map[string]bool{}
+	for _, gf := range goFiles {
+		if gf.Context == model.CtxProd {
+			for _, imp := range gf.Imports {
+				goImports[imp] = true
+			}
+		}
+	}
+	deps.ApplyImportScope(depFindings, deps.DefaultDB(), goImports)
+	extra = append(extra, depFindings...)
 	extra = append(extra, posture.Rust(res.Dependencies)...)
 	extra = append(extra, opts.ProbeFindings...)
 	for i := range extra {

@@ -510,14 +510,14 @@
               "id": "QR400",
               "name": "DependencyClassicalNoPath",
               "shortDescription": {
-                "text": "Depends on a classical-only crypto library (no PQ release yet)"
+                "text": "Classical-only crypto dependency (no PQ upgrade applies)"
               },
               "fullDescription": {
-                "text": "Inventory: the library exposes classical public-key algorithms and has\nno known PQ-capable release. Not penalised."
+                "text": "Inventory: the library exposes classical public-key algorithms and\neither has no known PQ-capable release, or its PQ support lives in a\npackage this project does not import (golang.org/x/crypto ships PQ only\nin x/crypto/ssh), so upgrading would add no PQ. Not penalised."
               },
               "help": {
-                "text": "Inventory: the library exposes classical public-key algorithms and has\nno known PQ-capable release. Not penalised.\n\nFix: No PQ-capable release of this library is known; track upstream.",
-                "markdown": "Inventory: the library exposes classical public-key algorithms and has\nno known PQ-capable release. Not penalised.\n\n**Fix:** No PQ-capable release of this library is known; track upstream."
+                "text": "Inventory: the library exposes classical public-key algorithms and\neither has no known PQ-capable release, or its PQ support lives in a\npackage this project does not import (golang.org/x/crypto ships PQ only\nin x/crypto/ssh), so upgrading would add no PQ. Not penalised.\n\nFix: No PQ-capable release of this library is known; track upstream.",
+                "markdown": "Inventory: the library exposes classical public-key algorithms and\neither has no known PQ-capable release, or its PQ support lives in a\npackage this project does not import (golang.org/x/crypto ships PQ only\nin x/crypto/ssh), so upgrading would add no PQ. Not penalised.\n\n**Fix:** No PQ-capable release of this library is known; track upstream."
               },
               "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr400",
               "defaultConfiguration": {
@@ -1055,11 +1055,11 @@
           }
         },
         {
-          "ruleId": "QR401",
-          "ruleIndex": 17,
-          "level": "warning",
+          "ruleId": "QR400",
+          "ruleIndex": 16,
+          "level": "note",
           "message": {
-            "text": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); mlkem768x25519-sha256 available from v0.38.0 Fix (library-upgrade): Upgrade the dependency to a PQ-capable release."
+            "text": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); its PQ support (golang.org/x/crypto/ssh) is not imported here, so upgrading adds no PQ"
           },
           "locations": [
             {
@@ -1076,17 +1076,17 @@
             }
           ],
           "partialFingerprints": {
-            "qreadyFingerprint/v1": "d4593eaa30666b03a2467f6d"
+            "qreadyFingerprint/v1": "a777a7fa4c75b674e06f444f"
           },
           "properties": {
             "algorithm": "X25519/Ed25519/SSH-key/ECDH",
             "confidence": "HIGH",
             "context": "prod",
             "exposure": "NONE",
-            "fixAvailability": "library-upgrade",
+            "fixAvailability": "none-yet",
             "params": "v0.31.0",
             "role": "IDENTITY",
-            "status": "VULNERABLE",
+            "status": "INFO",
             "tier": "dependency"
           }
         },
@@ -1528,7 +1528,7 @@
       "properties": {
         "headline": "Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.",
         "rulesAsOf": "2026-12-04",
-        "score": 55,
+        "score": 57,
         "scoringVersion": "v1"
       }
     }

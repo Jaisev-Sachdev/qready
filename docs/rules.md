@@ -253,12 +253,14 @@ exchange at all.
 
 ## qr400
 
-**QR400: Depends on a classical-only crypto library (no PQ release yet)** (`dependency-classical-no-path`)
+**QR400: Classical-only crypto dependency (no PQ upgrade applies)** (`dependency-classical-no-path`)
 
 - Role: IDENTITY · Exposure: NONE · Status: INFO · Penalty class: none · Fix availability: none-yet
 
-Inventory: the library exposes classical public-key algorithms and has
-no known PQ-capable release. Not penalised.
+Inventory: the library exposes classical public-key algorithms and
+either has no known PQ-capable release, or its PQ support lives in a
+package this project does not import (golang.org/x/crypto ships PQ only
+in x/crypto/ssh), so upgrading would add no PQ. Not penalised.
 
 **Fix:** No PQ-capable release of this library is known; track upstream.
 

@@ -1,0 +1,10 @@
+[
+  {"rule_id": "QR600", "algorithm": "mlkem768x25519-sha256", "line": 6},
+  {"rule_id": "QR600", "algorithm": "sntrup761x25519-sha512", "line": 7, "params": "SSH KEX name"},
+  {"rule_id": "QR600", "algorithm": "ML-KEM", "line": 11, "params": "ML-KEM-768"},
+  {"rule_id": "QR600", "algorithm": "sntrup761x25519-sha512", "line": 19, "params": "sntrup761"},
+  {"rule_id": "QR101", "algorithm": "X25519", "line": 21},
+  {"rule_id": "QR600", "algorithm": "ML-KEM", "line": 22, "params": "ML-KEM-768"},
+  {"rule_id": "QR201", "algorithm": "Ed25519", "line": 28},
+  {"rule_id": "QR601", "algorithm": "ML-DSA", "line": 29, "params": "ML-DSA-44"}
+]

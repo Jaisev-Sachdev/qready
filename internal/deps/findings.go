@@ -189,3 +189,55 @@ func finding(lib *Lib, d model.Dependency, direct, dev, directKnown bool) model.
 	}
 	return f
 }
+
+// ApplyImportScope rewrites QR401 ("upgrade for PQ") for libraries whose PQ
+// support is confined to packages the project never imports: upgrading
+// golang.org/x/crypto does nothing for a project that only uses its
+// curve25519 package. Those become informational QR400 findings.
+// goImports holds the import paths of production Go files; when it is empty
+// (no Go source analysed) findings are left unchanged.
+func ApplyImportScope(fs []model.Finding, db *DB, goImports map[string]bool) {
+	if db == nil {
+		db = DefaultDB()
+	}
+	if len(goImports) == 0 {
+		return
+	}
+	for i := range fs {
+		f := &fs[i]
+		if f.RuleID != "QR401" {
+			continue
+		}
+		eco, name, ok := strings.Cut(f.Symbol, ":")
+		if !ok || eco != EcoGo {
+			continue
+		}
+		lib := db.Lookup(eco, name)
+		if lib == nil || len(lib.PQScope) == 0 || importsAny(goImports, lib.PQScope) {
+			continue
+		}
+		shown := name
+		if f.Params != "" {
+			shown += " " + f.Params
+		}
+		f.RuleID = "QR400"
+		f.Algorithm = strings.Join(lib.Classical, "/")
+		f.Fix.Library = ""
+		f.Fix.Availability = model.AvailNoneYet
+		f.Fix.Target = fmt.Sprintf("Nothing to upgrade for PQ: %s's PQ support is in %s, which this module does not import. Revisit if it starts to.",
+			name, strings.Join(lib.PQScope, ", "))
+		f.Message = fmt.Sprintf("depends on %s (%s); its PQ support (%s) is not imported here, so upgrading adds no PQ",
+			shown, f.Algorithm, strings.Join(lib.PQScope, ", "))
+	}
+}
+
+func importsAny(imports map[string]bool, prefixes []string) bool {
+	for imp := range imports {
+		for _, p := range prefixes {
+			if imp == p || strings.HasPrefix(imp, p+"/") {
+				return true
+			}
+		}
+	}
+	return false
+}

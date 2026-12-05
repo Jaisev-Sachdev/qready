@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:71ad1f8a-8299-583d-8484-e90f0329e4fa",
+  "serialNumber": "urn:uuid:d58e9b3e-bda2-5b78-b93a-9ef8ba2e95fa",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T12:00:00Z",
@@ -26,7 +26,7 @@
       },
       {
         "name": "qready:score",
-        "value": "55"
+        "value": "57"
       },
       {
         "name": "qready:rules_as_of",

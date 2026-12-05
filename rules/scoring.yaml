@@ -19,6 +19,14 @@ confidence_multiplier:
 credits:
   pq_kex: 10        # hybrid/PQ KEX in code, effective default, or probed endpoint
   pq_signature: 5   # PQ signatures in use
+# Spec §7 charges KEX-classical for classical key exchange "with no hybrid
+# fallback". When the project's own code (AST/lexical tier) already ships a
+# hybrid or PQ key exchange, its classical sites are the negotiation fallback
+# or the not-yet-default option ("available but opt-in"), so the kex-classical
+# penalty is multiplied by this factor. Posture-only positives (e.g. Go's TLS
+# default) do not qualify: they cover TLS, not the project's other protocols.
+# Found by the seed shakedown: age (hybrid recipients) tied wireguard-go.
+kex_hybrid_available_factor: 0.5
 # Path fragments that mark a signature as long-lived (release, firmware,
 # update, certificate issuing). Matched case-insensitively on path segments.
 longlived_path_hints:

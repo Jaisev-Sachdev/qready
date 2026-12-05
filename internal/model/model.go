@@ -308,6 +308,7 @@ type PenaltyLine struct {
 	Sites      int     `json:"sites"`
 	Multiplier float64 `json:"confidence_multiplier"`
 	Penalty    float64 `json:"penalty"`
+	Note       string  `json:"note,omitempty"`
 }
 
 // CreditLine explains one credit.

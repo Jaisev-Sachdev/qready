@@ -46,6 +46,7 @@ func Clone(ctx context.Context, url, ref, dir string) (string, error) {
 			"-c", "protocol.file.allow=never",
 			"-c", "submodule.recurse=false",
 			"-c", "core.symlinks=false",
+			"-c", "core.longpaths=true", // Windows: deep trees (e.g. keycloak) exceed MAX_PATH
 			"-c", "advice.detachedHead=false",
 		}
 		cmd := exec.CommandContext(ctx, "git", append(base, args...)...)

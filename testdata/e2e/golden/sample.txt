@@ -31,14 +31,11 @@ SIGNATURES (forgery, before CRQC)          migrate: 3 classical signing paths, 1
           Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA).
 
 DEPENDENCIES
-✗ go.mod:7  depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); mlkem768x25519-sha256 available from v0.38.0
-        ↳ Crypto dependency below its first PQ-capable version   QR401  fix: library-upgrade
-          Upgrade the dependency to a PQ-capable release.
 ✗ web/package.json:7  depends on jose 5.9.6 (RSA/ECDSA/Ed25519/ECDH/X25519); ML-DSA available from 6.1.0
         ↳ Crypto dependency below its first PQ-capable version   QR401  fix: library-upgrade
           Upgrade the dependency to a PQ-capable release.
 
-Score 55/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
+Score 57/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
 Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.
-2 in test omitted (--include-tests).   1 in vendor omitted.   2 informational (--verbose).   2 suppressed.
+2 in test omitted (--include-tests).   1 in vendor omitted.   3 informational (--verbose).   2 suppressed.
 note: using repository config .qready.yml

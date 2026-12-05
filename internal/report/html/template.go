@@ -66,6 +66,7 @@ sup{font-size:.7em;color:var(--accent)}
 table{border-collapse:collapse;width:100%;font-size:.88em;margin:6px 0 10px}
 th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-weight:600;color:var(--muted);font-size:.85em;text-transform:uppercase;letter-spacing:.05em}
+td.note{color:var(--muted);font-size:.85em;padding-top:0}
 td.ok{color:var(--good);font-weight:600}td.no{color:var(--bad);font-weight:600}
 .caveat{border-left:4px solid var(--warn);background:var(--warn-bg);padding:8px 12px;border-radius:4px;font-size:.9em;margin:8px 0}
 .limits{border:1px dashed var(--line);border-radius:10px;padding:6px 18px 10px;background:var(--card)}
@@ -145,6 +146,9 @@ h2{break-after:avoid}.tile,.finding,tr{break-inside:avoid}.tiles{grid-template-c
 <tbody>
 {{- range .Penalties}}
 <tr><td class="mono">{{.Class}}</td><td>{{pen .Weight}}</td><td>{{.Sites}}</td><td>{{pen .Multiplier}}</td><td>−{{pen .Penalty}}</td></tr>
+{{- if .Note}}
+<tr><td colspan="5" class="note">{{.Note}}</td></tr>
+{{- end}}
 {{- end}}
 {{- range .Credits}}
 <tr><td colspan="4">Credit: {{.Reason}}</td><td>+{{pen .Points}}</td></tr>

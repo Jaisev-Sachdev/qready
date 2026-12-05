@@ -115,3 +115,64 @@ func TestControlsOutrankClassical(t *testing.T) {
 		t.Fatalf("control %d should outrank classical %d", control.Score, classical.Score)
 	}
 }
+
+// The shakedown case: age ships hybrid recipients but keeps many classical
+// X25519/RSA sites; wireguard-go has two classical sites and no PQ at all.
+// Classical KEX next to an in-code hybrid is the fallback, not "no hybrid
+// fallback" (spec §7), so the hybrid project must outrank the classical one.
+func TestHybridAvailableOutranksClassicalOnly(t *testing.T) {
+	rs := ruleset.Default()
+	hybrid := []model.Finding{testutil.Finding("QR600", "ML-KEM", "HPKE hybrid", "plugin/encode.go", 106, "go", model.TierAST, model.ConfHigh)}
+	for i := 1; i <= 16; i++ {
+		hybrid = append(hybrid, f("QR101", "X25519", "x25519.go", i))
+	}
+	classical := []model.Finding{f("QR101", "X25519", "noise.go", 94), f("QR101", "X25519", "noise.go", 103)}
+	h, c := Compute(hybrid, stats, nil, rs), Compute(classical, stats, nil, rs)
+	if h.Score <= c.Score {
+		t.Fatalf("hybrid-available %d should outrank classical-only %d (%+v)", h.Score, c.Score, h.Penalties)
+	}
+	if len(h.Penalties) != 1 || h.Penalties[0].Penalty != 15 || !strings.Contains(h.Penalties[0].Note, "plugin/encode.go:106") {
+		t.Errorf("penalty line = %+v, want 15 with a note naming the hybrid site", h.Penalties)
+	}
+	if c.Penalties[0].Note != "" {
+		t.Errorf("classical-only must not be discounted: %+v", c.Penalties[0])
+	}
+	if h.KEX.State != "at risk" {
+		t.Errorf("classical sites are still HNDL-exposed; KEX = %q, want at risk", h.KEX.State)
+	}
+
+	// A posture-only positive (Go's TLS default) covers TLS, not a NaCl box
+	// elsewhere in the code: no discount.
+	posture := Compute([]model.Finding{
+		testutil.Finding("QR500", "X25519MLKEM768", "go 1.27.0", "go.mod", 3, "go", model.TierPosture, model.ConfHigh),
+		f("QR101", "X25519", "github.go", 187),
+	}, stats, nil, rs)
+	if posture.Penalties[0].Penalty != 10 || posture.Penalties[0].Note != "" {
+		t.Errorf("posture positive must not discount code KEX: %+v", posture.Penalties)
+	}
+}
+
+// libsignal's Rust is uncovered; its PQ evidence is only in Cargo.lock.
+// The verdict names those libraries but grants no credit.
+func TestPQDependenciesNamedNotCredited(t *testing.T) {
+	rs := ruleset.Default()
+	dep := func(name, file string, line int) model.Finding {
+		d := testutil.Finding("QR403", "ML-KEM", "1.0.0", file, line, "", model.TierDependency, model.ConfHigh)
+		d.Symbol = "cargo:" + name
+		return d
+	}
+	s := Compute([]model.Finding{dep("spqr", "Cargo.lock", 9), dep("libcrux-ml-kem", "Cargo.lock", 3)}, stats, nil, rs)
+	if s.Score != 100 || len(s.Credits) != 0 {
+		t.Errorf("PQ deps must not earn credit: score %d credits %+v", s.Score, s.Credits)
+	}
+	want := "PQ libraries in dependencies, use not verified in code: libcrux-ml-kem, spqr"
+	if !strings.Contains(s.KEX.Reason, want) || !strings.Contains(s.Headline, want) {
+		t.Errorf("KEX reason %q / headline %q should contain %q", s.KEX.Reason, s.Headline, want)
+	}
+	// With in-code PQ present, the stronger evidence speaks; no dep note.
+	s = Compute([]model.Finding{dep("spqr", "Cargo.lock", 9),
+		testutil.Finding("QR600", "ML-KEM", "", "kem.go", 4, "go", model.TierAST, model.ConfHigh)}, stats, nil, rs)
+	if strings.Contains(s.KEX.Reason, "use not verified") {
+		t.Errorf("dep note should be omitted when PQ is seen in code: %q", s.KEX.Reason)
+	}
+}

@@ -219,7 +219,7 @@ var (
 		"example": true, "samples": true, "sample": true, "demo": true, "demos": true,
 		"tutorial": true, "tutorials": true, "_examples": true}
 	genSeg  = map[string]bool{"dist": true, "generated": true, "gen-src": true}
-	testRes = regexp.MustCompile(`(_test\.go|_test\.py|^test_.*\.py|^conftest\.py|\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)|Tests?\.java|IT\.java|_test\.(c|cc|cpp))$`)
+	testRes = regexp.MustCompile(`(_test\.go|_test\.py|^test_.*\.py|^conftest\.py|\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)|Tests?\.java|IT\.java|(?:^|[_-])(?:tests?|bench)(?:[_-]\w*)?\.(?:c|cc|cpp|cxx|h|hh|hpp))$`)
 	genRes  = regexp.MustCompile(`(\.pb\.go|_pb2(_grpc)?\.py|\.pb\.(cc|h)|\.min\.js|\.bundle\.js|_generated\.go|\.gen\.go)$`)
 )
 

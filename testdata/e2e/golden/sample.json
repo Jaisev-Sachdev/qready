@@ -14,7 +14,7 @@
   },
   "score": {
     "version": "v1",
-    "score": 55,
+    "score": 57,
     "kex": {
       "state": "at risk",
       "reason": "hybrid default overridden (internal/tlsconf/client.go:9)",
@@ -35,9 +35,9 @@
       {
         "class": "dependency-classical",
         "weight": 2,
-        "sites": 2,
+        "sites": 1,
         "confidence_multiplier": 1,
-        "penalty": 4
+        "penalty": 2
       },
       {
         "class": "kex-classical",
@@ -125,7 +125,7 @@
     },
     {
       "rule_id": "QR400",
-      "title": "Depends on a classical-only crypto library (no PQ release yet)",
+      "title": "Classical-only crypto dependency (no PQ upgrade applies)",
       "message": "depends on github.com/golang-jwt/jwt/v5 v5.2.1 (RSA/ECDSA/Ed25519); no PQ-capable release known",
       "algorithm": "RSA/ECDSA/Ed25519",
       "params": "v5.2.1",
@@ -151,22 +151,20 @@
       "fingerprint": "8ac229d94ce948cabbbc0e0a"
     },
     {
-      "rule_id": "QR401",
-      "title": "Crypto dependency below its first PQ-capable version",
-      "message": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); mlkem768x25519-sha256 available from v0.38.0",
+      "rule_id": "QR400",
+      "title": "Classical-only crypto dependency (no PQ upgrade applies)",
+      "message": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); its PQ support (golang.org/x/crypto/ssh) is not imported here, so upgrading adds no PQ",
       "algorithm": "X25519/Ed25519/SSH-key/ECDH",
       "params": "v0.31.0",
       "symbol": "go:golang.org/x/crypto",
       "role": "IDENTITY",
       "exposure": "NONE",
-      "status": "VULNERABLE",
+      "status": "INFO",
       "confidence": "HIGH",
       "tier": "dependency",
-      "class": "dependency-classical",
       "fix": {
-        "availability": "library-upgrade",
-        "target": "Upgrade the dependency to a PQ-capable release.",
-        "library": "golang.org/x/crypto >= v0.38.0",
+        "availability": "none-yet",
+        "target": "Nothing to upgrade for PQ: golang.org/x/crypto's PQ support is in golang.org/x/crypto/ssh, which this module does not import. Revisit if it starts to.",
         "note": "ssh: mlkem768x25519-sha256 key exchange (ssh/mlkem.go) first present in v0.38.0 (absent at v0.33-v0.37). SSH host/user keys stay classical."
       },
       "location": {
@@ -177,7 +175,7 @@
       },
       "context": "prod",
       "language": "go",
-      "fingerprint": "d4593eaa30666b03a2467f6d"
+      "fingerprint": "a777a7fa4c75b674e06f444f"
     },
     {
       "rule_id": "QR200",
@@ -493,7 +491,7 @@
     },
     {
       "rule_id": "QR400",
-      "title": "Depends on a classical-only crypto library (no PQ release yet)",
+      "title": "Classical-only crypto dependency (no PQ upgrade applies)",
       "message": "depends on jsonwebtoken 9.0.2 (RSA/ECDSA); no PQ-capable release known",
       "algorithm": "RSA/ECDSA",
       "params": "9.0.2",

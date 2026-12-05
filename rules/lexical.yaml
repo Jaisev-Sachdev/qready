@@ -92,15 +92,39 @@ groups:
       - {re: '\bsecp256k1_ecdsa_(?:sign|verify|sign_recoverable|recover)\s*\(', rule: QR204, alg: secp256k1, params: ECDSA}
       - {re: '\bsecp256k1_schnorrsig_(?:sign\w*|verify)\s*\(', rule: QR204, alg: secp256k1, params: Schnorr}
       - {re: '\bsecp256k1_ecdh\s*\(', rule: QR101, alg: ECDH, params: secp256k1}
+      # BIP324 v2 P2P transport key exchange (HNDL on recorded P2P traffic).
+      - {re: '\bsecp256k1_ellswift_xdh\s*\(', rule: QR101, alg: ECDH, params: secp256k1 ElligatorSwift}
 
+  # libsodium, TweetNaCl and SUPERCOP-style APIs (OpenSSH crypto_api.h)
   - name: libsodium
     langs: [c, cpp]
-    gate: ['#\s*include\s*[<"](sodium(?:\.h|/[\w.]+))[>"]']
+    gate: ['#\s*include\s*[<"](sodium(?:\.h|/[\w.]+)|crypto_api\.h|tweetnacl\.h)[>"]']
     patterns:
+      - {re: '\bcrypto_kem_sntrup761(?:_keypair|_enc|_dec)?\s*\(', rule: QR600, alg: sntrup761x25519-sha512, status: HYBRID, params: sntrup761}
+      - {re: '\bcrypto_kem_mlkem(512|768|1024)\w*\s*\(', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{1}'}
+      - {re: '\bcrypto_sign_mldsa(44|65|87)\w*\s*\(', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{1}'}
       - {re: '\bcrypto_box(?:_keypair|_seed_keypair|_easy|_open_easy|_detached|_open_detached|_seal|_seal_open|_beforenm|_curve25519xsalsa20poly1305\w*)?\s*\(', rule: QR101, alg: X25519, params: crypto_box}
       - {re: '\bcrypto_kx_(?:keypair|seed_keypair|client_session_keys|server_session_keys)\s*\(', rule: QR101, alg: X25519, params: crypto_kx}
       - {re: '\bcrypto_scalarmult(?:_base|_curve25519|_curve25519_base)?\s*\(', rule: QR101, alg: X25519, params: crypto_scalarmult}
-      - {re: '\bcrypto_sign(?:_keypair|_seed_keypair|_detached|_verify_detached|_open|_ed25519_\w+)?\s*\(', rule: QR201, alg: Ed25519, params: crypto_sign}
+      - {re: '\bcrypto_sign(?:_keypair|_seed_keypair|_detached|_verify_detached|_open|_ed25519(?:_\w+)?)?\s*\(', rule: QR201, alg: Ed25519, params: crypto_sign}
+
+  # OpenSSH's own KEX wrappers (kex.h); its ML-KEM comes from libcrux.
+  - name: openssh-kex
+    langs: [c]
+    gate: ['#\s*include\s*"(kex\.h)"']
+    patterns:
+      - {re: '\bmlkem768_(?:keypair|enc|dec)\s*\(', rule: QR600, alg: ML-KEM, params: ML-KEM-768}
+
+  # SSH hybrid KEX identifiers are unambiguous even inside string literals
+  # (default proposals such as OpenSSH's KEX_SERVER_KEX, client configs).
+  - name: ssh-kex-names
+    langs: [c, cpp, javascript, typescript]
+    in_string: true
+    gate: ['\b(?:mlkem768x25519-sha256|mlkem768nistp256-sha256|mlkem1024nistp384-sha384|sntrup761x25519-sha512)\b']
+    patterns:
+      - {re: '\bmlkem768x25519-sha256\b', rule: QR600, alg: mlkem768x25519-sha256, status: HYBRID, params: SSH KEX name}
+      - {re: '\b(mlkem768nistp256-sha256|mlkem1024nistp384-sha384)\b', rule: QR600, alg: ML-KEM, status: HYBRID, params: '{1}'}
+      - {re: '\bsntrup761x25519-sha512(?:@openssh\.com)?', rule: QR600, alg: sntrup761x25519-sha512, status: HYBRID, params: SSH KEX name}
 
   - name: gnutls
     langs: [c, cpp]

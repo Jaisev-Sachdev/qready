@@ -247,3 +247,31 @@ func TestFindingsRuleMetadataApplies(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyImportScope(t *testing.T) {
+	ds := []model.Dependency{{Ecosystem: EcoGo, Name: "golang.org/x/crypto", Version: "v0.37.0", Manifest: "go.mod", Line: 6, Direct: true}}
+	only := func(imports ...string) model.Finding {
+		fs := Findings(ds, DefaultDB())
+		m := map[string]bool{}
+		for _, i := range imports {
+			m[i] = true
+		}
+		ApplyImportScope(fs, DefaultDB(), m)
+		if len(fs) != 1 {
+			t.Fatalf("want 1 finding, got %d", len(fs))
+		}
+		return fs[0]
+	}
+	if f := only("golang.org/x/crypto/curve25519", "golang.org/x/crypto/chacha20poly1305"); f.RuleID != "QR400" || f.Fix.Library != "" {
+		t.Errorf("x/crypto without ssh: upgrading adds no PQ, want QR400, got %s %q", f.RuleID, f.Message)
+	}
+	if f := only("golang.org/x/crypto/ssh"); f.RuleID != "QR401" {
+		t.Errorf("x/crypto/ssh imported: want QR401, got %s", f.RuleID)
+	}
+	if f := only("golang.org/x/crypto/ssh/agent"); f.RuleID != "QR401" {
+		t.Errorf("x/crypto/ssh/agent imported: want QR401, got %s", f.RuleID)
+	}
+	if f := only(); f.RuleID != "QR401" {
+		t.Errorf("no Go source analysed: leave QR401, got %s", f.RuleID)
+	}
+}

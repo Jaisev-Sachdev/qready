@@ -8,6 +8,8 @@ qready is a static inventory and posture tool. It is useful because it is honest
 - **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports. Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. The JavaScript comment stripper does not recognise regex literals, so a regex containing `//` can hide the rest of that line.
 - **Languages not covered.** Rust, C#, Kotlin, Swift, Ruby, PHP, Scala, Elixir and others have no source tier in v0.1. Rust is covered through `Cargo.lock` only. The Visibility verdict reports the share of files qready could not analyse, so a "protected" verdict on a mostly-Rust repository says little.
 - **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`), the finding says "key type unresolved" and names the most likely family.
+- **Git subtrees and copied-in libraries.** Only conventional vendor directories (`vendor/`, `third_party/`, `node_modules/`, `deps/` and similar) count as vendored. A subtree like bitcoin's `src/secp256k1/` is scored as the project's own code. Use `exclude_paths` in `.qready.yml` if that is wrong for you.
+- **Protocol-mandated primitives.** A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet. It also cannot tell that a call such as `box.SealAnonymous` is required by a third-party API (GitHub's secrets endpoint).
 - **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.
 
 ## Posture
@@ -27,6 +29,9 @@ qready is a static inventory and posture tool. It is useful because it is honest
 
 - The weights are judgment calls, not derived from a standard. They are published in `rules/scoring.yaml` and versioned.
 - A high score means "no actionable classical public-key use found by these rules", not "quantum-safe".
+- Credits can absorb penalties. OpenSSH scores 100 while it still has many classical signing paths, because its PQ key exchange and ML-DSA credits outweigh them. The Signatures verdict shows that state. The number does not.
+- Classical key exchange in a project whose own code ships a hybrid costs half. The discount applies across the whole repo, not per protocol (see `docs/decisions.md`).
+- A repo whose main language is not covered (libsignal's Rust) can score 100 with little analysed. Read the Visibility verdict first. PQ libraries found in its lockfile are named in the KEX verdict but earn no credit.
 - Missing PQ key exchange is a configuration state, not a vulnerability. Nothing qready reports is a vulnerability disclosure.
 
 ## Data freshness
