@@ -274,6 +274,11 @@ func (d *Detector) Detect(in detect.Input) (detect.Output, error) {
 				gated = true
 				imports[importName(code, m)] = true
 			}
+			// Includes reached through project headers open the gate too.
+			for _, m := range gr.FindAllSubmatchIndex(in.Inherited, -1) {
+				gated = true
+				imports[importName(in.Inherited, m)] = true
+			}
 		}
 		if !gated {
 			continue

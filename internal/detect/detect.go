@@ -19,6 +19,9 @@ type Input struct {
 	// Lines indexes Src (optional; the scanner sets it so per-finding line
 	// lookups are not quadratic in the file size).
 	Lines *lineindex.Index
+	// Inherited holds include lines (C/C++) that the file reaches through
+	// project headers. Lexical gates match them; patterns never do.
+	Inherited []byte
 }
 
 func (in Input) lines() *lineindex.Index {

@@ -66,3 +66,11 @@ Rules (`rules/rules.yaml`), the algorithm registry, lexical patterns, scoring we
 Interop is still thin: most JWT verifiers and SSH libraries can't accept these yet. So the findings stay unscored inventory for scoring v1.
 
 **Revisit** before freezing scoring v1 for the launch. Moving JS/Python JWT findings to `library-upgrade` would make them cost `sig-shortlived` points.
+
+## 2026-12-05: Lexical gates follow project headers
+
+**Decision.** For C and C++, a lexical group's include gate also matches the include lines a file reaches through quoted project headers (`"crypto.h"` → `"openssl.h"` → `<openssl/evp.h>`). Quoted includes resolve to the including file's directory first, then to the one file whose path ends with the include path, preferring the closest directory. Ambiguous names (two equally close `config.h`) resolve to nothing. Patterns still match only the file's own text.
+
+**Why.** The seed run found oqs-provider with no PQ credit and libssh2 with no classical findings at all: both include their crypto library only from a private header, so the per-file gate never opened. A compiler sees those includes, so the gate should too.
+
+**Cost.** A gate can now open on a file that doesn't call the library. That costs nothing by itself, because a finding still needs a library-specific pattern (`RSA_generate_key_ex(`, `OQS_KEM_new(`) to match in the file. Include lines inside `/* */` or `#if 0` count, which only widens gates further in the same way.

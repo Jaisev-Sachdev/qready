@@ -156,6 +156,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		res.Notices = append(res.Notices, "file-count cap reached; scan is partial")
 	}
 	dets := NewDetectors()
+	incl := buildIncludeGraph(w.Files)
 
 	jobs := make(chan walk.File)
 	results := make(chan fileResult)
@@ -165,7 +166,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		go func() {
 			defer wg.Done()
 			for f := range jobs {
-				results <- analyse(f, dets, !opts.NoRepoConfig)
+				results <- analyse(f, dets, incl, !opts.NoRepoConfig)
 			}
 		}()
 	}
@@ -322,7 +323,7 @@ func isGeneratedHeader(b []byte) bool {
 		bytes.Contains(h, []byte("AUTO-GENERATED FILE"))
 }
 
-func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
+func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInline bool) (r fileResult) {
 	r.file = f
 	defer func() {
 		if p := recover(); p != nil {
@@ -376,7 +377,7 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 		ctxt = model.CtxGenerated
 	}
 	lines := lineindex.New(src)
-	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt, Lines: lines})
+	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt, Lines: lines, Inherited: incl.Inherited(f.Rel)})
 	if err != nil && len(out.Findings) == 0 {
 		r.notice = fmt.Sprintf("parse error in %s: %v", f.Rel, err)
 	}
@@ -547,4 +548,25 @@ func SortFindings(fs []model.Finding) {
 		}
 		return a.Params < b.Params
 	})
+}
+
+// buildIncludeGraph reads the #include lines of every C/C++ file so the
+// lexical gates can follow project headers (see lexical.IncludeGraph). It
+// returns nil when the tree has no C or C++.
+func buildIncludeGraph(files []walk.File) *lexical.IncludeGraph {
+	var g *lexical.IncludeGraph
+	for _, f := range files {
+		if f.Kind != walk.KindSource || (f.Lang != "c" && f.Lang != "cpp") {
+			continue
+		}
+		src, err := os.ReadFile(f.Abs)
+		if err != nil || isBinary(src) {
+			continue
+		}
+		if g == nil {
+			g = lexical.NewIncludeGraph()
+		}
+		g.Add(f.Rel, src)
+	}
+	return g
 }
