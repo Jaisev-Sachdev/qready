@@ -238,4 +238,25 @@ func TestHeadSHA(t *testing.T) {
 			t.Errorf("got %q, want empty", got)
 		}
 	})
+	t.Run("symlinks are not followed", func(t *testing.T) {
+		real := filepath.Join(t.TempDir(), "real.git")
+		writeFile(t, filepath.Join(real, "HEAD"), sha2+"\n")
+		d := t.TempDir()
+		if err := os.Symlink(real, filepath.Join(d, ".git")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		if got := HeadSHA(d); got != "" {
+			t.Errorf("symlinked .git: got %q, want empty", got)
+		}
+		d = t.TempDir()
+		if err := os.MkdirAll(filepath.Join(d, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(real, "HEAD"), filepath.Join(d, ".git", "HEAD")); err != nil {
+			t.Fatal(err)
+		}
+		if got := HeadSHA(d); got != "" {
+			t.Errorf("symlinked HEAD: got %q, want empty", got)
+		}
+	})
 }

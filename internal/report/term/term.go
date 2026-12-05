@@ -10,7 +10,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/Jaisev-Sachdev/qready/internal/model"
+	"github.com/Jaisev-Sachdev/qready/internal/report/textsafe"
 )
+
+// safe neutralises repository-controlled text (paths, snippets, manifest
+// and library names, parse errors, certificate names) for the terminal.
+var safe = textsafe.Line
 
 // Options control the terminal output.
 type Options struct {
@@ -83,7 +88,7 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	sort.Strings(langs)
 	manifests := map[string]bool{}
 	for _, d := range r.Dependencies {
-		manifests[d.Manifest] = true
+		manifests[safe(d.Manifest)] = true
 	}
 	var ms []string
 	for m := range manifests {
@@ -93,7 +98,7 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	if len(ms) > 4 {
 		ms = append(ms[:4], fmt.Sprintf("+%d more", len(manifests)-4))
 	}
-	head := fmt.Sprintf("%s %s  scanning %s", p.bold("qready"), r.Tool.Version, r.Target.Name)
+	head := fmt.Sprintf("%s %s  scanning %s", p.bold("qready"), r.Tool.Version, safe(r.Target.Name))
 	var paren []string
 	if len(langs) > 0 {
 		paren = append(paren, strings.Join(langs, "; "))
@@ -128,7 +133,7 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	section := func(title string, v *model.Verdict, fs []model.Finding) {
 		right := ""
 		if v != nil {
-			right = p.level(v.Level, v.State+": "+v.Reason)
+			right = p.level(v.Level, safe(v.State+": "+v.Reason))
 		}
 		if right == "" {
 			fmt.Fprintln(b, p.bold(title))
@@ -165,8 +170,8 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	s := r.Score
 	fmt.Fprintf(b, "%s  (scoring %s)   KEX: %s   SIGNATURES: %s   VISIBILITY: %s\n",
 		p.bold(fmt.Sprintf("Score %d/100", s.Score)), s.Version,
-		p.level(s.KEX.Level, s.KEX.State), p.level(s.SIG.Level, s.SIG.State), p.level(s.Visibility.Level, s.Visibility.Reason))
-	fmt.Fprintln(b, s.Headline)
+		p.level(s.KEX.Level, s.KEX.State), p.level(s.SIG.Level, s.SIG.State), p.level(s.Visibility.Level, safe(s.Visibility.Reason)))
+	fmt.Fprintln(b, safe(s.Headline))
 	var foot []string
 	for _, ctx := range []string{"test", "docs", "vendor", "generated"} {
 		if n := r.Stats.Omitted[ctx]; n > 0 {
@@ -187,22 +192,22 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 		foot = append(foot, fmt.Sprintf("%d below --min-confidence", r.Stats.BelowConfidence))
 	}
 	if o.ReportPath != "" {
-		foot = append(foot, "report: "+o.ReportPath)
+		foot = append(foot, "report: "+safe(o.ReportPath))
 	}
 	if len(foot) > 0 {
 		fmt.Fprintln(b, p.dim(strings.Join(foot, ".   ")+"."))
 	}
 	for _, n := range r.Notices {
-		fmt.Fprintln(b, p.dim("note: "+n))
+		fmt.Fprintln(b, p.dim("note: "+safe(n)))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }
 
 func writeFinding(b *strings.Builder, p painter, f model.Finding) {
-	locs := f.Loc.File
+	locs := safe(f.Loc.File)
 	if f.Loc.StartLine > 0 {
-		locs = fmt.Sprintf("%s:%d", f.Loc.File, f.Loc.StartLine)
+		locs = fmt.Sprintf("%s:%d", locs, f.Loc.StartLine)
 	}
 	if n := len(f.Lines); n > 1 {
 		locs += fmt.Sprintf(" (+%d)", n-1)
@@ -229,37 +234,37 @@ func writeFinding(b *strings.Builder, p painter, f model.Finding) {
 	if snip == "" || f.Tier == model.TierPosture || f.Tier == model.TierDependency || f.Tier == model.TierProbe {
 		snip = f.Message
 	}
-	fmt.Fprintf(b, "%s %s  %s%s\n", mark, p.dim(locs), snip, p.dim(tag))
+	fmt.Fprintf(b, "%s %s  %s%s\n", mark, p.dim(locs), safe(snip), p.dim(tag))
 	fix := string(f.Fix.Availability)
 	detail := f.Message
 	if snip == f.Message {
 		detail = f.Title
 	}
 	if f.IsPositive() {
-		fmt.Fprintf(b, "        ↳ %s   %s\n", detail, p.dim(f.RuleID))
+		fmt.Fprintf(b, "        ↳ %s   %s\n", safe(detail), p.dim(f.RuleID))
 		return
 	}
-	fmt.Fprintf(b, "        ↳ %s   %s  fix: %s\n", detail, p.dim(f.RuleID), fix)
+	fmt.Fprintf(b, "        ↳ %s   %s  fix: %s\n", safe(detail), p.dim(f.RuleID), fix)
 	if f.Status == model.StatusVulnerable && f.Fix.Target != "" {
-		fmt.Fprintf(b, "          %s\n", p.dim(f.Fix.Target))
+		fmt.Fprintf(b, "          %s\n", p.dim(safe(f.Fix.Target)))
 	}
 }
 
 func writeProbe(b *strings.Builder, p painter, pr model.ProbeResult) {
-	fmt.Fprintf(b, "%s %s (%s)\n", p.bold("TLS ENDPOINT"), pr.Target, pr.Scope)
+	fmt.Fprintf(b, "%s %s (%s)\n", p.bold("TLS ENDPOINT"), safe(pr.Target), pr.Scope)
 	for _, a := range pr.Attempts {
 		status := p.red("rejected")
 		if a.OK {
-			status = p.green("ok") + " " + a.Version + " " + a.Group
+			status = p.green("ok") + " " + safe(a.Version+" "+a.Group)
 		}
 		fmt.Fprintf(b, "  %-24s %s\n", a.Name, status)
 	}
 	if len(pr.Chain) > 0 {
 		leaf := pr.Chain[0]
-		fmt.Fprintf(b, "  certificate: %s %s, signed %s by %s (trusted: %v)\n", leaf.KeyAlgorithm, leaf.KeyParams, leaf.SigAlgorithm, leaf.Issuer, pr.ChainTrusted)
+		fmt.Fprintf(b, "  certificate: %s %s, signed %s by %s (trusted: %v)\n", safe(leaf.KeyAlgorithm), safe(leaf.KeyParams), safe(leaf.SigAlgorithm), safe(leaf.Issuer), pr.ChainTrusted)
 	}
 	if pr.CDN != "" {
-		fmt.Fprintf(b, "  %s\n", p.yellow("CDN ("+pr.CDN+", heuristic): this measures the edge only; the origin leg is invisible"))
+		fmt.Fprintf(b, "  %s\n", p.yellow("CDN ("+safe(pr.CDN)+", heuristic): this measures the edge only; the origin leg is invisible"))
 	}
 	fmt.Fprintln(b)
 }

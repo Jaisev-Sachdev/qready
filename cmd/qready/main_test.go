@@ -134,3 +134,24 @@ func TestDiffAndRules(t *testing.T) {
 		t.Errorf("rules json: %d, %d rules", code, len(doc.Rules))
 	}
 }
+
+// A --tls-target that cannot be measured must not let CI pass silently.
+func TestFailedTLSTargetIsAToolError(t *testing.T) {
+	cfg := t.TempDir() // keep the first-use marker out of the real config dir
+	for _, k := range []string{"XDG_CONFIG_HOME", "AppData", "HOME"} {
+		t.Setenv(k, cfg)
+	}
+	// Port 1 on loopback: refused locally, nothing leaves the machine.
+	dir := t.TempDir()
+	code, _, errb := cli(t, "scan", sample, "--tls-target", "127.0.0.1:1", "--no-color", "--format", "json", "--out-dir", dir)
+	if code != 2 || !strings.Contains(errb, "1 of 1 --tls-target probes failed") {
+		t.Errorf("scan: exit %d, stderr %q", code, errb)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "qready.json"))
+	if err != nil || !bytes.Contains(b, []byte("endpoint not measured")) {
+		t.Errorf("the report should still be written, with a note: %v", err)
+	}
+	if code, _, errb := cli(t, "tls", "127.0.0.1:1", "--timeout", "3s"); code != 2 || !strings.Contains(errb, "could not be probed") {
+		t.Errorf("tls: exit %d, stderr %q", code, errb)
+	}
+}

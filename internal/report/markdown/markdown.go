@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Jaisev-Sachdev/qready/internal/model"
+	"github.com/Jaisev-Sachdev/qready/internal/report/textsafe"
 )
 
 // Options controls the summary.
@@ -18,11 +19,9 @@ type Options struct {
 
 var icon = map[string]string{"good": "🟢", "warn": "🟠", "bad": "🔴", "neutral": "⚪"}
 
-func cell(s string) string {
-	s = strings.ReplaceAll(s, "|", `\|`)
-	s = strings.ReplaceAll(s, "\n", " ")
-	return s
-}
+// cell escapes repository-controlled text (library names, params) for a
+// table cell: no raw HTML, links, mentions or line breaks.
+func cell(s string) string { return textsafe.Markdown(s) }
 
 // Write renders the summary.
 func Write(w io.Writer, r *model.Result, o Options) error {
@@ -33,7 +32,7 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## qready: %d/100\n\n", s.Score)
 	if s.Headline != "" {
-		fmt.Fprintf(&b, "%s\n\n", s.Headline)
+		fmt.Fprintf(&b, "%s\n\n", textsafe.Markdown(s.Headline))
 	}
 	b.WriteString("| | Verdict | Why |\n|---|---|---|\n")
 	for _, v := range []struct {
@@ -93,7 +92,7 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 			if f.Baseline == "new" {
 				mark = " 🆕"
 			}
-			fmt.Fprintf(&b, "| %s%s | `%s` | %s | %s | %s |\n", f.RuleID, mark, cell(where), cell(alg), f.Exposure, f.Confidence)
+			fmt.Fprintf(&b, "| %s%s | `%s` | %s | %s | %s |\n", f.RuleID, mark, textsafe.Code(where), cell(alg), f.Exposure, f.Confidence)
 		}
 	}
 	fmt.Fprintf(&b, "\n<sub>qready %s · rules as of %s · scoring %s · %d files analysed</sub>\n",

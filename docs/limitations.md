@@ -12,6 +12,16 @@ qready is a static inventory and posture tool. It is useful because it is honest
 - **Protocol-mandated primitives.** A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet. It also cannot tell that a call such as `box.SealAnonymous` is required by a third-party API (GitHub's secrets endpoint).
 - **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.
 
+## Untrusted pull requests
+
+`--no-repo-config` (the action's default for pull requests from forks) stops a pull request from configuring away its own findings: `.qready.yml`, `.gitignore` files and inline `qready:ignore` are all ignored. Git ignores only untracked files, so a `.gitignore` entry never removes shipped code; it only hides it from a scanner that honours it. What `--no-repo-config` does not close:
+
+- **Path and content heuristics.** Files under `vendor/`, `third_party/`, `testdata/`, test paths and docs are scored as non-production, and so are files that declare themselves generated. Files over the size cap (2 MiB) and files that look binary (a NUL byte in the first 8,000 bytes) are skipped. A pull request can move code into such a path or add such a header. The report's footer counts what was omitted, and `--include-tests` scans tests and docs.
+- **Baselines.** With `fail-on: new`, the baseline file decides what counts as new. Generate it from the base branch in a job the pull request cannot change, not from a file in the pull request's own tree.
+- **Build output.** Without `.gitignore`, anything earlier workflow steps wrote into the workspace (other than `node_modules/` and similar vendor directories) is scanned too. Run qready before build steps.
+
+Repository files are read as data and never executed. Symlinks are never followed, and `.gitignore`, `.qready.yml` and the `.git` metadata are read only if they are regular files under a size cap, so a link to `/dev/zero` cannot hang a CI job. Text from the scanned tree (paths, snippets, library names) is stripped of control characters in terminal output and escaped in Markdown.
+
 ## Posture
 
 - **Go default hybrid (QR500)** assumes the module's `go` directive selects the default. A binary built with a newer toolchain but an old `go` line still gets the old default, which matches Go's GODEBUG compatibility rules. `GODEBUG` set at runtime in a deployment manifest, systemd unit or Helm chart is not seen, and neither are `CurvePreferences` values that come from configuration.

@@ -5,6 +5,7 @@ package walk
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Jaisev-Sachdev/qready/internal/fsutil"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 )
 
@@ -41,6 +43,10 @@ type Options struct {
 	MaxFileSize int64    // bytes; 0 = 2 MiB
 	MaxFiles    int      // 0 = 200000
 	Exclude     []string // gitignore-style globs relative to root (from .qready.yml)
+	// NoGitignore ignores the tree's .gitignore files. Set for untrusted
+	// scans (--no-repo-config): git ignores only untracked files, so a PR
+	// could otherwise hide tracked source with a one-line .gitignore.
+	NoGitignore bool
 }
 
 // Result of a walk.
@@ -119,7 +125,7 @@ func Walk(root string, opts Options) (*Result, error) {
 		return nil, errors.New("scan root is not a directory: " + root)
 	}
 	res := &Result{Skipped: map[string]int{}, Uncovered: map[string]int{}}
-	ig := &ignorer{}
+	ig := &ignorer{off: opts.NoGitignore}
 	for _, g := range opts.Exclude {
 		ig.add("", g)
 	}
@@ -275,16 +281,28 @@ type ignRule struct {
 	dirOnl bool
 }
 
-type ignorer struct{ rules []ignRule }
+type ignorer struct {
+	rules []ignRule
+	off   bool // NoGitignore
+}
+
+// Limits on .gitignore input from an untrusted tree: each rule is matched
+// against every path, so rules x files must stay bounded.
+const (
+	maxGitignoreBytes = 256 << 10
+	maxIgnoreRules    = 5000
+)
 
 func (ig *ignorer) loadFile(dirAbs, dirRel string) {
-	fh, err := os.Open(filepath.Join(dirAbs, ".gitignore"))
-	if err != nil {
+	if ig.off {
 		return
 	}
-	defer func() { _ = fh.Close() }()
-	sc := bufio.NewScanner(fh)
-	for sc.Scan() {
+	b, err := fsutil.ReadRegular(filepath.Join(dirAbs, ".gitignore"), maxGitignoreBytes)
+	if err != nil {
+		return // missing, a symlink, a device or oversized: not honoured
+	}
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for sc.Scan() && len(ig.rules) < maxIgnoreRules {
 		ig.add(dirRel, sc.Text())
 	}
 }

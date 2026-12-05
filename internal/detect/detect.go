@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 )
 
@@ -15,7 +16,20 @@ type Input struct {
 	Lang    string
 	Src     []byte
 	Context model.Context
+	// Lines indexes Src (optional; the scanner sets it so per-finding line
+	// lookups are not quadratic in the file size).
+	Lines *lineindex.Index
 }
+
+func (in Input) lines() *lineindex.Index {
+	if in.Lines != nil {
+		return in.Lines
+	}
+	return lineindex.New(in.Src)
+}
+
+// LineCol converts a byte offset in in.Src to a 1-based line and column.
+func (in Input) LineCol(off int) (int, int) { return in.lines().LineCol(off) }
 
 // Facts are per-file observations used by the posture resolver.
 type Facts struct {
@@ -53,12 +67,14 @@ func Snippet(src []byte, n int) string {
 		start += j + 1
 	}
 	end := bytes.IndexByte(src[start:], '\n')
-	var line []byte
 	if end < 0 {
-		line = src[start:]
-	} else {
-		line = src[start : start+end]
+		return snippetOf(src[start:])
 	}
+	return snippetOf(src[start : start+end])
+}
+
+// snippetOf trims a line and caps it at MaxSnippet bytes on a rune boundary.
+func snippetOf(line []byte) string {
 	s := strings.TrimSpace(string(line))
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "?")
@@ -99,7 +115,7 @@ func New(in Input, rule, alg, params, symbol string, line, col int, tier model.T
 			StartLine: line,
 			StartCol:  col,
 			EndLine:   line,
-			Snippet:   Snippet(in.Src, line),
+			Snippet:   snippetOf(in.lines().Line(line)),
 		},
 	}
 }

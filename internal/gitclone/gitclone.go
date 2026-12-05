@@ -5,6 +5,7 @@ package gitclone
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/Jaisev-Sachdev/qready/internal/fsutil"
 )
 
 var shaRe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
@@ -108,9 +111,14 @@ func LsRemote(ctx context.Context, url, ref string) (string, error) {
 // It returns "" when unknown.
 func HeadSHA(dir string) string {
 	gitDir := filepath.Join(dir, ".git")
-	if st, err := os.Stat(gitDir); err == nil && !st.IsDir() {
+	st, err := os.Lstat(gitDir)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case st.Mode().IsRegular():
 		// worktree / submodule: ".git" file containing "gitdir: <path>"
-		b, err := os.ReadFile(gitDir)
+		b, err := readSmall(gitDir)
 		if err != nil {
 			return ""
 		}
@@ -119,8 +127,10 @@ func HeadSHA(dir string) string {
 			p = filepath.Join(dir, p)
 		}
 		gitDir = p
+	case !st.IsDir():
+		return "" // a symlinked .git is not followed
 	}
-	b, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	b, err := readSmall(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
 		return ""
 	}
@@ -132,27 +142,26 @@ func HeadSHA(dir string) string {
 	if !ok || strings.Contains(ref, "..") {
 		return ""
 	}
-	if b, err := os.ReadFile(filepath.Join(gitDir, filepath.FromSlash(ref))); err == nil {
+	if b, err := readSmall(filepath.Join(gitDir, filepath.FromSlash(ref))); err == nil {
 		if s := strings.TrimSpace(string(b)); shaRe.MatchString(s) {
 			return s
 		}
 	}
 	// commondir for worktrees
 	common := gitDir
-	if b, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
+	if b, err := readSmall(filepath.Join(gitDir, "commondir")); err == nil {
 		common = filepath.Join(gitDir, strings.TrimSpace(string(b)))
-		if b, err := os.ReadFile(filepath.Join(common, filepath.FromSlash(ref))); err == nil {
+		if b, err := readSmall(filepath.Join(common, filepath.FromSlash(ref))); err == nil {
 			if s := strings.TrimSpace(string(b)); shaRe.MatchString(s) {
 				return s
 			}
 		}
 	}
-	fh, err := os.Open(filepath.Join(common, "packed-refs"))
+	b, err = fsutil.ReadRegular(filepath.Join(common, "packed-refs"), maxPackedRefs)
 	if err != nil {
 		return ""
 	}
-	defer func() { _ = fh.Close() }()
-	sc := bufio.NewScanner(fh)
+	sc := bufio.NewScanner(bytes.NewReader(b))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
 		if len(f) == 2 && f[1] == ref && shaRe.MatchString(f[0]) {
@@ -161,3 +170,10 @@ func HeadSHA(dir string) string {
 	}
 	return ""
 }
+
+// The scanned tree controls everything under .git: read only regular,
+// non-symlinked files of bounded size, so a `HEAD -> /dev/zero` link cannot
+// hang the scan.
+const maxPackedRefs = 32 << 20
+
+func readSmall(p string) ([]byte, error) { return fsutil.ReadRegular(p, 64<<10) }

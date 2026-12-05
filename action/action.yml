@@ -45,8 +45,8 @@ inputs:
     description: Hide findings below this confidence (high | medium | low).
     default: ""
   repo-config:
-    description: Honour .qready.yml and inline qready:ignore comments. Set to false for pull requests from forks, where the PR author controls those files.
-    default: "true"
+    description: "Honour .qready.yml, .gitignore and inline qready:ignore comments: auto | true | false. auto (the default) ignores them for pull requests from forks, where the PR author controls those files."
+    default: auto
   verify-attestation:
     description: "Verify the GitHub artifact attestation of the binary with `gh attestation verify`: auto (when gh is on PATH) | true | false. The SHA-256 check always runs."
     default: auto
@@ -121,12 +121,16 @@ runs:
         case "${QR_VERIFY_ATTESTATION}" in
           true|auto)
             if command -v gh >/dev/null 2>&1; then
-              gh attestation verify "$asset" --repo "$repo"
+              # Pin the signer, not just the repository: only the release
+              # workflow, building this tag on a GitHub-hosted runner.
+              gh attestation verify "$asset" --repo "$repo" \
+                --signer-workflow "$repo/.github/workflows/release.yml" \
+                --source-ref "refs/tags/$ver" --deny-self-hosted-runners
             elif [ "${QR_VERIFY_ATTESTATION}" = true ]; then
               echo "::error::verify-attestation is true but gh is not on PATH"
               exit 2
             else
-              echo "gh not found; skipping attestation check (SHA-256 verified)"
+              echo "::warning::gh not found; skipped the attestation check (SHA-256 verified). Set verify-attestation: true to require it."
             fi ;;
           false) ;;
           *) echo "::error::verify-attestation must be auto, true or false"; exit 2 ;;
@@ -146,6 +150,8 @@ runs:
         QR_CATEGORY: ${{ inputs.category }}
         QR_MIN_CONF: ${{ inputs.min-confidence }}
         QR_REPO_CONFIG: ${{ inputs.repo-config }}
+        QR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        QR_REPO: ${{ github.repository }}
       run: |
         set -uo pipefail
         out="${RUNNER_TEMP}/qready"
@@ -155,7 +161,16 @@ runs:
               --github-output "$GITHUB_OUTPUT" --no-color)
         [ -n "$QR_BASELINE" ] && args+=(--baseline "$QR_BASELINE")
         [ -n "$QR_MIN_CONF" ] && args+=(--min-confidence "$QR_MIN_CONF")
-        [ "$QR_REPO_CONFIG" = "false" ] && args+=(--no-repo-config)
+        case "$QR_REPO_CONFIG" in
+          auto)
+            if [ -n "$QR_HEAD_REPO" ] && [ "$QR_HEAD_REPO" != "$QR_REPO" ]; then
+              echo "Pull request from a fork: .qready.yml, .gitignore and inline qready:ignore are not honoured (set repo-config: true to override)."
+              args+=(--no-repo-config)
+            fi ;;
+          true) ;;
+          false) args+=(--no-repo-config) ;;
+          *) echo "::error::repo-config must be auto, true or false"; exit 2 ;;
+        esac
         while IFS= read -r t; do
           t="$(printf '%s' "$t" | tr -d '[:space:]')"
           [ -n "$t" ] && args+=(--tls-target "$t")

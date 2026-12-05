@@ -39,7 +39,8 @@ Download a release binary and check it against `checksums.txt`:
 curl -fsSLO https://github.com/Jaisev-Sachdev/qready/releases/download/v0.1.0/qready_0.1.0_linux_amd64.tar.gz
 curl -fsSLO https://github.com/Jaisev-Sachdev/qready/releases/download/v0.1.0/checksums.txt
 sha256sum --check --ignore-missing checksums.txt
-gh attestation verify qready_0.1.0_linux_amd64.tar.gz --repo Jaisev-Sachdev/qready   # optional
+gh attestation verify qready_0.1.0_linux_amd64.tar.gz --repo Jaisev-Sachdev/qready \
+  --signer-workflow Jaisev-Sachdev/qready/.github/workflows/release.yml   # optional
 tar -xzf qready_0.1.0_linux_amd64.tar.gz
 ```
 
@@ -75,7 +76,7 @@ Main `scan` flags:
 | `--baseline FILE` | A previous JSON report. Findings are marked new/existing, so `--fail-on new` only fails on regressions. |
 | `--include-tests` | Also show findings in tests, docs and examples (hidden by default, never scored). |
 | `--min-confidence high\|medium\|low` | Hide low-confidence findings. |
-| `--no-repo-config` | Ignore `.qready.yml` and inline `qready:ignore`. Use this for untrusted pull requests. |
+| `--no-repo-config` | Ignore `.qready.yml`, `.gitignore` and inline `qready:ignore`. Use this for untrusted pull requests (see [limitations](docs/limitations.md#untrusted-pull-requests)). |
 | `--offline` | Refuse anything that touches the network. |
 | `--badge FILE.svg` | Write a score badge. |
 | `--tls-target HOST[:PORT]` | Also probe an endpoint you operate and fold it into the score. |
@@ -131,7 +132,7 @@ steps:
       baseline: .qready/baseline.json
 ```
 
-The action downloads the release binary for the runner, verifies its SHA-256 against the release `checksums.txt` (and the GitHub artifact attestation when `gh` is available), runs the scan, writes a step summary, and uploads SARIF. Outputs: `score`, `sarif-path`, `new-findings`. For pull requests from forks, set `repo-config: false` so the PR can't suppress its own findings.
+The action downloads the release binary for the runner, verifies its SHA-256 against the release `checksums.txt` and, when `gh` is available, the GitHub artifact attestation (signed by this repository's release workflow for that tag). It then runs the scan, writes a step summary, and uploads SARIF. Outputs: `score`, `sarif-path`, `new-findings`. For pull requests from forks, `repo-config: auto` (the default) ignores `.qready.yml`, `.gitignore` and inline `qready:ignore`, so a PR can't suppress its own findings. Generate the baseline from the base branch, not from the PR's tree.
 
 ## Score
 

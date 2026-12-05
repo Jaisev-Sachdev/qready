@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -106,7 +107,13 @@ type Options struct {
 	AllowLatest bool   // allow entries without a frozen SHA
 	ToolVersion string
 	Log         io.Writer
+	// RepoTimeout bounds clone + scan of one repository (default 30m), so a
+	// stalled server or a pathological tree cannot stall the whole batch.
+	RepoTimeout time.Duration
 }
+
+// DefaultRepoTimeout is used when Options.RepoTimeout is zero.
+const DefaultRepoTimeout = 30 * time.Minute
 
 var unsafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
@@ -179,17 +186,10 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) (err error) {
 		}
 		dir := filepath.Join(o.WorkDir, slug)
 		_ = os.RemoveAll(dir)
-		sha, err := gitclone.Clone(ctx, repo.URL, repo.SHA, dir)
-		if err != nil {
-			line.Error = err.Error()
-			_ = enc.Encode(line)
-			continue
+		sha, res, err := cloneAndScan(ctx, o, repo, slug, dir)
+		if sha != "" {
+			line.SHA = sha
 		}
-		line.SHA = sha
-		res, err := scan.Run(ctx, scan.Options{
-			Root: dir, ToolVersion: o.ToolVersion, NoRepoConfig: true,
-			Target: model.Target{Name: slug, GitURL: repo.URL, GitSHA: sha},
-		})
 		if !o.Keep {
 			_ = os.RemoveAll(dir)
 		}
@@ -258,4 +258,29 @@ func Summary(lines []Line) map[string]any {
 		out["category:"+c] = map[string]any{"n": len(s), "mean_score": float64(sum) / float64(len(s))}
 	}
 	return out
+}
+
+// cloneAndScan clones repo into dir and scans it within o.RepoTimeout.
+// sha is set once the clone succeeds, even if the scan then fails.
+func cloneAndScan(ctx context.Context, o Options, repo Repo, slug, dir string) (sha string, res *model.Result, err error) {
+	limit := o.RepoTimeout
+	if limit <= 0 {
+		limit = DefaultRepoTimeout
+	}
+	rctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	defer func() {
+		if err != nil && ctx.Err() == nil && errors.Is(rctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("timed out after %s", limit)
+		}
+	}()
+	sha, err = gitclone.Clone(rctx, repo.URL, repo.SHA, dir)
+	if err != nil {
+		return "", nil, err
+	}
+	res, err = scan.Run(rctx, scan.Options{
+		Root: dir, ToolVersion: o.ToolVersion, NoRepoConfig: true,
+		Target: model.Target{Name: slug, GitURL: repo.URL, GitSHA: sha},
+	})
+	return sha, res, err
 }

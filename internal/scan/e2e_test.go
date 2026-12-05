@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -239,5 +240,106 @@ func TestRedactKeyMaterial(t *testing.T) {
 	}
 	if fs[1].Loc.Snippet != "rsa.GenerateKey(r, 2048)" {
 		t.Errorf("ordinary code after the block must stay: %q", fs[1].Loc.Snippet)
+	}
+}
+
+func TestRedactKeyMaterialCases(t *testing.T) {
+	const walletHex = "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318"
+	const digestHex = "8f2b1c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef"
+	pad := strings.Repeat("// filler line of ordinary code\n", 200) // > 4 KB before the key
+	cases := []struct {
+		name, src, snippet, params string
+		line                       int
+		redact, redactParams       bool
+	}{
+		{
+			name:    "PEM block past 4 KB",
+			src:     pad + "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+			snippet: "AAAA", line: 202, redact: true,
+		},
+		{
+			name:    "PGP private key block",
+			src:     "x\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQVYBF0\n-----END PGP PRIVATE KEY BLOCK-----\n",
+			snippet: "lQVYBF0", line: 3, redact: true,
+		},
+		{
+			name:    "unterminated block still covers what follows",
+			src:     "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEE\n",
+			snippet: "MHcCAQEE", line: 2, redact: true,
+		},
+		{
+			name:    "raw hex wallet key, no marker",
+			src:     "x\n",
+			snippet: `priv := "0x` + walletHex + `"`, line: 1, redact: true,
+		},
+		{
+			name:    "JWK d parameter (base64url)",
+			src:     "x\n",
+			snippet: `"d": "VEmDZpDXXK8p8N0Cndsxs924q6nS1RXFASRl6BfUqdw"`, line: 1, redact: true,
+		},
+		{
+			name:    "image digest is public, not a key",
+			src:     "x\n",
+			snippet: "FROM golang@sha256:" + digestHex, line: 1,
+		},
+		{
+			name:    "long identifier is not base64",
+			src:     "x\n",
+			snippet: "crypto_kem_mlkem768_keypair_derand_avx2_implementation()", line: 1,
+		},
+		{
+			name:    "params are checked independently",
+			src:     "x\n",
+			snippet: "ecdsa.Sign(r, k, h)", params: "0x" + walletHex, line: 1, redactParams: true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := []model.Finding{{Params: c.params, Loc: model.Location{StartLine: c.line, Snippet: c.snippet}}}
+			redactKeyMaterial([]byte(c.src), fs)
+			if got := fs[0].Loc.Snippet == Redacted; got != c.redact {
+				t.Errorf("snippet redacted = %v, want %v (%q)", got, c.redact, fs[0].Loc.Snippet)
+			}
+			if got := fs[0].Params == "[redacted]"; got != c.redactParams {
+				t.Errorf("params redacted = %v, want %v (%q)", got, c.redactParams, fs[0].Params)
+			}
+		})
+	}
+}
+
+// A crafted file with one match per line (~1.9 MiB, under the 2 MiB cap)
+// must scan in linear time: per-finding line lookups from the start of the
+// file and per-occurrence sorting used to make this take minutes.
+func TestManyFindingsScaleLinearly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large input")
+	}
+	dir := t.TempDir()
+	const n = 50000
+	var b strings.Builder
+	b.WriteString("#include <openssl/rsa.h>\nvoid f(void) {\n")
+	for i := 0; i < n; i++ {
+		b.WriteString("RSA_generate_key_ex(r,2048,e,0);\n")
+	}
+	b.WriteString("}\n")
+	if err := os.WriteFile(filepath.Join(dir, "many.c"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	res, err := Run(context.Background(), Options{Root: dir, Workers: 1, ToolVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []int
+	for _, f := range res.Findings {
+		if f.Loc.File == "many.c" && len(f.Lines) > len(lines) {
+			lines = f.Lines
+		}
+	}
+	if len(lines) != n || !slices.IsSorted(lines) || lines[0] != 3 {
+		t.Fatalf("want %d sorted lines from 3, got %d (first %v)", n, len(lines), lines[:min(3, len(lines))])
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Errorf("scan took %s; line handling is not linear", d)
 	}
 }

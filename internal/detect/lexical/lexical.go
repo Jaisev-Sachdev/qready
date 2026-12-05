@@ -442,7 +442,7 @@ func (d *Detector) add(in detect.Input, p *pattern, oc outcome, subs []string, c
 	} else {
 		sym = expand(sym, subs, capVal, mm)
 	}
-	line, col := detect.LineCol(in.Src, off)
+	line, col := in.LineCol(off)
 	key := strings.Join([]string{oc.rule, alg, params, sym, strconv.Itoa(line)}, "\x1f")
 	if seen[key] {
 		return

@@ -144,3 +144,19 @@ func TestRunNeverRemovesOutsideItsDir(t *testing.T) {
 		t.Errorf("want 4 refused entries, got %d:\n%s", n, out.String())
 	}
 }
+
+func TestRepoTimeout(t *testing.T) {
+	l := &List{Repos: []Repo{{URL: "https://example.invalid/o/r", SHA: strings.Repeat("a", 40)}}}
+	var out bytes.Buffer
+	// A 1ns budget expires before git can start, so no network is touched.
+	if err := Run(context.Background(), l, &out, Options{WorkDir: t.TempDir(), RepoTimeout: time.Nanosecond}); err != nil {
+		t.Fatal(err)
+	}
+	var ln Line
+	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &ln); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ln.Error, "timed out after 1ns") {
+		t.Errorf("error = %q, want a timeout", ln.Error)
+	}
+}

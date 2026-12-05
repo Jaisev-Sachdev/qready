@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,6 +25,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/detect/lexical"
 	"github.com/Jaisev-Sachdev/qready/internal/detect/python"
 	"github.com/Jaisev-Sachdev/qready/internal/gitclone"
+	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/posture"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
@@ -143,10 +145,10 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 			}
 		}
 	} else {
-		res.Notices = append(res.Notices, "--no-repo-config: .qready.yml and inline qready:ignore are not honoured")
+		res.Notices = append(res.Notices, "--no-repo-config: .qready.yml, .gitignore and inline qready:ignore are not honoured")
 	}
 
-	w, err := walk.Walk(root, walk.Options{MaxFileSize: opts.MaxFileSize, Exclude: cfg.ExcludePaths})
+	w, err := walk.Walk(root, walk.Options{MaxFileSize: opts.MaxFileSize, Exclude: cfg.ExcludePaths, NoGitignore: opts.NoRepoConfig})
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +375,8 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 	if ctxt == model.CtxProd && isGeneratedHeader(src) {
 		ctxt = model.CtxGenerated
 	}
-	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt})
+	lines := lineindex.New(src)
+	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt, Lines: lines})
 	if err != nil && len(out.Findings) == 0 {
 		r.notice = fmt.Sprintf("parse error in %s: %v", f.Rel, err)
 	}
@@ -385,7 +388,7 @@ func analyse(f walk.File, dets *Detectors, honourInline bool) (r fileResult) {
 		fi := &out.Findings[i]
 		fi.Context = ctxt
 		if honourInline {
-			if ok, why := suppress.Inline(src, fi.Loc.StartLine, fi.RuleID); ok {
+			if ok, why := suppress.Inline(lines, fi.Loc.StartLine, fi.RuleID); ok {
 				fi.Suppressed, fi.SuppressReason = true, why
 			}
 		}
@@ -490,7 +493,9 @@ func Dedupe(in []model.Finding) []model.Finding {
 		k := f.DedupeKey()
 		if i, ok := idx[k]; ok {
 			o := &out[i]
-			o.Lines = appendLine(o.Lines, f.Loc.StartLine)
+			if f.Loc.StartLine > 0 {
+				o.Lines = append(o.Lines, f.Loc.StartLine)
+			}
 			// a finding stays suppressed only if every occurrence is
 			if !f.Suppressed {
 				o.Suppressed, o.SuppressReason = false, ""
@@ -500,30 +505,25 @@ func Dedupe(in []model.Finding) []model.Finding {
 			}
 			continue
 		}
-		f.Lines = appendLine(nil, f.Loc.StartLine)
+		f.Lines = nil
+		if f.Loc.StartLine > 0 {
+			f.Lines = []int{f.Loc.StartLine}
+		}
 		idx[k] = len(out)
 		out = append(out, f)
 	}
+	// Sort and de-duplicate once at the end: per-append sorting is
+	// quadratic when one finding repeats on thousands of lines.
 	for i := range out {
-		if len(out[i].Lines) <= 1 {
-			out[i].Lines = nil
+		ls := out[i].Lines
+		sort.Ints(ls)
+		ls = slices.Compact(ls)
+		if len(ls) <= 1 {
+			ls = nil
 		}
+		out[i].Lines = ls
 	}
 	return out
-}
-
-func appendLine(ls []int, l int) []int {
-	if l <= 0 {
-		return ls
-	}
-	for _, x := range ls {
-		if x == l {
-			return ls
-		}
-	}
-	ls = append(ls, l)
-	sort.Ints(ls)
-	return ls
 }
 
 // SortFindings orders by file, line, column, rule, algorithm, params.

@@ -31,6 +31,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/report/markdown"
 	"github.com/Jaisev-Sachdev/qready/internal/report/sarif"
 	"github.com/Jaisev-Sachdev/qready/internal/report/term"
+	"github.com/Jaisev-Sachdev/qready/internal/report/textsafe"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 	"github.com/Jaisev-Sachdev/qready/internal/scan"
 	"github.com/Jaisev-Sachdev/qready/internal/score"
@@ -118,11 +119,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		var ue usageError
 		if errors.As(err, &ue) || errors.Is(err, flag.ErrHelp) {
 			if !errors.Is(err, flag.ErrHelp) {
-				fmt.Fprintln(stderr, "qready:", err)
+				fmt.Fprintln(stderr, "qready:", textsafe.Line(err.Error()))
 			}
 			return exitError
 		}
-		fmt.Fprintln(stderr, "qready:", err)
+		fmt.Fprintln(stderr, "qready:", textsafe.Line(err.Error()))
 		return exitError
 	}
 	return code
@@ -160,6 +161,9 @@ func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 		args = rest[1:]
 	}
 }
+
+// cloneTimeout bounds `qready scan <git-url>` cloning.
+const cloneTimeout = 15 * time.Minute
 
 func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
@@ -248,7 +252,10 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
 		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", target)
-		sha, err := gitclone.Clone(ctx, target, *ref, dir)
+		// A stalled server must not hold a CI job until the runner's own limit.
+		cctx, cancel := context.WithTimeout(ctx, cloneTimeout)
+		sha, err := gitclone.Clone(cctx, target, *ref, dir)
+		cancel()
 		if err != nil {
 			return exitError, err
 		}
@@ -258,6 +265,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		opts.Root = target
 	}
 
+	var probeErrs []string
 	if len(tlsTargets) > 0 {
 		if *offline {
 			return exitError, usageError{"--offline cannot be combined with --tls-target"}
@@ -268,7 +276,9 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		for _, t := range tlsTargets {
 			pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{})
 			if err != nil {
-				fmt.Fprintf(stderr, "tls %s: %v\n", t, err)
+				msg := fmt.Sprintf("tls %s: %s", textsafe.Line(t), textsafe.Line(err.Error()))
+				fmt.Fprintln(stderr, msg)
+				probeErrs = append(probeErrs, msg+" (endpoint not measured)")
 			}
 			if len(pr.Attempts) > 0 {
 				opts.Probes = append(opts.Probes, pr)
@@ -281,6 +291,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	if err != nil {
 		return exitError, err
 	}
+	res.Notices = append(res.Notices, probeErrs...)
 	if *basePath != "" {
 		base, err := jsonrep.Read(*basePath)
 		if err != nil {
@@ -371,6 +382,12 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	if mode == "new" && *basePath == "" {
 		fmt.Fprintln(stderr, "note: --fail-on new without --baseline treats every finding as new")
 	}
+	// An endpoint the user asked to check but that could not be measured is
+	// a tool error, not a pass: the reports are written, but CI must not go
+	// green on a check that did not run.
+	if len(probeErrs) > 0 {
+		return exitError, fmt.Errorf("%d of %d --tls-target probes failed; see the notes in the report", len(probeErrs), len(tlsTargets))
+	}
 	if mode != "none" && baseline.FailOn(res, mode) {
 		return exitFindings, nil
 	}
@@ -403,7 +420,7 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 	for _, t := range pos {
 		pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{Timeout: *timeout, ServerName: *sni})
 		if err != nil {
-			fmt.Fprintf(stderr, "tls %s: %v\n", t, err)
+			fmt.Fprintf(stderr, "tls %s: %s\n", textsafe.Line(t), textsafe.Line(err.Error()))
 			failed++
 		}
 		if len(pr.Attempts) > 0 {
@@ -432,8 +449,8 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 	default:
 		return exitError, usageError{"bad --format " + *format}
 	}
-	if failed == len(pos) {
-		return exitError, nil
+	if failed > 0 {
+		return exitError, fmt.Errorf("%d of %d endpoints could not be probed", failed, len(pos))
 	}
 	return exitOK, nil
 }
@@ -474,6 +491,7 @@ func cmdBatch(ctx context.Context, args []string, stdout, stderr io.Writer) (int
 	cbomDir := fs.String("cbom-dir", "", "also write one CycloneDX CBOM per repository here")
 	keep := fs.Bool("keep", false, "keep clones")
 	allow := fs.Bool("allow-unfrozen", false, "scan entries without a frozen sha at their current HEAD")
+	repoTimeout := fs.Duration("repo-timeout", batch.DefaultRepoTimeout, "give up on one repository (clone + scan) after this long")
 	pos, err := parseInterleaved(fs, args)
 	if err != nil {
 		return exitError, err
@@ -489,7 +507,7 @@ func cmdBatch(ctx context.Context, args []string, stdout, stderr io.Writer) (int
 	if err != nil {
 		return exitError, err
 	}
-	err = batch.Run(ctx, l, fh, batch.Options{WorkDir: *work, CBOMDir: *cbomDir, Keep: *keep, AllowLatest: *allow, ToolVersion: toolVersion(), Log: stderr})
+	err = batch.Run(ctx, l, fh, batch.Options{WorkDir: *work, CBOMDir: *cbomDir, Keep: *keep, AllowLatest: *allow, ToolVersion: toolVersion(), Log: stderr, RepoTimeout: *repoTimeout})
 	if cerr := fh.Close(); err == nil {
 		err = cerr // a failed close is a truncated dataset
 	}
@@ -515,10 +533,10 @@ func cmdDiff(args []string, stdout io.Writer) (int, error) {
 	d := baseline.Compare(a, b)
 	fmt.Fprintf(stdout, "score %d → %d   new %d   fixed %d   unchanged %d\n", d.OldScore, d.NewScore, len(d.New), len(d.Fixed), d.Existing)
 	for _, f := range d.New {
-		fmt.Fprintf(stdout, "+ %s:%d  %s  %s\n", f.Loc.File, f.Loc.StartLine, f.RuleID, f.Message)
+		fmt.Fprintf(stdout, "+ %s:%d  %s  %s\n", textsafe.Line(f.Loc.File), f.Loc.StartLine, f.RuleID, textsafe.Line(f.Message))
 	}
 	for _, f := range d.Fixed {
-		fmt.Fprintf(stdout, "- %s:%d  %s  %s\n", f.Loc.File, f.Loc.StartLine, f.RuleID, f.Message)
+		fmt.Fprintf(stdout, "- %s:%d  %s  %s\n", textsafe.Line(f.Loc.File), f.Loc.StartLine, f.RuleID, textsafe.Line(f.Message))
 	}
 	return exitOK, nil
 }
