@@ -29,10 +29,11 @@ type GoModule struct {
 
 // GoFile carries the per-file facts the resolver needs.
 type GoFile struct {
-	Rel     string
-	Context model.Context
-	Imports []string
-	GoDebug map[string]string
+	Rel         string
+	Context     model.Context
+	Imports     []string
+	GoDebug     map[string]string
+	GoDebugLine map[string]int
 }
 
 // ParseGoMod parses a go.mod leniently.
@@ -145,6 +146,34 @@ func mlkemOffBy(mod, file map[string]string) (string, bool) {
 	return "", false
 }
 
+// mlkemCause is a GODEBUG setting that turns hybrid ML-KEM off.
+type mlkemCause struct {
+	file, why, snippet, symbol string
+	line                       int
+	context                    model.Context
+}
+
+// finding reports the cause as QR302 against module m.
+func (c mlkemCause) finding(m *GoModule, via string, conf model.Confidence) model.Finding {
+	f := model.Finding{
+		RuleID:     "QR302",
+		Algorithm:  "TLS-groups",
+		Params:     c.why,
+		Symbol:     c.symbol,
+		Title:      "Hybrid ML-KEM disabled by GODEBUG " + c.why,
+		Message:    fmt.Sprintf("%s turns off the hybrid ML-KEM key exchange that go %s would offer by default (TLS via %s)", c.snippet, m.GoVersion, via),
+		Tier:       model.TierPosture,
+		Confidence: conf,
+		Language:   "go",
+		Context:    c.context,
+		Loc:        model.Location{File: c.file, StartLine: c.line, EndLine: c.line, Snippet: c.snippet},
+	}
+	if strings.HasPrefix(c.why, "default=") {
+		f.Fix.Target = "Raise default= to go1.24 or later, or set tlsmlkem=1 explicitly."
+	}
+	return f
+}
+
 // Packages that terminate or originate TLS through crypto/tls.
 var indirectTLS = []string{
 	"net/http", "net/smtp", "google.golang.org/grpc/credentials", "github.com/quic-go/quic-go",
@@ -173,6 +202,7 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 		directVia        string
 		disabledAt       []string
 		overriddenAt     []string
+		causes           []mlkemCause // //go:debug default=go1.N (N<24) in this module
 	}
 	st := map[*GoModule]*state{}
 	get := func(m *GoModule) *state {
@@ -207,6 +237,12 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 			// A cause that comes from go.mod is reported once, below.
 			if why, inFile := mlkemOffBy(m.Godebug, f.GoDebug); inFile {
 				s.disabledAt = append(s.disabledAt, f.Rel+" (//go:debug "+why+")")
+				// The detector reports //go:debug tlsmlkem=0 itself; a
+				// default=go1.N needs go.mod to resolve, so it is reported here.
+				if strings.HasPrefix(why, "default=") {
+					s.causes = append(s.causes, mlkemCause{file: f.Rel, line: f.GoDebugLine["default"],
+						why: why, snippet: "//go:debug " + why, symbol: "//go:debug", context: f.Context})
+				}
 			}
 		}
 	}
@@ -259,9 +295,12 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 			Params:     "go " + m.GoVersion,
 			Loc:        model.Location{File: m.Rel, StartLine: m.GoLine, EndLine: m.GoLine, Snippet: "go " + m.GoVersion},
 		}
+		causes := s.causes
 		if why, _ := mlkemOffBy(m.Godebug, nil); why != "" {
 			key, _, _ := strings.Cut(why, "=")
 			s.disabledAt = append(s.disabledAt, fmt.Sprintf("%s:%d (godebug %s)", m.Rel, m.GodebugLine[key], why))
+			causes = append(causes, mlkemCause{file: m.Rel, line: m.GodebugLine[key],
+				why: why, snippet: "godebug " + why, symbol: "godebug", context: m.Context})
 		}
 		switch {
 		case minor >= 24:
@@ -277,7 +316,13 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 			if len(s.disabledAt) > 0 {
 				sort.Strings(s.disabledAt)
 				f.Overridden = true
-				f.Message += "; hybrid ML-KEM disabled (tlsmlkem=0) at " + strings.Join(s.disabledAt, ", ")
+				f.Message += "; hybrid ML-KEM disabled at " + strings.Join(s.disabledAt, ", ")
+			}
+			// A cause in Go source other than default=go1.N is a detector
+			// finding (QR302) that carries the penalty; these carry it for
+			// go.mod and default=go1.N, which only resolve here.
+			for _, c := range causes {
+				out = append(out, c.finding(m, via, conf))
 			}
 			if len(s.overriddenAt) > 0 {
 				sort.Strings(s.overriddenAt)

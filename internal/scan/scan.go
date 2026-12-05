@@ -222,7 +222,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 			mods = append(mods, r.gomod)
 		}
 		if r.file.Lang == "go" {
-			goFiles = append(goFiles, posture.GoFile{Rel: r.file.Rel, Context: r.file.Context, Imports: r.facts.Imports, GoDebug: r.facts.GoDebug})
+			goFiles = append(goFiles, posture.GoFile{Rel: r.file.Rel, Context: r.file.Context, Imports: r.facts.Imports, GoDebug: r.facts.GoDebug, GoDebugLine: r.facts.GoDebugLine})
 		}
 	}
 

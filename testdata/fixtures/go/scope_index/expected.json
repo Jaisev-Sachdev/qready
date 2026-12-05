@@ -1,0 +1,4 @@
+[
+  {"rule_id": "QR600", "algorithm": "X25519MLKEM768", "line": 9},
+  {"rule_id": "QR301", "algorithm": "TLS-groups", "line": 15, "params": "X25519"}
+]

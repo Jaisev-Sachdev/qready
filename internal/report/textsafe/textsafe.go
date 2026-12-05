@@ -36,10 +36,11 @@ func isBidiControl(r rune) bool {
 
 // mdEscaper backslash-escapes the Markdown punctuation that can start
 // emphasis, links, images, raw HTML, entities, tables, strikethrough,
-// issue references or @-mentions. CommonMark allows a backslash before
-// any ASCII punctuation, so the rendered text is unchanged.
+// issue references or @-mentions, and breaks GitHub's bare-URL autolinks
+// ("www." and "scheme://"). CommonMark allows a backslash before any ASCII
+// punctuation, so the rendered text is unchanged.
 var mdEscaper = func() *strings.Replacer {
-	var pairs []string
+	pairs := []string{"://", `:\/\/`, "www.", `www\.`}
 	for _, c := range `\*_[]<>|~&!#@` + "`" {
 		pairs = append(pairs, string(c), `\`+string(c))
 	}

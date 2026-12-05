@@ -127,6 +127,17 @@ func (db *DB) Lookup(eco, name string) *Lib {
 	return nil
 }
 
+// SymbolKey normalises a dependency symbol ("ecosystem:name") the way
+// Findings groups dependencies, so a row spelled "PyJWT" matches the
+// finding for "pyjwt".
+func SymbolKey(symbol string) string {
+	eco, name, ok := strings.Cut(symbol, ":")
+	if !ok {
+		return symbol
+	}
+	return eco + ":" + normName(eco, name)
+}
+
 func normName(eco, name string) string {
 	switch eco {
 	case EcoPyPI:

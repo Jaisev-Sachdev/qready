@@ -79,7 +79,7 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 	// A partial AST is still useful; parse errors are not fatal.
 	//lint:ignore SA1019 see fileCtx.reassigned
 	fc := &fileCtx{in: in, fset: fset, imports: map[string]string{}, reassigned: map[*ast.Object]bool{}, scoped: map[*ast.CompositeLit]bool{}}
-	out := detect.Output{Facts: detect.Facts{Package: file.Name.Name, GoDebug: map[string]string{}}}
+	out := detect.Output{Facts: detect.Facts{Package: file.Name.Name, GoDebug: map[string]string{}, GoDebugLine: map[string]int{}}}
 	out.Facts.Generated = ast.IsGenerated(file)
 
 	for _, imp := range file.Imports {
@@ -118,6 +118,9 @@ func (Detector) Detect(in detect.Input) (detect.Output, error) {
 					continue
 				}
 				out.Facts.GoDebug[k] = v
+				out.Facts.GoDebugLine[k] = fc.position(c.Pos()).Line
+				// default=go1.N needs go.mod to resolve (an explicit
+				// tlsmlkem there wins): the posture resolver reports it.
 				if k == "tlsmlkem" && v == "0" {
 					fc.emitAt(c.Pos(), spec{rule: "QR302", alg: "TLS-groups", params: "tlsmlkem=0"}, "//go:debug tlsmlkem=0")
 				}
@@ -712,6 +715,11 @@ func (fc *fileCtx) collectWrites(file *ast.File) {
 		switch x := n.(type) {
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
+				// groups[0] = ... changes the slice or array groups names.
+				if ix, ok := ast.Unparen(l).(*ast.IndexExpr); ok {
+					mark(ix.X)
+					continue
+				}
 				id, ok := ast.Unparen(l).(*ast.Ident)
 				if !ok || id.Obj == nil {
 					continue

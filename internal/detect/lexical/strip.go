@@ -191,7 +191,9 @@ func (s *stripper) quoted(i int) int {
 	}
 	if q == '"' && s.cpp && s.rawStringPrefix(i) {
 		// C++ raw string R"delim( … )delim"
-		open := bytes.IndexByte(s.src[i+1:], '(')
+		// The delimiter is at most 16 bytes: look no further for '(' so
+		// a file of R"" tokens stays linear.
+		open := bytes.IndexByte(s.src[i+1:min(n, i+18)], '(')
 		if open >= 0 && validRawDelim(s.src[i+1:i+1+open]) {
 			delim := s.src[i+1 : i+1+open]
 			closing := append(append([]byte(")"), delim...), '"')

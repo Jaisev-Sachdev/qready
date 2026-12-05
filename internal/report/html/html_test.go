@@ -245,6 +245,22 @@ func TestDependencyStatusPerDirectory(t *testing.T) {
 			t.Errorf("%s: status %q, want %q (all: %v)", m, got[m], rule, got)
 		}
 	}
+
+	// deps groups PyPI names normalised: pyproject's "PyJWT" shares the
+	// finding reported for poetry.lock's "pyjwt".
+	r = &model.Result{
+		Findings: []model.Finding{{RuleID: "QR401", Tier: model.TierDependency, Symbol: "pypi:pyjwt",
+			Loc: model.Location{File: "py/poetry.lock", StartLine: 9}}},
+		Dependencies: []model.Dependency{
+			{Ecosystem: "pypi", Name: "PyJWT", Version: ">=2", Manifest: "py/pyproject.toml", Line: 3, Direct: true},
+			{Ecosystem: "pypi", Name: "pyjwt", Version: "2.8.0", Manifest: "py/poetry.lock", Line: 9},
+		},
+	}
+	for _, row := range deps(r) {
+		if row.RuleID != "QR401" {
+			t.Errorf("%s %s: status %q, want QR401", row.Manifest, row.Name, row.RuleID)
+		}
+	}
 }
 
 func htmlEscape(s string) string {

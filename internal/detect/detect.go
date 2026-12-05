@@ -36,10 +36,11 @@ func (in Input) LineCol(off int) (int, int) { return in.lines().LineCol(off) }
 
 // Facts are per-file observations used by the posture resolver.
 type Facts struct {
-	Imports   []string          // import paths / module names
-	GoDebug   map[string]string // //go:debug key=value directives
-	Package   string            // Go package name
-	Generated bool              // file declares itself generated
+	Imports     []string          // import paths / module names
+	GoDebug     map[string]string // //go:debug key=value directives
+	GoDebugLine map[string]int    // line of the directive that set each GoDebug key
+	Package     string            // Go package name
+	Generated   bool              // file declares itself generated
 }
 
 // Output of a detector for one file.

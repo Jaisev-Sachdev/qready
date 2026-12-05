@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	qdeps "github.com/Jaisev-Sachdev/qready/internal/deps"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 )
@@ -392,9 +393,10 @@ func timeline(fs []model.Finding) ([]tlItem, []footnote, string) {
 }
 
 // depStatusKey identifies a dependency finding: one per library per manifest
-// directory (svc-a/go.mod and svc-b/go.mod each get their own).
+// directory (svc-a/go.mod and svc-b/go.mod each get their own), with the
+// name normalised as deps groups it.
 func depStatusKey(manifest, symbol string) string {
-	return path.Dir(manifest) + "\x00" + symbol
+	return path.Dir(manifest) + "\x00" + qdeps.SymbolKey(symbol)
 }
 
 func deps(r *model.Result) []depRow {

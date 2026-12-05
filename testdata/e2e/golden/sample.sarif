@@ -326,11 +326,11 @@
                 "text": "Hybrid ML-KEM disabled by GODEBUG tlsmlkem=0"
               },
               "fullDescription": {
-                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program."
+                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\ngodebug default=go1.23 or older (in go.mod or a //go:debug\ndirective) does the same unless tlsmlkem is set explicitly."
               },
               "help": {
-                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\n\nFix: Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).",
-                "markdown": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\n\n**Fix:** Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\ngodebug default=go1.23 or older (in go.mod or a //go:debug\ndirective) does the same unless tlsmlkem is set explicitly.\n\nFix: Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).",
+                "markdown": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\ngodebug default=go1.23 or older (in go.mod or a //go:debug\ndirective) does the same unless tlsmlkem is set explicitly.\n\n**Fix:** Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
               },
               "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr302",
               "defaultConfiguration": {

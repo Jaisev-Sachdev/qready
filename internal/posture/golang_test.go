@@ -1,6 +1,7 @@
 package posture
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -16,21 +17,23 @@ func TestGodebugDefault(t *testing.T) {
 		goDebug     map[string]string
 		overridden  bool
 		why         string
+		cause       string // file:line of the QR302 that carries the penalty
 	}{
-		{"go.mod default=go1.23", "module x\n\ngo 1.24\n\ngodebug default=go1.23\n", nil, true, "go.mod:5 (godebug default=go1.23)"},
-		{"go.mod default=go1.24", "module x\ngo 1.25\ngodebug default=go1.24\n", nil, false, ""},
-		{"go.mod default + explicit tlsmlkem=1", "module x\ngo 1.24\ngodebug (\n\tdefault=go1.21\n\ttlsmlkem=1\n)\n", nil, false, ""},
-		{"go.mod tlsmlkem=0", "module x\ngo 1.24\ngodebug tlsmlkem=0\n", nil, true, "go.mod:3 (godebug tlsmlkem=0)"},
-		{"//go:debug default=go1.23", "module x\ngo 1.24\n", map[string]string{"default": "go1.23"}, true, "srv/main.go (//go:debug default=go1.23)"},
-		{"//go:debug default does not beat go.mod tlsmlkem=1", "module x\ngo 1.24\ngodebug tlsmlkem=1\n", map[string]string{"default": "go1.23"}, false, ""},
-		{"//go:debug tlsmlkem=1 beats default=go1.23", "module x\ngo 1.24\n", map[string]string{"default": "go1.23", "tlsmlkem": "1"}, false, ""},
+		{"go.mod default=go1.23", "module x\n\ngo 1.24\n\ngodebug default=go1.23\n", nil, true, "go.mod:5 (godebug default=go1.23)", "go.mod:5"},
+		{"go.mod default=go1.24", "module x\ngo 1.25\ngodebug default=go1.24\n", nil, false, "", ""},
+		{"go.mod default + explicit tlsmlkem=1", "module x\ngo 1.24\ngodebug (\n\tdefault=go1.21\n\ttlsmlkem=1\n)\n", nil, false, "", ""},
+		{"go.mod tlsmlkem=0", "module x\ngo 1.24\ngodebug tlsmlkem=0\n", nil, true, "go.mod:3 (godebug tlsmlkem=0)", "go.mod:3"},
+		{"//go:debug default=go1.23", "module x\ngo 1.24\n", map[string]string{"default": "go1.23"}, true, "srv/main.go (//go:debug default=go1.23)", "srv/main.go:1"},
+		{"//go:debug default does not beat go.mod tlsmlkem=1", "module x\ngo 1.24\ngodebug tlsmlkem=1\n", map[string]string{"default": "go1.23"}, false, "", ""},
+		{"//go:debug tlsmlkem=1 beats default=go1.23", "module x\ngo 1.24\n", map[string]string{"default": "go1.23", "tlsmlkem": "1"}, false, "", ""},
 		// other main packages of the module still get go.mod's default
-		{"//go:debug default=go1.24 under go.mod default=go1.23", "module x\ngo 1.24\ngodebug default=go1.23\n", map[string]string{"default": "go1.24"}, true, "go.mod:3"},
-		{"unrelated //go:debug", "module x\ngo 1.24\n", map[string]string{"http2client": "0"}, false, ""},
+		{"//go:debug default=go1.24 under go.mod default=go1.23", "module x\ngo 1.24\ngodebug default=go1.23\n", map[string]string{"default": "go1.24"}, true, "go.mod:3", "go.mod:3"},
+		{"unrelated //go:debug", "module x\ngo 1.24\n", map[string]string{"http2client": "0"}, false, "", ""},
 	}
 	for _, c := range cases {
-		file := GoFile{Rel: "srv/main.go", Context: model.CtxProd, Imports: []string{"crypto/tls"}, GoDebug: c.goDebug}
-		f, ok := rules(Go([]*GoModule{mod(t, c.gomod)}, []GoFile{file}, nil))["QR500"]
+		file := GoFile{Rel: "srv/main.go", Context: model.CtxProd, Imports: []string{"crypto/tls"}, GoDebug: c.goDebug, GoDebugLine: map[string]int{"default": 1}}
+		got := rules(Go([]*GoModule{mod(t, c.gomod)}, []GoFile{file}, nil))
+		f, ok := got["QR500"]
 		if !ok {
 			t.Errorf("%s: no QR500", c.name)
 			continue
@@ -38,6 +41,20 @@ func TestGodebugDefault(t *testing.T) {
 		if f.Overridden != c.overridden || !strings.Contains(f.Message, c.why) {
 			t.Errorf("%s: overridden=%v %q, want overridden=%v mentioning %q", c.name, f.Overridden, f.Message, c.overridden, c.why)
 		}
+		if strings.Contains(f.Message, "(tlsmlkem=0) at") {
+			t.Errorf("%s: message names tlsmlkem=0 regardless of the cause: %q", c.name, f.Message)
+		}
+		q, ok := got["QR302"]
+		switch {
+		case c.cause == "" && ok:
+			t.Errorf("%s: unexpected QR302 %+v", c.name, q)
+		case c.cause != "" && (!ok || fmt.Sprintf("%s:%d", q.Loc.File, q.Loc.StartLine) != c.cause || q.Tier != model.TierPosture):
+			t.Errorf("%s: QR302 = %+v (present %v), want one at %s", c.name, q, ok, c.cause)
+		}
+	}
+	// Go before 1.24 has the hybrid default off anyway (QR501): no QR302.
+	if got := rules(Go([]*GoModule{mod(t, "module x\ngo 1.22\ngodebug tlsmlkem=0\n")}, []GoFile{tlsFile}, nil)); got["QR302"].RuleID != "" {
+		t.Errorf("go 1.22: unexpected QR302 %+v", got["QR302"])
 	}
 	// The cause is go.mod's tlsmlkem=0, not the file's default=go1.23.
 	file := GoFile{Rel: "srv/main.go", Context: model.CtxProd, Imports: []string{"crypto/tls"}, GoDebug: map[string]string{"default": "go1.23"}}

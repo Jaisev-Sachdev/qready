@@ -15,7 +15,7 @@ First public release.
   - **Manifests:** go.mod, package.json, package-lock.json, requirements, poetry.lock, uv.lock, pom.xml, gradle.lockfile, Cargo.lock and Dockerfiles.
 - Recognition of PQ and hybrid code (ML-KEM, ML-DSA, HPKE hybrid, SSH `mlkem768x25519-sha256` and `sntrup761x25519-sha512`), so PQ code earns credit instead of being flagged.
 - Effective posture:
-  - Go's default hybrid TLS (`go` directive, `godebug`, `//go:debug`), and overrides that pin `CurvePreferences`, set `tlsmlkem=0` or cap TLS at 1.2.
+  - Go's default hybrid TLS (`go` directive, `godebug`, `//go:debug`), and overrides that pin `CurvePreferences`, set `tlsmlkem=0` or `default=go1.23` (or older), or cap TLS at 1.2.
   - OpenSSL 3.5+ and OpenSSH 10+ base images.
   - rustls with aws-lc-rs.
 - Exposure on every finding: HNDL (key exchange) or FORGERY (signatures).

@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	qdeps "github.com/Jaisev-Sachdev/qready/internal/deps"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 )
@@ -1059,13 +1060,13 @@ func (b *builder) libraries(deps []model.Dependency, provides map[string][]strin
 }
 
 // depProvidesKey identifies a dependency finding: one per library per
-// manifest directory.
+// manifest directory, with the name normalised as deps groups it.
 func depProvidesKey(manifest, symbol string) string {
 	dir := "."
 	if i := strings.LastIndexByte(manifest, '/'); i >= 0 {
 		dir = manifest[:i]
 	}
-	return dir + "\x00" + symbol
+	return dir + "\x00" + qdeps.SymbolKey(symbol)
 }
 
 func splitGroup(d model.Dependency) (string, string) {

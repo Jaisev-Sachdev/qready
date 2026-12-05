@@ -194,6 +194,36 @@ func TestNoRepoConfigIgnoresSuppressions(t *testing.T) {
 	}
 }
 
+// A GODEBUG opt-out of hybrid ML-KEM in go.mod or as //go:debug
+// default=go1.N must count against the key-exchange verdict, not only mark
+// the Go default overridden.
+func TestGodebugOptOutIsAtRisk(t *testing.T) {
+	const tlsMain = "package main\n\nimport \"crypto/tls\"\n\nfunc main() { _, _ = tls.Dial(\"tcp\", \"example.com:443\", &tls.Config{}) }\n"
+	cases := []struct {
+		name, gomod, debug, at string
+	}{
+		{"go.mod default=go1.23", "module x\n\ngo 1.25\n\ngodebug default=go1.23\n", "", "go.mod:5"},
+		{"go.mod tlsmlkem=0", "module x\n\ngo 1.25\n\ngodebug tlsmlkem=0\n", "", "go.mod:5"},
+		{"//go:debug default=go1.23", "module x\n\ngo 1.25\n", "//go:debug default=go1.23\n\n", "main.go:1"},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(c.gomod), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(c.debug+tlsMain), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Run(context.Background(), Options{Root: dir, Workers: 1, ToolVersion: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Score.KEX.State != "at risk" || !strings.Contains(res.Score.KEX.Reason, c.at) || res.Score.Score >= 100 {
+			t.Errorf("%s: KEX %+v, score %d; want at risk citing %s", c.name, res.Score.KEX, res.Score.Score, c.at)
+		}
+	}
+}
+
 // A source file that embeds a PEM private key: the scan may report crypto
 // calls in it, but no report may echo the key body.
 func TestNeverEchoesKeyMaterial(t *testing.T) {

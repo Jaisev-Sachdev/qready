@@ -25,8 +25,8 @@ func TestLine(t *testing.T) {
 }
 
 func TestMarkdown(t *testing.T) {
-	in := "<img src=x onerror=alert(1)> [x](https://e) @octocat #12 a|b *em* &amp;\n## h"
-	want := `\<img src=x onerror=alert(1)\> \[x\](https://e) \@octocat \#12 a\|b \*em\* \&amp; \#\# h`
+	in := "<img src=x onerror=alert(1)> [x](https://e) @octocat #12 a|b *em* &amp;\n## h www.evil.example/x"
+	want := `\<img src=x onerror=alert(1)\> \[x\](https:\/\/e) \@octocat \#12 a\|b \*em\* \&amp; \#\# h www\.evil.example/x`
 	if got := Markdown(in); got != want {
 		t.Errorf("Markdown =\n%s\nwant\n%s", got, want)
 	}

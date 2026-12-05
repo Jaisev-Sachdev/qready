@@ -171,6 +171,8 @@ disables the post-quantum default that current TLS libraries ship.
 
 tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange
 (X25519MLKEM768) for every crypto/tls connection of the program.
+godebug default=go1.23 or older (in go.mod or a //go:debug
+directive) does the same unless tlsmlkem is set explicitly.
 
 **Fix:** Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).
 
