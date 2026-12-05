@@ -6,8 +6,7 @@
 
 <p align="center">
   <b>A post-quantum readiness scanner.</b><br>
-  Finds where a codebase relies on classical public-key cryptography, puts recorded-traffic risk first,<br>
-  and knows when your runtime already upgrades you.
+  Finds where a codebase relies on classical public-key cryptography, puts recorded-traffic risk first, and knows when your runtime already upgrades you.
 </p>
 
 <p align="center">
@@ -34,13 +33,16 @@
 ## Quick start
 
 ```sh
-# Until v0.1.0 is tagged, build from source: Go 1.27+, plus a C compiler for the Python and Java AST tiers
+# Until v0.1.0 is tagged, build from source (Go 1.27+, C compiler for cgo)
 CGO_ENABLED=1 go install github.com/Jaisev-Sachdev/qready/cmd/qready@latest
 
-qready scan .                                     # scan the current directory
-qready scan https://github.com/OWNER/REPO         # a public repo: shallow clone, hooks off, nothing executed
-qready scan . --format html --out-dir .           # also write qready-report.html
-qready scan . --format sarif --out qready.sarif   # for GitHub code scanning
+# Scan a directory, or a public repo (shallow clone, nothing is executed)
+qready scan .
+qready scan https://github.com/OWNER/REPO
+
+# Also write the HTML report, or SARIF for GitHub code scanning
+qready scan . --format html --out-dir .
+qready scan . --format sarif --out qready.sarif
 ```
 
 Findings never fail a first run: `--fail-on` defaults to `none`. Use `--fail-on hndl` to fail on recorded-traffic exposure, or save a JSON report and gate on regressions with `--baseline old.json --fail-on new`.
