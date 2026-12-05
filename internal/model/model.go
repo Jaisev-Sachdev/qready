@@ -193,9 +193,21 @@ type Finding struct {
 
 // ComputeFingerprint returns a stable hash that survives line moves: it is
 // based on the dedupe key, not on the line number.
+//
+// For dependency and posture findings Params is a version (the resolved
+// library version, the go directive, the base image's OpenSSL), so it is
+// left out: a Dependabot bump from x/crypto v0.20.0 to v0.21.0 that stays
+// QR401 is the same finding, not a fixed one plus a new one. A bump that
+// changes the verdict still changes the fingerprint through RuleID or
+// Algorithm. Code findings keep Params (e.g. the RSA key size), which
+// tells two calls in one file apart.
 func (f *Finding) ComputeFingerprint() string {
+	params := f.Params
+	if f.Tier == TierDependency || f.Tier == TierPosture {
+		params = ""
+	}
 	h := sha256.Sum256([]byte(strings.Join([]string{
-		f.RuleID, f.Loc.File, string(f.Role), f.Algorithm, f.Symbol, f.Params,
+		f.RuleID, f.Loc.File, string(f.Role), f.Algorithm, f.Symbol, params,
 	}, "\x1f")))
 	return hex.EncodeToString(h[:12])
 }
