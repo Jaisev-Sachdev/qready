@@ -1,0 +1,613 @@
+// Command qready is a post-quantum readiness scanner: it inventories
+// Shor-vulnerable public-key crypto in source, dependencies and live TLS
+// endpoints, resolves the effective defaults (Go 1.24+, OpenSSL 3.5+, ...)
+// and scores what a team can act on today. No telemetry, ever.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime/debug"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Jaisev-Sachdev/qready/internal/baseline"
+	"github.com/Jaisev-Sachdev/qready/internal/batch"
+	"github.com/Jaisev-Sachdev/qready/internal/gitclone"
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+	"github.com/Jaisev-Sachdev/qready/internal/precision"
+	"github.com/Jaisev-Sachdev/qready/internal/report/badge"
+	"github.com/Jaisev-Sachdev/qready/internal/report/cbom"
+	"github.com/Jaisev-Sachdev/qready/internal/report/html"
+	jsonrep "github.com/Jaisev-Sachdev/qready/internal/report/json"
+	"github.com/Jaisev-Sachdev/qready/internal/report/markdown"
+	"github.com/Jaisev-Sachdev/qready/internal/report/sarif"
+	"github.com/Jaisev-Sachdev/qready/internal/report/term"
+	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
+	"github.com/Jaisev-Sachdev/qready/internal/scan"
+	"github.com/Jaisev-Sachdev/qready/internal/score"
+	"github.com/Jaisev-Sachdev/qready/internal/tlsprobe"
+)
+
+// version is set by the release build (-ldflags "-X main.version=v0.1.0").
+var version = "dev"
+
+// Exit codes.
+const (
+	exitOK       = 0
+	exitFindings = 1
+	exitError    = 2
+)
+
+const usage = `qready: post-quantum readiness scanner
+
+Usage:
+  qready scan [path|git-url]    scan code + deps (default: .)
+  qready tls <host[:port]>...   probe TLS PQ support and certificate chain
+  qready batch <list.yaml>      clone + scan a frozen list, write dataset.jsonl
+  qready batch freeze <list.yaml> -o launch-list.yaml
+  qready diff <old.json> <new.json>
+  qready rules                  list rules, standards refs, data as_of dates
+  qready precision --labels labels.jsonl <scan.json|dataset.jsonl>...
+  qready version
+
+Run 'qready <command> -h' for flags. Exit codes: 0 ok, 1 findings at/above --fail-on, 2 usage/tool error.
+No telemetry, ever.
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func toolVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return version
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return exitError
+	}
+	var err error
+	code := exitOK
+	switch args[0] {
+	case "scan":
+		code, err = cmdScan(ctx, args[1:], stdout, stderr)
+	case "tls":
+		code, err = cmdTLS(ctx, args[1:], stdout, stderr)
+	case "batch":
+		code, err = cmdBatch(ctx, args[1:], stdout, stderr)
+	case "diff":
+		code, err = cmdDiff(args[1:], stdout)
+	case "rules":
+		code, err = cmdRules(args[1:], stdout)
+	case "precision":
+		code, err = cmdPrecision(args[1:], stdout)
+	case "version", "--version", "-v":
+		fmt.Fprintf(stdout, "qready %s (scoring %s, rules as of %s)\n", toolVersion(), ruleset.Default().Scoring.Version, ruleset.Default().AsOf)
+		tiers := scan.NewDetectors().Tiers()
+		var ls []string
+		for l, t := range tiers {
+			ls = append(ls, l+"="+string(t))
+		}
+		sort.Strings(ls)
+		fmt.Fprintf(stdout, "detectors: %s\n", strings.Join(ls, " "))
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+	default:
+		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
+		return exitError
+	}
+	if err != nil {
+		var ue usageError
+		if errors.As(err, &ue) || errors.Is(err, flag.ErrHelp) {
+			if !errors.Is(err, flag.ErrHelp) {
+				fmt.Fprintln(stderr, "qready:", err)
+			}
+			return exitError
+		}
+		fmt.Fprintln(stderr, "qready:", err)
+		return exitError
+	}
+	return code
+}
+
+type usageError struct{ msg string }
+
+func (u usageError) Error() string { return u.msg }
+
+// multi is a repeatable string flag (also accepts comma-separated values).
+type multi []string
+
+func (m *multi) String() string { return strings.Join(*m, ",") }
+func (m *multi) Set(v string) error {
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			*m = append(*m, p)
+		}
+	}
+	return nil
+}
+
+// parseInterleaved lets flags appear before or after positional arguments.
+func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return pos, nil
+		}
+		pos = append(pos, rest[0])
+		args = rest[1:]
+	}
+}
+
+func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
+	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var formats, tlsTargets multi
+	fs.Var(&formats, "format", "output format: text|json|sarif|cbom|html|markdown (repeatable; >1 needs --out-dir)")
+	outDir := fs.String("out-dir", "", "directory for output files (qready.json, qready.sarif, qready.cdx.json, qready-report.html)")
+	out := fs.String("out", "", "write the single selected format to this file instead of stdout")
+	cbomVersion := fs.String("cbom-version", "1.6", "CycloneDX version for --format cbom: 1.6|1.7")
+	failOn := fs.String("fail-on", "", "exit 1 on actionable findings: hndl|any|new|none (default none)")
+	basePath := fs.String("baseline", "", "previous qready JSON; findings are marked new/existing")
+	includeTests := fs.Bool("include-tests", false, "show findings in tests and docs/examples")
+	minConf := fs.String("min-confidence", "", "hide findings below this confidence: high|medium|low")
+	noRepoConfig := fs.Bool("no-repo-config", false, "ignore .qready.yml and inline qready:ignore (use for untrusted PRs)")
+	offline := fs.Bool("offline", false, "never touch the network (refuses git URLs and --tls-target)")
+	badgePath := fs.String("badge", "", "write an SVG badge to this file")
+	category := fs.String("sarif-category", "qready", "SARIF automationDetails category (keeps separate runs apart)")
+	ref := fs.String("ref", "", "git ref/commit to scan when the target is a git URL")
+	workers := fs.Int("workers", 0, "parallel workers (default: CPU count)")
+	verbose := fs.Bool("verbose", false, "include informational inventory items in text output")
+	noColor := fs.Bool("no-color", false, "disable ANSI colour")
+	fs.Var(&tlsTargets, "tls-target", "also probe this host[:port] (only hosts you control; repeatable)")
+	ghOut := fs.String("github-output", "", "append score=, new-findings=, sarif-path= lines to this file (GitHub Actions $GITHUB_OUTPUT)")
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		return exitError, err
+	}
+	if len(pos) > 1 {
+		return exitError, usageError{"scan takes at most one path or git URL"}
+	}
+	target := "."
+	if len(pos) == 1 {
+		target = pos[0]
+	}
+	if len(formats) == 0 {
+		formats = multi{"text"}
+	}
+	for _, f := range formats {
+		switch f {
+		case "text", "json", "sarif", "cbom", "html", "markdown":
+		default:
+			return exitError, usageError{"unknown --format " + f}
+		}
+	}
+	mode := *failOn
+	if mode == "" {
+		mode = "none"
+	}
+	switch mode {
+	case "none", "hndl", "any", "new":
+	default:
+		return exitError, usageError{"bad --fail-on " + mode + " (hndl|any|new|none)"}
+	}
+	if *cbomVersion != "1.6" && *cbomVersion != "1.7" {
+		return exitError, usageError{"--cbom-version must be 1.6 or 1.7"}
+	}
+	var mc model.Confidence
+	if *minConf != "" {
+		c, ok := model.ParseConfidence(*minConf)
+		if !ok {
+			return exitError, usageError{"bad --min-confidence " + *minConf}
+		}
+		mc = c
+	}
+	nonText := 0
+	for _, f := range formats {
+		if f != "text" {
+			nonText++
+		}
+	}
+	if nonText > 1 && *outDir == "" {
+		return exitError, usageError{"several --format values need --out-dir"}
+	}
+	if *out != "" && nonText != 1 {
+		return exitError, usageError{"--out needs exactly one non-text --format"}
+	}
+
+	opts := scan.Options{IncludeTests: *includeTests, MinConfidence: mc, NoRepoConfig: *noRepoConfig, Workers: *workers, ToolVersion: toolVersion()}
+	if gitclone.IsURL(target) {
+		if *offline {
+			return exitError, usageError{"--offline cannot scan a git URL"}
+		}
+		dir, err := os.MkdirTemp("", "qready-clone-")
+		if err != nil {
+			return exitError, err
+		}
+		defer os.RemoveAll(dir)
+		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", target)
+		sha, err := gitclone.Clone(ctx, target, *ref, dir)
+		if err != nil {
+			return exitError, err
+		}
+		opts.Root = dir
+		opts.Target = model.Target{Name: batch.Slug(target), GitURL: target, GitSHA: sha, Path: target}
+	} else {
+		opts.Root = target
+	}
+
+	if len(tlsTargets) > 0 {
+		if *offline {
+			return exitError, usageError{"--offline cannot be combined with --tls-target"}
+		}
+		if tlsprobe.FirstUse() {
+			fmt.Fprintln(stderr, tlsprobe.Notice())
+		}
+		for _, t := range tlsTargets {
+			pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{})
+			if err != nil {
+				fmt.Fprintf(stderr, "tls %s: %v\n", t, err)
+			}
+			if len(pr.Attempts) > 0 {
+				opts.Probes = append(opts.Probes, pr)
+				opts.ProbeFindings = append(opts.ProbeFindings, pf...)
+			}
+		}
+	}
+
+	res, err := scan.Run(ctx, opts)
+	if err != nil {
+		return exitError, err
+	}
+	if *basePath != "" {
+		base, err := jsonrep.Read(*basePath)
+		if err != nil {
+			return exitError, fmt.Errorf("--baseline: %w", err)
+		}
+		baseline.Mark(res, base)
+	}
+	if *outDir != "" {
+		if err := os.MkdirAll(*outDir, 0o755); err != nil {
+			return exitError, err
+		}
+	}
+	reportPath, sarifPath := "", ""
+	for _, f := range formats {
+		if f == "text" {
+			continue
+		}
+		var w io.Writer = stdout
+		var fh *os.File
+		path := *out
+		if path == "" && *outDir != "" {
+			path = filepath.Join(*outDir, map[string]string{
+				"json": "qready.json", "sarif": "qready.sarif", "cbom": "qready.cdx.json", "html": "qready-report.html", "markdown": "qready-summary.md",
+			}[f])
+		}
+		if path != "" {
+			fh, err = os.Create(path)
+			if err != nil {
+				return exitError, err
+			}
+			w = fh
+			switch f {
+			case "html":
+				reportPath = path
+			case "sarif":
+				sarifPath = path
+			}
+		}
+		switch f {
+		case "json":
+			err = jsonrep.Write(w, res)
+		case "sarif":
+			err = sarif.Write(w, res, ruleset.Default(), sarif.Options{Category: *category})
+		case "cbom":
+			err = cbom.Write(w, res, *cbomVersion)
+		case "html":
+			err = html.Write(w, res)
+		case "markdown":
+			err = markdown.Write(w, res, markdown.Options{})
+		}
+		if fh != nil {
+			if cerr := fh.Close(); err == nil {
+				err = cerr
+			}
+		}
+		if err != nil {
+			return exitError, fmt.Errorf("write %s: %w", f, err)
+		}
+	}
+	if *badgePath != "" {
+		if err := os.WriteFile(*badgePath, badge.SVG(res.Score), 0o644); err != nil {
+			return exitError, err
+		}
+	}
+	textOut := stdout
+	if nonText > 0 && *outDir == "" && *out == "" {
+		textOut = stderr // keep stdout clean for the machine format
+	}
+	// The human summary is always shown: on stdout, or on stderr when stdout
+	// carries a machine format.
+	color := term.ColorDefault() && !*noColor && textOut == stdout
+	if err := term.Write(textOut, res, term.Options{Color: color, Verbose: *verbose, ReportPath: reportPath}); err != nil {
+		return exitError, err
+	}
+	if *ghOut != "" {
+		fh, err := os.OpenFile(*ghOut, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			return exitError, fmt.Errorf("--github-output: %w", err)
+		}
+		_, err = fmt.Fprintf(fh, "score=%d\nnew-findings=%d\nsarif-path=%s\n", res.Score.Score, baseline.CountNew(res), sarifPath)
+		if cerr := fh.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return exitError, fmt.Errorf("--github-output: %w", err)
+		}
+	}
+	if mode == "new" && *basePath == "" {
+		fmt.Fprintln(stderr, "note: --fail-on new without --baseline treats every finding as new")
+	}
+	if mode != "none" && baseline.FailOn(res, mode) {
+		return exitFindings, nil
+	}
+	return exitOK, nil
+}
+
+func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
+	fs := flag.NewFlagSet("tls", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "text", "text|json")
+	timeout := fs.Duration("timeout", 10*time.Second, "per-handshake timeout")
+	sni := fs.String("sni", "", "SNI server name override")
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		return exitError, err
+	}
+	if len(pos) == 0 {
+		return exitError, usageError{"tls needs at least one host[:port]"}
+	}
+	if tlsprobe.FirstUse() {
+		fmt.Fprintln(stderr, tlsprobe.Notice())
+	}
+	rs := ruleset.Default()
+	res := &model.Result{
+		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion()},
+		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: time.Now().UTC(),
+		Target: model.Target{Name: strings.Join(pos, ", ")}, Findings: []model.Finding{}, Dependencies: []model.Dependency{},
+	}
+	failed := 0
+	for _, t := range pos {
+		pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{Timeout: *timeout, ServerName: *sni})
+		if err != nil {
+			fmt.Fprintf(stderr, "tls %s: %v\n", t, err)
+			failed++
+		}
+		if len(pr.Attempts) > 0 {
+			res.Probes = append(res.Probes, pr)
+		}
+		for i := range pf {
+			pf[i].Context = model.CtxProd
+			if err := rs.Apply(&pf[i]); err != nil {
+				return exitError, err
+			}
+			pf[i].Fingerprint = pf[i].ComputeFingerprint()
+		}
+		res.Findings = append(res.Findings, pf...)
+	}
+	scan.SortFindings(res.Findings)
+	res.Score = scoreOnly(res)
+	switch *format {
+	case "json":
+		if err := jsonrep.Write(stdout, res); err != nil {
+			return exitError, err
+		}
+	case "text":
+		if err := term.Write(stdout, res, term.Options{Color: term.ColorDefault(), Verbose: true}); err != nil {
+			return exitError, err
+		}
+	default:
+		return exitError, usageError{"bad --format " + *format}
+	}
+	if failed == len(pos) {
+		return exitError, nil
+	}
+	return exitOK, nil
+}
+
+func cmdBatch(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
+	if len(args) > 0 && args[0] == "freeze" {
+		fs := flag.NewFlagSet("batch freeze", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		out := fs.String("o", "", "write the frozen list here (default: overwrite input)")
+		pos, err := parseInterleaved(fs, args[1:])
+		if err != nil {
+			return exitError, err
+		}
+		if len(pos) != 1 {
+			return exitError, usageError{"batch freeze needs one list.yaml"}
+		}
+		l, err := batch.Load(pos[0])
+		if err != nil {
+			return exitError, err
+		}
+		if err := batch.Freeze(ctx, l, time.Now()); err != nil {
+			return exitError, err
+		}
+		dst := *out
+		if dst == "" {
+			dst = pos[0]
+		}
+		if err := batch.Save(dst, l); err != nil {
+			return exitError, err
+		}
+		fmt.Fprintf(stdout, "froze %d repos at %s → %s (commit this file before running the scan)\n", len(l.Repos), l.Frozen, dst)
+		return exitOK, nil
+	}
+	fs := flag.NewFlagSet("batch", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	out := fs.String("out", "dataset.jsonl", "dataset output (JSONL)")
+	work := fs.String("work-dir", "", "directory for clones (default: temp)")
+	cbomDir := fs.String("cbom-dir", "", "also write one CycloneDX CBOM per repository here")
+	keep := fs.Bool("keep", false, "keep clones")
+	allow := fs.Bool("allow-unfrozen", false, "scan entries without a frozen sha at their current HEAD")
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		return exitError, err
+	}
+	if len(pos) != 1 {
+		return exitError, usageError{"batch needs one list.yaml"}
+	}
+	l, err := batch.Load(pos[0])
+	if err != nil {
+		return exitError, err
+	}
+	fh, err := os.Create(*out)
+	if err != nil {
+		return exitError, err
+	}
+	defer fh.Close()
+	err = batch.Run(ctx, l, fh, batch.Options{WorkDir: *work, CBOMDir: *cbomDir, Keep: *keep, AllowLatest: *allow, ToolVersion: toolVersion(), Log: stderr})
+	if err != nil {
+		return exitError, err
+	}
+	fmt.Fprintf(stdout, "wrote %s (%d repos)\n", *out, len(l.Repos))
+	return exitOK, nil
+}
+
+func cmdDiff(args []string, stdout io.Writer) (int, error) {
+	if len(args) != 2 {
+		return exitError, usageError{"diff needs <old.json> <new.json>"}
+	}
+	a, err := jsonrep.Read(args[0])
+	if err != nil {
+		return exitError, err
+	}
+	b, err := jsonrep.Read(args[1])
+	if err != nil {
+		return exitError, err
+	}
+	d := baseline.Compare(a, b)
+	fmt.Fprintf(stdout, "score %d → %d   new %d   fixed %d   unchanged %d\n", d.OldScore, d.NewScore, len(d.New), len(d.Fixed), d.Existing)
+	for _, f := range d.New {
+		fmt.Fprintf(stdout, "+ %s:%d  %s  %s\n", f.Loc.File, f.Loc.StartLine, f.RuleID, f.Message)
+	}
+	for _, f := range d.Fixed {
+		fmt.Fprintf(stdout, "- %s:%d  %s  %s\n", f.Loc.File, f.Loc.StartLine, f.RuleID, f.Message)
+	}
+	return exitOK, nil
+}
+
+func cmdRules(args []string, stdout io.Writer) (int, error) {
+	fs := flag.NewFlagSet("rules", flag.ContinueOnError)
+	format := fs.String("format", "text", "text|json|markdown")
+	if _, err := parseInterleaved(fs, args); err != nil {
+		return exitError, err
+	}
+	rs := ruleset.Default()
+	switch *format {
+	case "json":
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return exitOK, enc.Encode(map[string]any{
+			"rules_as_of": rs.AsOf, "algorithms_as_of": rs.AlgAsOf, "scoring": rs.Scoring, "rules": rs.Ordered,
+		})
+	case "markdown":
+		fmt.Fprintf(stdout, "# qready rules\n\nRules data as of %s. Scoring %s. Generated by `qready rules --format markdown`.\n\n", rs.AsOf, rs.Scoring.Version)
+		for _, r := range rs.Ordered {
+			fmt.Fprintf(stdout, "## %s\n\n**%s** (`%s`)\n\n", strings.ToLower(r.ID), r.ID+": "+r.Title, r.Name)
+			fmt.Fprintf(stdout, "- Role: %s · Exposure: %s · Status: %s · Penalty class: %s · Fix availability: %s\n\n", r.Role, r.Exposure, r.Status, orNone(r.Class), r.Availability)
+			fmt.Fprintf(stdout, "%s\n", strings.TrimSpace(r.Help))
+			if r.Fix != "" {
+				fmt.Fprintf(stdout, "\n**Fix:** %s\n", r.Fix)
+			}
+			if len(r.References) > 0 {
+				fmt.Fprintln(stdout, "\n**References:**")
+				for _, ref := range r.References {
+					fmt.Fprintf(stdout, "- %s\n", ref)
+				}
+			}
+			fmt.Fprintln(stdout)
+		}
+		return exitOK, nil
+	case "text":
+		fmt.Fprintf(stdout, "rules as of %s · algorithms as of %s · scoring %s\n\n", rs.AsOf, rs.AlgAsOf, rs.Scoring.Version)
+		for _, r := range rs.Ordered {
+			fmt.Fprintf(stdout, "%s  %-52s %-8s %-8s class=%s fix=%s\n", r.ID, r.Title, r.Role, r.Exposure, orNone(r.Class), r.Availability)
+		}
+		fmt.Fprintln(stdout, "\nscoring weights:")
+		var cs []string
+		for c := range rs.Scoring.Classes {
+			cs = append(cs, c)
+		}
+		sort.Strings(cs)
+		for _, c := range cs {
+			fmt.Fprintf(stdout, "  %-24s %g\n", c, rs.Scoring.Classes[c])
+		}
+		return exitOK, nil
+	}
+	return exitError, usageError{"bad --format " + *format}
+}
+
+func scoreOnly(r *model.Result) model.ScoreResult {
+	return score.Compute(r.Findings, r.Stats, r.Probes, ruleset.Default())
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}
+
+func cmdPrecision(args []string, stdout io.Writer) (int, error) {
+	fs := flag.NewFlagSet("precision", flag.ContinueOnError)
+	labels := fs.String("labels", "testdata/labels.jsonl", "hand labels (JSONL: fingerprint, label TP|FP|unclear, reason, labeller)")
+	format := fs.String("format", "markdown", "markdown|json")
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		return exitError, err
+	}
+	if len(pos) == 0 {
+		return exitError, usageError{"precision needs at least one scan JSON or dataset JSONL"}
+	}
+	ls, err := precision.ReadLabels(*labels)
+	if err != nil {
+		return exitError, err
+	}
+	fsx, err := precision.ReadFindings(pos)
+	if err != nil {
+		return exitError, err
+	}
+	rows := precision.Compute(ls, fsx)
+	if *format == "json" {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return exitOK, enc.Encode(rows)
+	}
+	precision.WriteTable(stdout, rows)
+	return exitOK, nil
+}

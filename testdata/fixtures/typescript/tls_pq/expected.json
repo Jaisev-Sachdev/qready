@@ -1,0 +1,3 @@
+[
+  {"rule_id": "QR600", "algorithm": "X25519MLKEM768", "line": 5}
+]

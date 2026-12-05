@@ -1,0 +1,5 @@
+[
+  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 4},
+  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 8},
+  {"rule_id": "QR204", "algorithm": "secp256k1", "line": 12}
+]

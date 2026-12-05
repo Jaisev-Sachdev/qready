@@ -1,0 +1,5 @@
+[
+  {"rule_id": "QR302", "algorithm": "TLS-groups", "line": 1},
+  {"rule_id": "QR302", "algorithm": "TLS-groups", "line": 10},
+  {"rule_id": "QR303", "algorithm": "Kyber", "line": 12}
+]

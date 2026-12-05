@@ -1,0 +1,2 @@
+// Hand labels for `qready precision`. One JSON object per line; lines starting with // are ignored.
+// {"fingerprint":"<finding.fingerprint>","label":"TP|FP|unclear","reason":"why","labeller":"initials","repo":"owner__name","rule_id":"QRxxx"}

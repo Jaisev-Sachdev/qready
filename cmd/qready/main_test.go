@@ -1,0 +1,136 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const sample = "../../testdata/e2e/sample"
+
+func cli(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := run(context.Background(), args, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestVersionAndHelp(t *testing.T) {
+	if code, out, _ := cli(t, "version"); code != 0 || !strings.Contains(out, "detectors:") {
+		t.Fatalf("version: %d %q", code, out)
+	}
+	if code, _, _ := cli(t); code != 2 {
+		t.Fatalf("no args should be a usage error, got %d", code)
+	}
+	if code, _, _ := cli(t, "frobnicate"); code != 2 {
+		t.Fatalf("unknown command should exit 2, got %d", code)
+	}
+}
+
+func TestScanUsageErrors(t *testing.T) {
+	cases := [][]string{
+		{"scan", sample, "--fail-on", "sometimes"},
+		{"scan", sample, "--format", "json", "--format", "sarif"}, // needs --out-dir
+		{"scan", sample, "--format", "pdf"},
+		{"scan", sample, "--cbom-version", "1.5"},
+		{"scan", sample, "--min-confidence", "very"},
+		{"scan", "https://github.com/example/repo", "--offline"},
+		{"scan", sample, "--offline", "--tls-target", "localhost"},
+		{"scan", sample, "other"},
+	}
+	for _, args := range cases {
+		if code, _, _ := cli(t, args...); code != 2 {
+			t.Errorf("%v: exit %d, want 2", args, code)
+		}
+	}
+}
+
+func TestScanOutputsAndExitCodes(t *testing.T) {
+	dir := t.TempDir()
+	ghOut := filepath.Join(dir, "gh_output")
+	code, stdout, _ := cli(t, "scan", sample, "--format", "text", "--format", "json", "--format", "sarif",
+		"--format", "cbom", "--format", "html", "--format", "markdown",
+		"--out-dir", dir, "--badge", filepath.Join(dir, "badge.svg"), "--github-output", ghOut, "--no-color")
+	if code != 0 {
+		t.Fatalf("default --fail-on is none, so exit should be 0, got %d", code)
+	}
+	if !strings.Contains(stdout, "KEY EXCHANGE") {
+		t.Errorf("text summary missing from stdout")
+	}
+	for _, name := range []string{"qready.json", "qready.sarif", "qready.cdx.json", "qready-report.html", "qready-summary.md", "badge.svg"} {
+		if st, err := os.Stat(filepath.Join(dir, name)); err != nil || st.Size() == 0 {
+			t.Errorf("%s not written: %v", name, err)
+		}
+	}
+	var r struct {
+		SchemaVersion string `json:"schema_version"`
+		Score         struct {
+			Score int `json:"score"`
+		} `json:"score"`
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "qready.json"))
+	if err := json.Unmarshal(b, &r); err != nil || r.SchemaVersion != "1" {
+		t.Fatalf("json: %v %+v", err, r)
+	}
+	gh, _ := os.ReadFile(ghOut)
+	for _, want := range []string{"score=", "new-findings=", "sarif-path=" + filepath.Join(dir, "qready.sarif")} {
+		if !strings.Contains(string(gh), want) {
+			t.Errorf("github output missing %q:\n%s", want, gh)
+		}
+	}
+
+	if code, _, _ := cli(t, "scan", sample, "--fail-on", "hndl", "--no-color"); code != 1 {
+		t.Errorf("--fail-on hndl: sample has HNDL findings, want exit 1, got %d", code)
+	}
+	if code, _, _ := cli(t, "scan", sample, "--fail-on", "new", "--baseline", filepath.Join(dir, "qready.json"), "--no-color"); code != 0 {
+		t.Errorf("--fail-on new against its own baseline must pass, got %d", code)
+	}
+	if code, _, _ := cli(t, "scan", sample, "--fail-on", "any", "--no-repo-config", "--no-color"); code != 1 {
+		t.Errorf("--fail-on any: want 1, got %d", code)
+	}
+}
+
+func TestSingleFormatToStdout(t *testing.T) {
+	code, stdout, stderr := cli(t, "scan", sample, "--format", "sarif", "--no-color")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(stdout), &v); err != nil {
+		t.Fatalf("stdout must be pure SARIF when it is the only output: %v", err)
+	}
+	if !strings.Contains(stderr, "KEY EXCHANGE") {
+		t.Error("human summary should move to stderr when stdout carries the machine format")
+	}
+}
+
+func TestDiffAndRules(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.json")
+	if code, _, _ := cli(t, "scan", sample, "--format", "json", "--out", a, "--no-color"); code != 0 {
+		t.Fatal("scan failed")
+	}
+	b := filepath.Join(dir, "b.json")
+	if code, _, _ := cli(t, "scan", sample, "--format", "json", "--out", b, "--no-repo-config", "--no-color"); code != 0 {
+		t.Fatal("scan failed")
+	}
+	code, out, _ := cli(t, "diff", a, b)
+	if code != 0 || !strings.Contains(out, "new 2") {
+		t.Errorf("diff: ignoring repo config un-suppresses 2 findings, got %d %q", code, out)
+	}
+	code, out, _ = cli(t, "rules", "--format", "markdown")
+	if code != 0 || !strings.Contains(out, "QR100") || !strings.Contains(out, "QR602") {
+		t.Errorf("rules markdown: %d", code)
+	}
+	code, out, _ = cli(t, "rules", "--format", "json")
+	var doc struct {
+		Rules []map[string]any `json:"rules"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &doc) != nil || len(doc.Rules) < 30 {
+		t.Errorf("rules json: %d, %d rules", code, len(doc.Rules))
+	}
+}

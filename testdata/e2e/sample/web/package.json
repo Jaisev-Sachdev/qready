@@ -1,0 +1,9 @@
+{
+  "name": "payments-web",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "jsonwebtoken": "9.0.2",
+    "jose": "5.9.6"
+  }
+}

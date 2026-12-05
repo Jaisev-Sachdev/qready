@@ -1,0 +1,49 @@
+# Scoring v1. Weights are judgment calls, not derived from a source; they
+# are tuned on the seed set and then frozen for the launch. Scores are only
+# comparable within one scoring version.
+version: "v1"
+classes:
+  kex-classical: 10
+  tls-endpoint-no-pq: 20
+  tls-config-disables-pq: 15
+  sig-longlived: 6
+  sig-shortlived: 3
+  dependency-classical: 2
+  pre-standard: 4
+# per-class penalty = weight * min(1 + log2(distinct sites), cap) * confidence multiplier
+site_cap: 3
+confidence_multiplier:
+  HIGH: 1.0
+  MEDIUM: 0.5
+  LOW: 0.25
+credits:
+  pq_kex: 10        # hybrid/PQ KEX in code, effective default, or probed endpoint
+  pq_signature: 5   # PQ signatures in use
+# Path fragments that mark a signature as long-lived (release, firmware,
+# update, certificate issuing). Matched case-insensitively on path segments.
+longlived_path_hints:
+  - release
+  - releases
+  - sign
+  - signing
+  - signer
+  - signature
+  - firmware
+  - update
+  - updater
+  - ota
+  - cert
+  - certs
+  - certificate
+  - certificates
+  - pki
+  - ca
+  - tuf
+  - notary
+  - attest
+  - attestation
+  - provenance
+  - keyring
+  - gpg
+  - pgp
+  - codesign

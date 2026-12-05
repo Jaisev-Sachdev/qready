@@ -1,0 +1,841 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:d09c758b-0dae-5547-aa7a-66cf393b357b",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-04T10:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "qready",
+          "version": "0.1.0-test"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "app/myservice",
+      "name": "myservice",
+      "version": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "properties": [
+      {
+        "name": "qready:scoring_version",
+        "value": "v1"
+      },
+      {
+        "name": "qready:score",
+        "value": "71"
+      },
+      {
+        "name": "qready:rules_as_of",
+        "value": "2026-12-04"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/curvep256",
+      "name": "CurveP256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "nist/P-256",
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443",
+            "symbol": "negotiated group"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa",
+      "name": "ECDSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-p-256",
+      "name": "ECDSA (P-256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "nist/P-256",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "release/sign.go",
+            "line": 27,
+            "symbol": "ecdsa.GenerateKey",
+            "additionalContext": "key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)"
+          },
+          {
+            "location": "tls://example.com:443",
+            "symbol": "certificate public key"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR201"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ed25519",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "other/Ed25519",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "properties": [
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ml-kem-768",
+      "name": "ML-KEM-768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "768",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "internal/pq/kem.go",
+            "line": 12,
+            "symbol": "mlkem.GenerateKey768",
+            "additionalContext": "dk, err := mlkem.GenerateKey768()"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR600"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "pq"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "auth/jwt_test.go",
+            "line": 14,
+            "symbol": "rsa.SignPKCS1v15",
+            "additionalContext": "sig, _ := rsa.SignPKCS1v15(rand.Reader, k, crypto.SHA256, h)"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR201"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "test"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-2048",
+      "name": "RSA-2048",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "native/keys.c",
+            "line": 19,
+            "symbol": "RSA_generate_key_ex",
+            "additionalContext": "RSA_generate_key_ex(rsa, 2048, e, NULL);"
+          },
+          {
+            "location": "tls://example.com:443",
+            "symbol": "certificate public key"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR110"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-rs256",
+      "name": "RSA (RS256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "auth/jwt.go",
+            "line": 88,
+            "symbol": "jwt.SigningMethodRS256",
+            "additionalContext": "tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR200"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha256-rsa",
+      "name": "SHA256-RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443",
+            "symbol": "certificate signature"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha384-rsa",
+      "name": "SHA384-RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443",
+            "symbol": "certificate signature"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/tls-groups-curvep256",
+      "name": "TLS-groups (CurveP256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "internal/tlsconf/tls.go",
+            "line": 41,
+            "symbol": "tls.Config.CurvePreferences",
+            "additionalContext": "CurvePreferences: []tls.CurveID{tls.CurveP256},"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR301"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/x.509",
+      "name": "X.509",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "certificateFormat": "X.509"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "internal/pki/issue.go",
+            "line": 55,
+            "symbol": "x509.CreateCertificate",
+            "additionalContext": "der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, pub, caKey)"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR203"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/x25519",
+      "name": "X25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "other/Curve25519",
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "internal/handshake/kex.go",
+            "line": 42,
+            "symbol": "ecdh.X25519",
+            "additionalContext": "priv, err := ecdh.X25519().GenerateKey(rand.Reader)"
+          },
+          {
+            "location": "internal/handshake/kex.go",
+            "line": 77,
+            "symbol": "ecdh.X25519"
+          },
+          {
+            "location": "tls://example.com:443",
+            "symbol": "negotiated group"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR101"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/x25519mlkem768",
+      "name": "X25519MLKEM768",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "cryptoFunctions": [
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 3
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "go.mod",
+            "line": 3,
+            "symbol": "go directive",
+            "additionalContext": "go 1.24"
+          },
+          {
+            "location": "tls://example.com:443",
+            "symbol": "negotiated group"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR500"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "hybrid"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/tls/example.com-443",
+      "name": "TLS 1.3 (example.com:443)",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.3",
+          "cipherSuites": [
+            {
+              "name": "TLS_AES_128_GCM_SHA256"
+            },
+            {
+              "name": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+            }
+          ],
+          "cryptoRefArray": [
+            "crypto/algorithm/curvep256",
+            "crypto/algorithm/x25519",
+            "crypto/algorithm/x25519mlkem768"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:hybrid_pq",
+          "value": "true"
+        },
+        {
+          "name": "qready:scope",
+          "value": "edge"
+        },
+        {
+          "name": "qready:cdn",
+          "value": "Cloudflare"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/example.com-443/0",
+      "name": "CN=example.com",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=example.com",
+          "issuerName": "CN=Example Issuing CA,O=Example Trust",
+          "notValidBefore": "2026-09-01T00:00:00Z",
+          "notValidAfter": "2026-12-30T23:59:59Z",
+          "signatureAlgorithmRef": "crypto/algorithm/sha256-rsa",
+          "subjectPublicKeyRef": "crypto/key/example.com-443/0",
+          "certificateFormat": "X.509"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:chain_position",
+          "value": "0"
+        },
+        {
+          "name": "qready:is_ca",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/key/example.com-443/0",
+      "name": "public key: ECDSA (P-256) (CN=example.com)",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "algorithmRef": "crypto/algorithm/ecdsa-p-256"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443"
+          }
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/example.com-443/1",
+      "name": "CN=Example Issuing CA,O=Example Trust",
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=Example Issuing CA,O=Example Trust",
+          "issuerName": "CN=Example Root CA,O=Example Trust",
+          "notValidBefore": "2024-03-13T00:00:00Z",
+          "notValidAfter": "2027-03-12T23:59:59Z",
+          "signatureAlgorithmRef": "crypto/algorithm/sha384-rsa",
+          "subjectPublicKeyRef": "crypto/key/example.com-443/1",
+          "certificateFormat": "X.509"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:chain_position",
+          "value": "1"
+        },
+        {
+          "name": "qready:is_ca",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/key/example.com-443/1",
+      "name": "public key: RSA-2048 (CN=Example Issuing CA,O=Example Trust)",
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "algorithmRef": "crypto/algorithm/rsa-2048",
+          "size": 2048
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tls://example.com:443"
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:cargo/rustls@0.23.5",
+      "name": "rustls",
+      "version": "0.23.5",
+      "scope": "optional",
+      "purl": "pkg:cargo/rustls@0.23.5",
+      "properties": [
+        {
+          "name": "qready:ecosystem",
+          "value": "cargo"
+        },
+        {
+          "name": "qready:manifest",
+          "value": "rs/Cargo.lock"
+        },
+        {
+          "name": "qready:direct",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:golang/github.com/golang-jwt/jwt/v5@v5.2.1",
+      "name": "github.com/golang-jwt/jwt/v5",
+      "version": "v5.2.1",
+      "purl": "pkg:golang/github.com/golang-jwt/jwt/v5@v5.2.1",
+      "properties": [
+        {
+          "name": "qready:ecosystem",
+          "value": "go"
+        },
+        {
+          "name": "qready:manifest",
+          "value": "go.mod"
+        },
+        {
+          "name": "qready:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78",
+      "group": "org.bouncycastle",
+      "name": "bcprov-jdk18on",
+      "version": "1.78",
+      "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78",
+      "properties": [
+        {
+          "name": "qready:ecosystem",
+          "value": "maven"
+        },
+        {
+          "name": "qready:manifest",
+          "value": "java/pom.xml"
+        },
+        {
+          "name": "qready:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40noble/curves@1.4.0",
+      "name": "@noble/curves",
+      "version": "1.4.0",
+      "purl": "pkg:npm/%40noble/curves@1.4.0",
+      "properties": [
+        {
+          "name": "qready:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "qready:manifest",
+          "value": "web/package-lock.json"
+        },
+        {
+          "name": "qready:direct",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/cryptography@42.0.5",
+      "name": "cryptography",
+      "version": "42.0.5",
+      "purl": "pkg:pypi/cryptography@42.0.5",
+      "properties": [
+        {
+          "name": "qready:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "qready:manifest",
+          "value": "tools/requirements.txt"
+        },
+        {
+          "name": "qready:direct",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app/myservice",
+      "dependsOn": [
+        "pkg:cargo/rustls@0.23.5",
+        "pkg:golang/github.com/golang-jwt/jwt/v5@v5.2.1",
+        "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.78",
+        "pkg:npm/%40noble/curves@1.4.0",
+        "pkg:pypi/cryptography@42.0.5"
+      ]
+    },
+    {
+      "ref": "pkg:golang/github.com/golang-jwt/jwt/v5@v5.2.1",
+      "provides": [
+        "crypto/algorithm/ecdsa",
+        "crypto/algorithm/ed25519",
+        "crypto/algorithm/rsa"
+      ]
+    }
+  ]
+}

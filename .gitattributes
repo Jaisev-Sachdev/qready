@@ -1,0 +1,3 @@
+# Golden files and fixtures compare byte-for-byte across OSes.
+* text=auto eol=lf
+*.png binary

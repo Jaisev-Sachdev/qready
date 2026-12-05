@@ -1,0 +1,616 @@
+# Curated crypto library database (spec §5.3).
+#
+# Fields:
+#   ecosystem      go | pypi | maven | npm | cargo
+#   name           exact registry name (Go module path, normalised PyPI name,
+#                  maven group:artifact, npm name, crate name)
+#   aliases        other names for the same library (Go /vN paths, renamed
+#                  artifacts)
+#   match          exact (default) | prefix (e.g. pqcrypto-* crates)
+#   classical      Shor-vulnerable algorithms the library exposes (names from
+#                  rules/algorithms.yaml)
+#   pq             none     = no PQ-capable release known to this database
+#                  capable  = a release with ML-KEM / ML-DSA / hybrid groups
+#                  library  = dedicated post-quantum library
+#   pq_algorithms  PQ algorithms offered (capable / library)
+#   pq_since       first release with standardised ML-KEM/ML-DSA (or a hybrid
+#                  ML-KEM group). ONLY set when checked against the cited
+#                  source; empty means "not verified", never "always".
+#   verified       true when the facts in this entry were checked against the
+#                  cited source on as_of (for pq: none that means the
+#                  project's changelog/release notes were searched for
+#                  ML-KEM/ML-DSA/mlkem/sntrup and nothing was found).
+#
+# HONESTY RULE: no invented versions. Unverified entries say so in pq_note.
+as_of: "2026-12-04"
+
+libs:
+  # ------------------------------------------------------------------ Go
+  - ecosystem: go
+    name: golang.org/x/crypto
+    classical: [X25519, Ed25519, SSH-key, ECDH]
+    pq: capable
+    pq_algorithms: [mlkem768x25519-sha256]
+    pq_since: v0.38.0
+    pq_note: "ssh: mlkem768x25519-sha256 key exchange (ssh/mlkem.go) first present in v0.38.0 (absent at v0.33-v0.37). SSH host/user keys stay classical."
+    url: https://github.com/golang/crypto/blob/v0.38.0/ssh/mlkem.go
+    verified: true
+
+  - ecosystem: go
+    name: github.com/cloudflare/circl
+    classical: [X25519, X448, Ed25519, Ed448, ECDH]
+    pq: capable
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA, X25519MLKEM768]
+    pq_since: v1.4.0
+    pq_note: "v1.4.0 added ML-KEM (FIPS 203); v1.5.0 added ML-DSA and the X25519MLKEM768 TLS hybrid; v1.6.2 added SLH-DSA. Earlier releases only had pre-standard Kyber."
+    url: https://github.com/cloudflare/circl/releases
+    verified: true
+
+  - ecosystem: go
+    name: github.com/golang-jwt/jwt/v5
+    aliases: [github.com/golang-jwt/jwt/v4, github.com/golang-jwt/jwt]
+    classical: [RSA, ECDSA, Ed25519]
+    pq: none
+    pq_note: "No ML-DSA signing method in GitHub release notes (checked 2026-12-04)."
+    url: https://github.com/golang-jwt/jwt/releases
+    verified: true
+
+  - ecosystem: go
+    name: github.com/dgrijalva/jwt-go
+    classical: [RSA, ECDSA]
+    pq: none
+    pq_note: "Unmaintained predecessor of golang-jwt; not re-checked."
+    url: https://github.com/dgrijalva/jwt-go
+    verified: false
+
+  - ecosystem: go
+    name: github.com/form3tech-oss/jwt-go
+    classical: [RSA, ECDSA]
+    pq: none
+    pq_note: "Fork of dgrijalva/jwt-go; not re-checked."
+    url: https://github.com/form3tech-oss/jwt-go
+    verified: false
+
+  - ecosystem: go
+    name: github.com/go-jose/go-jose/v4
+    aliases: [github.com/go-jose/go-jose/v3, gopkg.in/square/go-jose.v2, gopkg.in/go-jose/go-jose.v2]
+    classical: [RSA, ECDSA, Ed25519, ECDH]
+    pq: none
+    pq_note: "No ML-DSA/ML-KEM in CHANGELOG.md (checked 2026-12-04)."
+    url: https://github.com/go-jose/go-jose/blob/main/CHANGELOG.md
+    verified: true
+
+  - ecosystem: go
+    name: github.com/lestrrat-go/jwx/v3
+    aliases: [github.com/lestrrat-go/jwx/v2, github.com/lestrrat-go/jwx]
+    classical: [RSA, ECDSA, Ed25519, ECDH, X25519]
+    pq: none
+    pq_note: "No ML-DSA/ML-KEM in the v3 Changes file (checked 2026-12-04); v2 not checked separately."
+    url: https://github.com/lestrrat-go/jwx/blob/develop/v3/Changes
+    verified: true
+
+  - ecosystem: go
+    name: github.com/btcsuite/btcd/btcec/v2
+    aliases: [github.com/btcsuite/btcd/btcec, github.com/btcsuite/btcd]
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Bitcoin secp256k1 ECDSA/Schnorr; a PQ path depends on the chain (BIP-360 is a draft). Not re-checked."
+    url: https://github.com/btcsuite/btcd
+    verified: false
+
+  - ecosystem: go
+    name: github.com/decred/dcrd/dcrec/secp256k1/v4
+    aliases: [github.com/decred/dcrd/dcrec/secp256k1/v3, github.com/decred/dcrd/dcrec/secp256k1]
+    classical: [secp256k1]
+    pq: none
+    pq_note: "secp256k1 ECDSA/Schnorr. Not re-checked."
+    url: https://github.com/decred/dcrd/tree/master/dcrec/secp256k1
+    verified: false
+
+  - ecosystem: go
+    name: github.com/ethereum/go-ethereum
+    classical: [secp256k1]
+    pq: none
+    pq_note: "secp256k1 account keys (and BLS consensus keys); Ethereum's PQ roadmap is multi-year. Not re-checked."
+    url: https://github.com/ethereum/go-ethereum
+    verified: false
+
+  - ecosystem: go
+    name: filippo.io/age
+    classical: [X25519, RSA, SSH-key]
+    pq: capable
+    pq_algorithms: [MLKEM768X25519]
+    pq_since: v1.3.0
+    pq_note: "v1.3.0 release notes: post-quantum (ML-KEM-768 + X25519 hybrid) recipients."
+    url: https://github.com/FiloSottile/age/releases/tag/v1.3.0
+    verified: true
+
+  - ecosystem: go
+    name: github.com/open-quantum-safe/liboqs-go
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA]
+    pq_note: "Go bindings for liboqs (needs the native library). Not re-checked."
+    url: https://github.com/open-quantum-safe/liboqs-go
+    verified: false
+
+  # ---------------------------------------------------------------- PyPI
+  - ecosystem: pypi
+    name: cryptography
+    classical: [RSA, ECDSA, ECDH, DH, DSA, X25519, X448, Ed25519, Ed448]
+    pq: capable
+    pq_algorithms: [ML-KEM, ML-DSA]
+    pq_since: 48.0.0
+    pq_note: "47.0.0 added ML-KEM only for AWS-LC/BoringSSL builds; 48.0.0 added ML-KEM and ML-DSA with OpenSSL >= 3.5 (official wheels ship OpenSSL 4.x)."
+    url: https://github.com/pyca/cryptography/blob/main/CHANGELOG.rst
+    verified: true
+
+  - ecosystem: pypi
+    name: pyjwt
+    classical: [RSA, ECDSA, Ed25519]
+    pq: none
+    pq_note: "No ML-DSA in CHANGELOG.rst (checked 2026-12-04)."
+    url: https://github.com/jpadilla/pyjwt/blob/master/CHANGELOG.rst
+    verified: true
+
+  - ecosystem: pypi
+    name: paramiko
+    classical: [RSA, ECDSA, Ed25519, DSA, SSH-key, ECDH, X25519, DH]
+    pq: capable
+    pq_algorithms: [mlkem768x25519-sha256]
+    pq_since: 5.1.0
+    pq_note: "5.1.0 (2026-10-17) added mlkem768x25519-sha256, enabled when the installed cryptography exposes ML-KEM (OpenSSL 3.5+, AWS-LC or BoringSSL). Host/user key signatures remain classical."
+    url: https://github.com/paramiko/paramiko/blob/main/sites/www/changelog.rst
+    verified: true
+
+  - ecosystem: pypi
+    name: pynacl
+    classical: [X25519, Ed25519]
+    pq: none
+    pq_note: "libsodium bindings. Regex-only source scanners report zero findings here (native binding) - the classic false negative; qready reports it from the dependency. Not re-checked."
+    url: https://github.com/pyca/pynacl
+    verified: false
+
+  - ecosystem: pypi
+    name: pycryptodome
+    aliases: [pycryptodomex]
+    classical: [RSA, ECDSA, DSA, Ed25519, Ed448, ECDH]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/Legrandin/pycryptodome
+    verified: false
+
+  - ecosystem: pypi
+    name: ecdsa
+    classical: [ECDSA, secp256k1, Ed25519]
+    pq: none
+    pq_note: "python-ecdsa (pure Python). Not re-checked."
+    url: https://github.com/tlsfuzzer/python-ecdsa
+    verified: false
+
+  - ecosystem: pypi
+    name: python-jose
+    classical: [RSA, ECDSA]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/mpdavis/python-jose
+    verified: false
+
+  - ecosystem: pypi
+    name: jwcrypto
+    classical: [RSA, ECDSA, Ed25519, X25519, ECDH]
+    pq: capable
+    pq_algorithms: [ML-DSA]
+    pq_since: 1.5.9
+    pq_note: "v1.5.9 added ML-DSA JWS support (release note cites RFC 9964); v1.6.2 made ML-DSA optional."
+    url: https://github.com/latchset/jwcrypto/releases
+    verified: true
+
+  - ecosystem: pypi
+    name: authlib
+    classical: [RSA, ECDSA, Ed25519, ECDH]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/authlib/authlib
+    verified: false
+
+  - ecosystem: pypi
+    name: rsa
+    classical: [RSA]
+    pq: none
+    pq_note: "Pure-Python RSA. Not re-checked."
+    url: https://github.com/sybrenstuvel/python-rsa
+    verified: false
+
+  - ecosystem: pypi
+    name: coincurve
+    classical: [secp256k1]
+    pq: none
+    pq_note: "libsecp256k1 bindings. Not re-checked."
+    url: https://github.com/ofek/coincurve
+    verified: false
+
+  - ecosystem: pypi
+    name: liboqs-python
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA]
+    pq_note: "Import name `oqs`; needs the native liboqs. Package exists on PyPI (latest 0.16.0.2 on 2026-12-04); algorithm list not re-checked."
+    url: https://pypi.org/project/liboqs-python/
+    verified: false
+
+  - ecosystem: pypi
+    name: pqcrypto
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM, ML-DSA]
+    pq_note: "Not re-checked."
+    url: https://pypi.org/project/pqcrypto/
+    verified: false
+
+  - ecosystem: pypi
+    name: asyncssh
+    classical: [RSA, ECDSA, Ed25519, SSH-key, X25519, ECDH, DH]
+    pq: capable
+    pq_algorithms: [mlkem768x25519-sha256, sntrup761x25519-sha512]
+    pq_since: 2.18.0
+    pq_note: "sntrup761x25519 (via liboqs) since 2.12.0; ML-KEM key exchange (via liboqs) since 2.18.0; via PyCA cryptography since 2.24.0."
+    url: https://github.com/ronf/asyncssh/blob/develop/docs/changes.rst
+    verified: true
+
+  # --------------------------------------------------------------- Maven
+  - ecosystem: maven
+    name: org.bouncycastle:bcprov-jdk18on
+    aliases: [org.bouncycastle:bcprov-jdk15on, org.bouncycastle:bcprov-jdk15to18, org.bouncycastle:bcprov-ext-jdk18on]
+    classical: [RSA, ECDSA, ECDH, DH, DSA, X25519, X448, Ed25519, Ed448]
+    pq: capable
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA]
+    pq_since: "1.79"
+    pq_note: "1.79 (2024-10-30) added ML-KEM, ML-DSA and SLH-DSA to the BC provider and lightweight API. bcprov-jdk15on ended at 1.70: move to -jdk18on."
+    url: https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md
+    verified: true
+
+  - ecosystem: maven
+    name: org.bouncycastle:bcpkix-jdk18on
+    aliases: [org.bouncycastle:bcpkix-jdk15on, org.bouncycastle:bcpkix-jdk15to18]
+    classical: [RSA, ECDSA, Ed25519, X.509]
+    pq: capable
+    pq_algorithms: [ML-DSA, SLH-DSA, ML-KEM]
+    pq_note: "Released in lockstep with bcprov (PQ since 1.79 there); the first bcpkix release with ML-DSA certificate support was not checked separately."
+    url: https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md
+    verified: false
+
+  - ecosystem: maven
+    name: org.bouncycastle:bctls-jdk18on
+    aliases: [org.bouncycastle:bctls-jdk15on, org.bouncycastle:bctls-jdk15to18]
+    classical: [ECDH, X25519, RSA, ECDSA]
+    pq: capable
+    pq_algorithms: [X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024]
+    pq_since: "1.86"
+    pq_note: "Here pq_since = first release whose BCJSSE offers hybrid ML-KEM groups by default (1.86 release notes); 1.78 added initial (pre-final) ML-KEM TLS support, opt-in via jdk.tls.namedGroups."
+    url: https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md
+    verified: true
+
+  - ecosystem: maven
+    name: io.jsonwebtoken:jjwt-api
+    aliases: [io.jsonwebtoken:jjwt-impl, io.jsonwebtoken:jjwt-jackson, io.jsonwebtoken:jjwt-gson, io.jsonwebtoken:jjwt]
+    classical: [RSA, ECDSA, Ed25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/jwtk/jjwt
+    verified: false
+
+  - ecosystem: maven
+    name: com.nimbusds:nimbus-jose-jwt
+    classical: [RSA, ECDSA, Ed25519, ECDH, X25519]
+    pq: none
+    pq_note: "ML-DSA support not checked (changelog not on GitHub)."
+    url: https://connect2id.com/products/nimbus-jose-jwt
+    verified: false
+
+  - ecosystem: maven
+    name: com.auth0:java-jwt
+    classical: [RSA, ECDSA]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/auth0/java-jwt
+    verified: false
+
+  - ecosystem: maven
+    name: com.jcraft:jsch
+    classical: [RSA, DSA, ECDSA, DH, ECDH, SSH-key]
+    pq: none
+    pq_note: "Original JSch, unmaintained since 0.1.55. The maintained fork com.github.mwiede:jsch has PQ key exchange. Not re-checked."
+    url: http://www.jcraft.com/jsch/
+    verified: false
+
+  - ecosystem: maven
+    name: com.github.mwiede:jsch
+    classical: [RSA, DSA, ECDSA, Ed25519, DH, ECDH, X25519, SSH-key]
+    pq: capable
+    pq_algorithms: [mlkem768x25519-sha256, sntrup761x25519-sha512]
+    pq_since: 0.2.25
+    pq_note: "sntrup761x25519-sha512@openssh.com since 0.2.16 (needs Bouncy Castle); mlkem768x25519-sha256 since 0.2.25 (uses JEP 496, JDK 24+)."
+    url: https://github.com/mwiede/jsch/releases
+    verified: true
+
+  - ecosystem: maven
+    name: org.apache.sshd:sshd-core
+    aliases: [org.apache.sshd:sshd-common]
+    classical: [RSA, ECDSA, Ed25519, ECDH, X25519, DH, SSH-key]
+    pq: none
+    pq_note: "PQ key-exchange support NOT checked; treat 'none' as unknown."
+    url: https://github.com/apache/mina-sshd
+    verified: false
+
+  - ecosystem: maven
+    name: org.web3j:crypto
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/hyperledger-web3j/web3j
+    verified: false
+
+  # ----------------------------------------------------------------- npm
+  - ecosystem: npm
+    name: jsonwebtoken
+    classical: [RSA, ECDSA]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/auth0/node-jsonwebtoken
+    verified: false
+
+  - ecosystem: npm
+    name: jose
+    classical: [RSA, ECDSA, Ed25519, ECDH, X25519]
+    pq: capable
+    pq_algorithms: [ML-DSA]
+    pq_since: 6.1.0
+    pq_note: "v6.1.0 added the ML-DSA PQC algorithm identifiers for JWS."
+    url: https://github.com/panva/jose/releases
+    verified: true
+
+  - ecosystem: npm
+    name: elliptic
+    classical: [ECDSA, secp256k1, Ed25519, ECDH]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/indutny/elliptic
+    verified: false
+
+  - ecosystem: npm
+    name: "@noble/curves"
+    classical: [secp256k1, ECDSA, ECDH, Ed25519, X25519, Ed448, X448]
+    pq: none
+    pq_note: "PQ algorithms live in the separate @noble/post-quantum package. Not re-checked."
+    url: https://github.com/paulmillr/noble-curves
+    verified: false
+
+  - ecosystem: npm
+    name: "@noble/secp256k1"
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/paulmillr/noble-secp256k1
+    verified: false
+
+  - ecosystem: npm
+    name: "@noble/ed25519"
+    classical: [Ed25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/paulmillr/noble-ed25519
+    verified: false
+
+  - ecosystem: npm
+    name: "@noble/post-quantum"
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA]
+    pq_note: "Package exists (latest 0.7.1 on 2026-12-04); algorithm list from the project description, not re-checked."
+    url: https://github.com/paulmillr/noble-post-quantum
+    verified: false
+
+  - ecosystem: npm
+    name: tweetnacl
+    classical: [X25519, Ed25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/dchest/tweetnacl-js
+    verified: false
+
+  - ecosystem: npm
+    name: node-forge
+    classical: [RSA, Ed25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/digitalbazaar/forge
+    verified: false
+
+  - ecosystem: npm
+    name: ethers
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/ethers-io/ethers.js
+    verified: false
+
+  - ecosystem: npm
+    name: web3
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/web3/web3.js
+    verified: false
+
+  - ecosystem: npm
+    name: bitcoinjs-lib
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/bitcoinjs/bitcoinjs-lib
+    verified: false
+
+  - ecosystem: npm
+    name: secp256k1
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/cryptocoinjs/secp256k1-node
+    verified: false
+
+  - ecosystem: npm
+    name: tiny-secp256k1
+    classical: [secp256k1]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/bitcoinjs/tiny-secp256k1
+    verified: false
+
+  - ecosystem: npm
+    name: ssh2
+    classical: [RSA, ECDSA, Ed25519, DH, ECDH, X25519, SSH-key]
+    pq: none
+    pq_note: "No mlkem/sntrup in GitHub release notes (checked 2026-12-04)."
+    url: https://github.com/mscdex/ssh2/releases
+    verified: true
+
+  - ecosystem: npm
+    name: node-rsa
+    classical: [RSA]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://github.com/rzcoder/node-rsa
+    verified: false
+
+  # --------------------------------------------------------------- Cargo
+  - ecosystem: cargo
+    name: rsa
+    classical: [RSA]
+    pq: none
+    pq_note: "RustCrypto RSA. Not re-checked."
+    url: https://crates.io/crates/rsa
+    verified: false
+
+  - ecosystem: cargo
+    name: k256
+    classical: [secp256k1, ECDSA, ECDH]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://crates.io/crates/k256
+    verified: false
+
+  - ecosystem: cargo
+    name: p256
+    aliases: [p384, p521]
+    classical: [ECDSA, ECDH]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://crates.io/crates/p256
+    verified: false
+
+  - ecosystem: cargo
+    name: ed25519-dalek
+    classical: [Ed25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://crates.io/crates/ed25519-dalek
+    verified: false
+
+  - ecosystem: cargo
+    name: x25519-dalek
+    classical: [X25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://crates.io/crates/x25519-dalek
+    verified: false
+
+  - ecosystem: cargo
+    name: curve25519-dalek
+    classical: [X25519, Ed25519]
+    pq: none
+    pq_note: "Not re-checked."
+    url: https://crates.io/crates/curve25519-dalek
+    verified: false
+
+  - ecosystem: cargo
+    name: secp256k1
+    classical: [secp256k1]
+    pq: none
+    pq_note: "rust-secp256k1 bindings. Not re-checked."
+    url: https://crates.io/crates/secp256k1
+    verified: false
+
+  - ecosystem: cargo
+    name: ring
+    classical: [RSA, ECDSA, ECDH, X25519, Ed25519]
+    pq: none
+    pq_note: "rustls 0.23.48 deprecated its ring default_provider because ring does not support post-quantum algorithms (rustls release notes)."
+    url: https://github.com/rustls/rustls/releases
+    verified: true
+
+  - ecosystem: cargo
+    name: rustls
+    classical: [ECDH, X25519, RSA, ECDSA, Ed25519]
+    pq: capable
+    pq_algorithms: [X25519MLKEM768]
+    pq_since: 0.23.22
+    pq_note: "0.23.22: X25519MLKEM768 supported by default with the aws-lc-rs provider at low priority; 0.23.27: preferred by default (prefer-post-quantum in default features); 0.23.48: preferred regardless of features. The ring provider has no PQ."
+    url: https://github.com/rustls/rustls/releases
+    verified: true
+
+  - ecosystem: cargo
+    name: aws-lc-rs
+    classical: [RSA, ECDSA, ECDH, X25519, Ed25519]
+    pq: capable
+    pq_algorithms: [ML-KEM]
+    pq_since: 1.10.0
+    pq_note: "ML-KEM 512/768/1024 added in 1.10.0 (unstable module); API stable since 1.12.0."
+    url: https://github.com/aws/aws-lc-rs/releases
+    verified: true
+
+  - ecosystem: cargo
+    name: ml-kem
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM]
+    pq_note: "RustCrypto ML-KEM. Not re-checked."
+    url: https://crates.io/crates/ml-kem
+    verified: false
+
+  - ecosystem: cargo
+    name: ml-dsa
+    classical: []
+    pq: library
+    pq_algorithms: [ML-DSA]
+    pq_note: "RustCrypto ML-DSA. Not re-checked."
+    url: https://crates.io/crates/ml-dsa
+    verified: false
+
+  - ecosystem: cargo
+    name: pqcrypto
+    match: prefix
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA]
+    pq_note: "Matches pqcrypto and pqcrypto-* crates (PQClean bindings). Not re-checked."
+    url: https://crates.io/crates/pqcrypto
+    verified: false
+
+  - ecosystem: cargo
+    name: oqs
+    classical: []
+    pq: library
+    pq_algorithms: [ML-KEM, ML-DSA, SLH-DSA]
+    pq_note: "liboqs bindings. Not re-checked."
+    url: https://crates.io/crates/oqs
+    verified: false
+
+  - ecosystem: cargo
+    name: openssl
+    classical: [RSA, ECDSA, ECDH, DH, DSA, X25519, Ed25519]
+    pq: capable
+    pq_algorithms: [ML-KEM, ML-DSA]
+    pq_note: "Bindings to the system OpenSSL: PQ depends on linking OpenSSL >= 3.5, not on the crate version. Not re-checked."
+    url: https://crates.io/crates/openssl
+    verified: false

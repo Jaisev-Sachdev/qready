@@ -1,0 +1,18 @@
+# build output
+/dist/
+/qready
+/qready.exe
+*.test
+*.out
+
+# scan outputs written in the repo root while testing
+/qready.json
+/qready.sarif
+/qready.cdx.json
+/qready-report.html
+/qready-summary.md
+/dataset.jsonl
+
+# secrets never belong here
+.env
+.env.*

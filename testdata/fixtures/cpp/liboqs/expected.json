@@ -1,0 +1,5 @@
+[
+  {"rule_id": "QR600", "algorithm": "ML-KEM", "line": 5},
+  {"rule_id": "QR601", "algorithm": "ML-DSA", "line": 9},
+  {"rule_id": "QR303", "algorithm": "Kyber", "line": 13}
+]

@@ -1,0 +1,187 @@
+# qready composite action. Downloads the release binary for the runner,
+# verifies its SHA-256 against the release checksums.txt (and the GitHub
+# artifact attestation when gh is available), then runs `qready scan`.
+#
+#   permissions:
+#     contents: read
+#     security-events: write   # only if upload-sarif is true
+#   steps:
+#     - uses: actions/checkout@<sha>
+#     - uses: Jaisev-Sachdev/qready/action@<sha>   # pin to a commit SHA
+#       with:
+#         version: v0.1.0
+#
+# No telemetry. The binary never executes the code it scans.
+name: qready
+description: Post-quantum readiness scan (key exchange, signatures, dependencies, TLS posture) with SARIF upload.
+author: Jaisev Sachdev
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Directory to scan, relative to the workspace.
+    default: "."
+  fail-on:
+    description: "Fail the step on actionable findings: none | hndl | any | new. A first run should not break CI, so the default is none."
+    default: none
+  baseline:
+    description: Path to a previous qready JSON report. With fail-on new, only findings not in the baseline fail.
+    default: ""
+  upload-sarif:
+    description: Upload SARIF to GitHub code scanning (needs permissions security-events write).
+    default: "true"
+  tls-targets:
+    description: Optional newline- or comma-separated host[:port] list to probe with ordinary TLS handshakes. Only hosts you own or operate.
+    default: ""
+  version:
+    description: qready release tag, e.g. v0.1.0. Defaults to the action ref when that is a release tag. Required when the action is pinned by commit SHA.
+    default: ""
+  category:
+    description: SARIF category, so separate runs (monorepo paths) do not overwrite each other.
+    default: qready
+  min-confidence:
+    description: Hide findings below this confidence (high | medium | low).
+    default: ""
+  repo-config:
+    description: Honour .qready.yml and inline qready:ignore comments. Set to false for pull requests from forks, where the PR author controls those files.
+    default: "true"
+  verify-attestation:
+    description: "Verify the GitHub artifact attestation of the binary with `gh attestation verify`: auto (when gh is on PATH) | true | false. The SHA-256 check always runs."
+    default: auto
+
+outputs:
+  score:
+    description: Readiness score 0-100.
+    value: ${{ steps.scan.outputs.score }}
+  sarif-path:
+    description: Path of the SARIF file.
+    value: ${{ steps.scan.outputs.sarif-path }}
+  new-findings:
+    description: Number of actionable findings not in the baseline (all actionable findings when no baseline is given).
+    value: ${{ steps.scan.outputs.new-findings }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install qready (checksum-verified)
+      id: install
+      shell: bash
+      env:
+        QR_VERSION: ${{ inputs.version }}
+        QR_ACTION_REF: ${{ github.action_ref }}
+        QR_VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        repo="Jaisev-Sachdev/qready"
+        ver="${QR_VERSION}"
+        if [ -z "$ver" ]; then
+          if [[ "${QR_ACTION_REF}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            ver="${QR_ACTION_REF}"
+          else
+            echo "::error::set the 'version' input (e.g. v0.1.0); the action ref '${QR_ACTION_REF}' is not a release tag"
+            exit 2
+          fi
+        fi
+        if ! [[ "$ver" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+          echo "::error::version must look like v0.1.0, got '$ver'"
+          exit 2
+        fi
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64)     os=linux;   arch=amd64; ext=tar.gz ;;
+          Linux-ARM64)   os=linux;   arch=arm64; ext=tar.gz ;;
+          macOS-X64)     os=darwin;  arch=amd64; ext=tar.gz ;;
+          macOS-ARM64)   os=darwin;  arch=arm64; ext=tar.gz ;;
+          Windows-X64)   os=windows; arch=amd64; ext=zip ;;
+          *) echo "::error::no qready build for ${RUNNER_OS}/${RUNNER_ARCH}"; exit 2 ;;
+        esac
+        asset="qready_${ver#v}_${os}_${arch}.${ext}"
+        base="https://github.com/${repo}/releases/download/${ver}"
+        dir="${RUNNER_TEMP}/qready-bin"
+        rm -rf "$dir" && mkdir -p "$dir" && cd "$dir"
+        curl -fsSL --retry 3 --proto '=https' -o "$asset" "$base/$asset"
+        curl -fsSL --retry 3 --proto '=https' -o checksums.txt "$base/checksums.txt"
+        expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1 }' checksums.txt)"
+        if [ -z "$expected" ]; then
+          echo "::error::$asset is not listed in checksums.txt"
+          exit 2
+        fi
+        if command -v sha256sum >/dev/null 2>&1; then
+          actual="$(sha256sum "$asset" | awk '{print $1}')"
+        else
+          actual="$(shasum -a 256 "$asset" | awk '{print $1}')"
+        fi
+        if [ "$expected" != "$actual" ]; then
+          echo "::error::SHA-256 mismatch for $asset (expected $expected, got $actual)"
+          exit 2
+        fi
+        echo "SHA-256 verified: $asset $actual"
+        case "${QR_VERIFY_ATTESTATION}" in
+          true|auto)
+            if command -v gh >/dev/null 2>&1; then
+              gh attestation verify "$asset" --repo "$repo"
+            elif [ "${QR_VERIFY_ATTESTATION}" = true ]; then
+              echo "::error::verify-attestation is true but gh is not on PATH"
+              exit 2
+            else
+              echo "gh not found; skipping attestation check (SHA-256 verified)"
+            fi ;;
+          false) ;;
+          *) echo "::error::verify-attestation must be auto, true or false"; exit 2 ;;
+        esac
+        if [ "$ext" = zip ]; then unzip -q -o "$asset"; else tar -xzf "$asset"; fi
+        echo "$dir" >> "$GITHUB_PATH"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        QR_PATH: ${{ inputs.path }}
+        QR_FAIL_ON: ${{ inputs.fail-on }}
+        QR_BASELINE: ${{ inputs.baseline }}
+        QR_TLS: ${{ inputs.tls-targets }}
+        QR_CATEGORY: ${{ inputs.category }}
+        QR_MIN_CONF: ${{ inputs.min-confidence }}
+        QR_REPO_CONFIG: ${{ inputs.repo-config }}
+      run: |
+        set -uo pipefail
+        out="${RUNNER_TEMP}/qready"
+        mkdir -p "$out"
+        args=(scan "$QR_PATH" --format text --format sarif --format json --format markdown
+              --out-dir "$out" --sarif-category "$QR_CATEGORY" --fail-on "$QR_FAIL_ON"
+              --github-output "$GITHUB_OUTPUT" --no-color)
+        [ -n "$QR_BASELINE" ] && args+=(--baseline "$QR_BASELINE")
+        [ -n "$QR_MIN_CONF" ] && args+=(--min-confidence "$QR_MIN_CONF")
+        [ "$QR_REPO_CONFIG" = "false" ] && args+=(--no-repo-config)
+        while IFS= read -r t; do
+          t="$(printf '%s' "$t" | tr -d '[:space:]')"
+          [ -n "$t" ] && args+=(--tls-target "$t")
+        done < <(printf '%s\n' "$QR_TLS" | tr ',' '\n')
+        qready "${args[@]}"
+        code=$?
+        if [ -f "$out/qready-summary.md" ]; then
+          cat "$out/qready-summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        # 1 = findings at or above fail-on: report after the SARIF upload.
+        if [ "$code" -ge 2 ]; then exit "$code"; fi
+        exit 0
+
+    - name: Upload SARIF
+      if: ${{ always() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif-path != '' }}
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-path }}
+        category: ${{ inputs.category }}
+
+    - name: Fail on findings
+      if: ${{ steps.scan.outputs.exit-code == '1' }}
+      shell: bash
+      env:
+        QR_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        echo "::error::qready found actionable findings (fail-on: ${QR_FAIL_ON}). See the step summary and code scanning alerts."
+        exit 1

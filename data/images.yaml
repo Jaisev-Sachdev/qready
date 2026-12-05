@@ -1,0 +1,103 @@
+# Container base image -> distro -> OpenSSL / OpenSSH major.minor.
+# Used by the posture resolver for Dockerfiles (rules QR502-QR505).
+#
+# Versions are the distro's own packages (Release/main pockets), queried on
+# as_of. "none" means the image ships no OpenSSL (e.g. distroless static).
+# Moving tags with no distro in the tag (golang:1.24, node:22, alpine,
+# python:latest) are deliberately NOT mapped: their base changes over time.
+# verified: false entries produce LOW-confidence findings.
+as_of: "2026-12-04"
+
+sources:
+  debian: "https://sources.debian.org/api/src/openssl and /api/src/openssh (queried 2026-12-04)"
+  ubuntu: "Launchpad getPublishedSources for openssl/openssh, Release pocket (queried 2026-12-04)"
+  alpine: "https://pkgs.alpinelinux.org/packages?name=openssl|openssh, branch vX.Y, main, x86_64 (queried 2026-12-04)"
+  derived: "Derived from the underlying distro, not checked against the image itself"
+
+distros:
+  - {id: debian-10,    label: "Debian 10 buster",     openssl: "1.1.1", openssh: "7.9",  source: debian,  verified: true}
+  - {id: debian-11,    label: "Debian 11 bullseye",   openssl: "1.1.1", openssh: "8.4",  source: debian,  verified: true}
+  - {id: debian-12,    label: "Debian 12 bookworm",   openssl: "3.0",   openssh: "9.2",  source: debian,  verified: true}
+  - {id: debian-13,    label: "Debian 13 trixie",     openssl: "3.5",   openssh: "10.0", source: debian,  verified: true}
+  - {id: debian-14,    label: "Debian 14 forky (testing)", openssl: "3.6", openssh: "10.3", source: debian, verified: true}
+  - {id: ubuntu-20.04, label: "Ubuntu 20.04 focal",   openssl: "1.1.1", openssh: "8.2",  source: ubuntu,  verified: true}
+  - {id: ubuntu-22.04, label: "Ubuntu 22.04 jammy",   openssl: "3.0",   openssh: "8.9",  source: ubuntu,  verified: true}
+  - {id: ubuntu-24.04, label: "Ubuntu 24.04 noble",   openssl: "3.0",   openssh: "9.6",  source: ubuntu,  verified: true}
+  - {id: ubuntu-25.04, label: "Ubuntu 25.04 plucky",  openssl: "3.4",   openssh: "9.9",  source: ubuntu,  verified: true}
+  - {id: ubuntu-25.10, label: "Ubuntu 25.10 questing", openssl: "3.5",  openssh: "10.0", source: ubuntu,  verified: true}
+  - {id: ubuntu-26.04, label: "Ubuntu 26.04 resolute", openssl: "3.5",  openssh: "10.2", source: ubuntu,  verified: true}
+  - {id: alpine-3.17,  label: "Alpine 3.17",          openssl: "3.0",   openssh: "9.1",  source: alpine,  verified: true}
+  - {id: alpine-3.18,  label: "Alpine 3.18",          openssl: "3.1",   openssh: "9.3",  source: alpine,  verified: true}
+  - {id: alpine-3.19,  label: "Alpine 3.19",          openssl: "3.1",   openssh: "9.6",  source: alpine,  verified: true}
+  - {id: alpine-3.20,  label: "Alpine 3.20",          openssl: "3.3",   openssh: "9.7",  source: alpine,  verified: true}
+  - {id: alpine-3.21,  label: "Alpine 3.21",          openssl: "3.3",   openssh: "9.9",  source: alpine,  verified: true}
+  - {id: alpine-3.22,  label: "Alpine 3.22",          openssl: "3.5",   openssh: "10.0", source: alpine,  verified: true}
+  - {id: alpine-3.23,  label: "Alpine 3.23",          openssl: "3.5",   openssh: "10.2", source: alpine,  verified: true}
+  - {id: distroless-static, label: "distroless static (no OpenSSL)", openssl: "none", openssh: "", source: derived, verified: false}
+  - {id: distroless-debian12, label: "distroless on Debian 12", openssl: "3.0", openssh: "", source: derived, verified: false}
+  - {id: distroless-debian13, label: "distroless on Debian 13", openssl: "3.5", openssh: "", source: derived, verified: false}
+  - {id: ubi-8,        label: "RHEL/UBI 8",           openssl: "1.1.1", openssh: "8.0",  source: derived, verified: false}
+
+# First match wins. Patterns match the normalised "repository:tag"
+# (docker.io/ and library/ stripped, lower-case); * matches any run of
+# characters including '/'.
+images:
+  # explicit distro images
+  - {match: "debian:10*",        distro: debian-10}
+  - {match: "debian:buster*",    distro: debian-10}
+  - {match: "debian:11*",        distro: debian-11}
+  - {match: "debian:bullseye*",  distro: debian-11}
+  - {match: "debian:12*",        distro: debian-12}
+  - {match: "debian:bookworm*",  distro: debian-12}
+  - {match: "debian:13*",        distro: debian-13}
+  - {match: "debian:trixie*",    distro: debian-13}
+  - {match: "debian:14*",        distro: debian-14}
+  - {match: "debian:forky*",     distro: debian-14}
+  - {match: "ubuntu:20.04*",     distro: ubuntu-20.04}
+  - {match: "ubuntu:focal*",     distro: ubuntu-20.04}
+  - {match: "ubuntu:22.04*",     distro: ubuntu-22.04}
+  - {match: "ubuntu:jammy*",     distro: ubuntu-22.04}
+  - {match: "ubuntu:24.04*",     distro: ubuntu-24.04}
+  - {match: "ubuntu:noble*",     distro: ubuntu-24.04}
+  - {match: "ubuntu:25.04*",     distro: ubuntu-25.04}
+  - {match: "ubuntu:plucky*",    distro: ubuntu-25.04}
+  - {match: "ubuntu:25.10*",     distro: ubuntu-25.10}
+  - {match: "ubuntu:questing*",  distro: ubuntu-25.10}
+  - {match: "ubuntu:26.04*",     distro: ubuntu-26.04}
+  - {match: "ubuntu:resolute*",  distro: ubuntu-26.04}
+  - {match: "alpine:3.17*",      distro: alpine-3.17}
+  - {match: "alpine:3.18*",      distro: alpine-3.18}
+  - {match: "alpine:3.19*",      distro: alpine-3.19}
+  - {match: "alpine:3.20*",      distro: alpine-3.20}
+  - {match: "alpine:3.21*",      distro: alpine-3.21}
+  - {match: "alpine:3.22*",      distro: alpine-3.22}
+  - {match: "alpine:3.23*",      distro: alpine-3.23}
+  # distroless (static has no libssl; base-nossl neither)
+  - {match: "gcr.io/distroless/static*",            distro: distroless-static}
+  - {match: "gcr.io/distroless/base-nossl*",        distro: distroless-static}
+  - {match: "gcr.io/distroless/*debian12*",         distro: distroless-debian12}
+  - {match: "gcr.io/distroless/*debian13*",         distro: distroless-debian13}
+  # Red Hat UBI 8
+  - {match: "registry.access.redhat.com/ubi8*",     distro: ubi-8}
+  - {match: "redhat/ubi8*",                         distro: ubi-8}
+  # language/runtime images that name their distro in the tag
+  # (golang:1.24-bookworm, python:3.12-slim-trixie, node:22-alpine3.21,
+  #  eclipse-temurin:21-jre-noble, ...)
+  - {match: "*:*buster*",        distro: debian-10}
+  - {match: "*:*bullseye*",      distro: debian-11}
+  - {match: "*:*bookworm*",      distro: debian-12}
+  - {match: "*:*trixie*",        distro: debian-13}
+  - {match: "*:*forky*",         distro: debian-14}
+  - {match: "*:*focal*",         distro: ubuntu-20.04}
+  - {match: "*:*jammy*",         distro: ubuntu-22.04}
+  - {match: "*:*noble*",         distro: ubuntu-24.04}
+  - {match: "*:*plucky*",        distro: ubuntu-25.04}
+  - {match: "*:*questing*",      distro: ubuntu-25.10}
+  - {match: "*:*resolute*",      distro: ubuntu-26.04}
+  - {match: "*:*alpine3.17*",    distro: alpine-3.17}
+  - {match: "*:*alpine3.18*",    distro: alpine-3.18}
+  - {match: "*:*alpine3.19*",    distro: alpine-3.19}
+  - {match: "*:*alpine3.20*",    distro: alpine-3.20}
+  - {match: "*:*alpine3.21*",    distro: alpine-3.21}
+  - {match: "*:*alpine3.22*",    distro: alpine-3.22}
+  - {match: "*:*alpine3.23*",    distro: alpine-3.23}

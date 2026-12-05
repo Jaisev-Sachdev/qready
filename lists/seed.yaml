@@ -1,0 +1,56 @@
+# Seed list (spec §9.2). Not frozen: no commit SHAs yet.
+# Freeze before scanning and commit the frozen file first, so the list
+# can't be cherry-picked after seeing results:
+#   qready batch freeze lists/seed.yaml -o lists/seed.frozen.yaml
+# Every entry is a public repository. Groups: seed | library | control.
+# A finding is an inventory item, not a vulnerability claim.
+name: seed-v0.1
+repos:
+  # A. Wallets / blockchain
+  - {url: https://github.com/bitcoin/bitcoin, category: wallet, group: seed}
+  - {url: https://github.com/bitcoin-core/secp256k1, category: wallet, group: seed}
+  - {url: https://github.com/ethereum/go-ethereum, category: wallet, group: seed}
+  - {url: https://github.com/paradigmxyz/reth, category: wallet, group: seed}
+  - {url: https://github.com/anza-xyz/agave, category: wallet, group: seed}
+  - {url: https://github.com/MetaMask/metamask-extension, category: wallet, group: seed}
+  - {url: https://github.com/trustwallet/wallet-core, category: wallet, group: seed}
+  - {url: https://github.com/bitcoinjs/bitcoinjs-lib, category: wallet, group: seed}
+  # B. VPN / networking
+  - {url: https://github.com/WireGuard/wireguard-go, category: vpn, group: seed}
+  - {url: https://github.com/rosenpass/rosenpass, category: vpn, group: control}
+  - {url: https://github.com/OpenVPN/openvpn, category: vpn, group: seed}
+  - {url: https://github.com/strongswan/strongswan, category: vpn, group: seed}
+  - {url: https://github.com/tailscale/tailscale, category: vpn, group: seed}
+  # C. SSH
+  - {url: https://github.com/openssh/openssh-portable, category: ssh, group: control}
+  - {url: https://github.com/libssh2/libssh2, category: ssh, group: seed}
+  - {url: https://github.com/paramiko/paramiko, category: ssh, group: seed}
+  # D. Messaging
+  - {url: https://github.com/signalapp/libsignal, category: messaging, group: control}
+  - {url: https://github.com/matrix-org/vodozemac, category: messaging, group: seed}
+  - {url: https://github.com/element-hq/synapse, category: messaging, group: seed}
+  # E. Package / code / release signing
+  - {url: https://github.com/sigstore/cosign, category: signing, group: seed}
+  - {url: https://github.com/sigstore/sigstore-go, category: signing, group: seed}
+  - {url: https://github.com/theupdateframework/python-tuf, category: signing, group: seed}
+  - {url: https://github.com/gpg/gnupg, category: signing, group: seed, note: "check whether this is a mirror"}
+  # F. TLS / crypto libraries (reported separately)
+  - {url: https://github.com/openssl/openssl, category: tls-library, group: library}
+  - {url: https://github.com/wolfSSL/wolfssl, category: tls-library, group: library}
+  - {url: https://github.com/aws/s2n-tls, category: tls-library, group: library}
+  - {url: https://github.com/pyca/cryptography, category: tls-library, group: library}
+  # G. Password managers / identity
+  - {url: https://github.com/bitwarden/server, category: identity, group: seed, note: "C# not covered in v0.1; deps and config only"}
+  - {url: https://github.com/keepassxreboot/keepassxc, category: identity, group: seed}
+  - {url: https://github.com/keycloak/keycloak, category: identity, group: seed}
+  - {url: https://github.com/jwtk/jjwt, category: jwt, group: seed}
+  - {url: https://github.com/panva/jose, category: jwt, group: seed}
+  - {url: https://github.com/golang-jwt/jwt, category: jwt, group: seed}
+  # Positive controls (reported in their own table)
+  - {url: https://github.com/open-quantum-safe/liboqs, category: pq-library, group: control}
+  - {url: https://github.com/open-quantum-safe/oqs-provider, category: pq-library, group: control}
+  - {url: https://github.com/cloudflare/circl, category: pq-library, group: control}
+  - {url: https://github.com/bcgit/bc-java, category: pq-library, group: control}
+  - {url: https://github.com/rustls/rustls, category: tls-library, group: control}
+  - {url: https://github.com/FiloSottile/age, category: encryption, group: control}
+  - {url: https://github.com/golang/go, category: runtime, group: control}

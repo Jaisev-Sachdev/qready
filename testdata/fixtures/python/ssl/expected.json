@@ -1,0 +1,5 @@
+[
+  {"rule_id": "QR301", "algorithm": "TLS-groups", "line": 4, "params": "prime256v1"},
+  {"rule_id": "QR304", "algorithm": "TLS1.2", "line": 5},
+  {"rule_id": "QR304", "algorithm": "TLS1.2", "line": 6}
+]

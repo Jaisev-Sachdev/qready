@@ -1,0 +1,101 @@
+# Native per-OS builds (tree-sitter needs cgo, so no cross-compiling from
+# one host), one checksums.txt, artifact attestations, then a draft release.
+# The draft is published by hand after checking it.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     goos: linux,   goarch: amd64 }
+          - { runner: ubuntu-24.04-arm, goos: linux,   goarch: arm64 }
+          - { runner: macos-latest,     goos: darwin,  goarch: arm64 }
+          - { runner: macos-latest,     goos: darwin,  goarch: amd64, cc: "clang -arch x86_64" }
+          - { runner: windows-latest,   goos: windows, goarch: amd64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CC_OVERRIDE: ${{ matrix.cc }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [ -n "$CC_OVERRIDE" ] && export CC="$CC_OVERRIDE"
+          ldflags="-s -w -X main.version=${VERSION}"
+          tags=""
+          if [ "$GOOS" = linux ]; then
+            # fully static: no glibc version floor on the runner that downloads it
+            tags="netgo,osusergo"
+            ldflags="$ldflags -linkmode external -extldflags -static"
+          fi
+          bin=qready; [ "$GOOS" = windows ] && bin=qready.exe
+          mkdir -p dist/pkg
+          go build -trimpath -buildvcs=true -tags "$tags" -ldflags "$ldflags" -o "dist/pkg/$bin" ./cmd/qready
+          cp LICENSE README.md dist/pkg/
+          name="qready_${VERSION#v}_${GOOS}_${GOARCH}"
+          cd dist/pkg
+          if [ "$GOOS" = windows ]; then
+            7z a -tzip "../${name}.zip" . >/dev/null
+          else
+            tar -czf "../${name}.tar.gz" .
+          fi
+      - name: Smoke test
+        if: matrix.cc == ''
+        shell: bash
+        run: |
+          bin=dist/pkg/qready; [ "${{ matrix.goos }}" = windows ] && bin=dist/pkg/qready.exe
+          "$bin" version
+          "$bin" scan testdata/fixtures --format json --out "$RUNNER_TEMP/smoke.json" --no-color
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/qready_*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: checksums.txt
+        working-directory: dist
+        run: sha256sum qready_* | tee checksums.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/qready_*
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --generate-notes

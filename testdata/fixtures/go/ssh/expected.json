@@ -1,0 +1,5 @@
+[
+  {"rule_id": "QR202", "algorithm": "SSH-key", "line": 6},
+  {"rule_id": "QR305", "algorithm": "SSH-kex", "line": 8},
+  {"rule_id": "QR600", "algorithm": "mlkem768x25519-sha256", "line": 10}
+]

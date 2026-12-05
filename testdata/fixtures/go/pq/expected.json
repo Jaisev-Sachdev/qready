@@ -1,0 +1,6 @@
+[
+  {"rule_id": "QR600", "algorithm": "ML-KEM", "line": 11, "params": "ML-KEM-768"},
+  {"rule_id": "QR601", "algorithm": "ML-DSA", "line": 12, "params": "ML-DSA-65"},
+  {"rule_id": "QR600", "algorithm": "MLKEM768X25519", "line": 13},
+  {"rule_id": "QR600", "algorithm": "X25519MLKEM768", "line": 15}
+]

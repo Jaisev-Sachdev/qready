@@ -1,0 +1,10 @@
+# runtime
+cryptography==46.0.3
+PyJWT[crypto]>=2.8,<3  # tokens
+paramiko == 5.1.0 ; python_version >= "3.9"
+-r other.txt
+--hash=sha256:deadbeef
+requests @ https://example.com/requests.whl
+pynacl
+jwcrypto==1.5.9 \
+    --hash=sha256:abc

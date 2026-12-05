@@ -1,0 +1,242 @@
+package html
+
+import (
+	"bytes"
+	"flag"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
+)
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+// stubRules keeps the golden file independent of rules.yaml text edits.
+var stubRules = map[string]*model.Rule{
+	"QR101": {ID: "QR101", Title: "Classical key agreement (ECDH / DH / X25519 / X448)", References: []string{"NIST IR 8547 (final, Oct 2026)", "FIPS 203 ML-KEM"}},
+	"QR201": {ID: "QR201", Title: "Classical signature (ECDSA / RSA / EdDSA / DSA)", References: []string{"NIST IR 8547 (final, Oct 2026)", "FIPS 204 ML-DSA", "NSA CNSA 2.0 advisory"}},
+	"QR200": {ID: "QR200", Title: "JWT / JOSE classical signature algorithm (short-lived)", References: []string{"FIPS 204 ML-DSA"}},
+	"QR301": {ID: "QR301", Title: "TLS key-exchange groups pinned to classical-only", References: []string{"Go issue 69985", "OpenSSL 3.5.0 release notes"}},
+	"QR401": {ID: "QR401", Title: "Crypto dependency below its first PQ-capable version"},
+}
+
+func TestMain(m *testing.M) {
+	ruleLookup = func(id string) *model.Rule { return stubRules[id] }
+	os.Exit(m.Run())
+}
+
+func render(t *testing.T, r *model.Result) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := Write(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+func TestGolden(t *testing.T) {
+	got := []byte(render(t, fixtureResult()))
+	path := filepath.Join("testdata", "report.html")
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("missing golden (run go test -update): %v", err)
+	}
+	want = bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))
+	if !bytes.Equal(got, want) {
+		t.Errorf("report differs from golden; run `go test ./internal/report/html/ -update` and review")
+	}
+}
+
+var (
+	externalAttr = regexp.MustCompile(`(?i)\b(src|href|action|data|poster|srcset)\s*=\s*["']?\s*(https?:|//|javascript:)`)
+	cssURL       = regexp.MustCompile(`(?i)url\(\s*['"]?\s*(https?:|//)`)
+)
+
+func TestSelfContained(t *testing.T) {
+	out := render(t, fixtureResult())
+	low := strings.ToLower(out)
+	for _, bad := range []string{"<script", "<link", "<img", "<iframe", "<object", "<embed", "@import", " onload=", " onclick="} {
+		if strings.Contains(low, bad) {
+			t.Errorf("report contains %q", bad)
+		}
+	}
+	if externalAttr.MatchString(out) {
+		t.Errorf("report references an external resource: %v", externalAttr.FindString(out))
+	}
+	if cssURL.MatchString(out) {
+		t.Error("CSS loads an external url()")
+	}
+	if !strings.Contains(out, "prefers-color-scheme: dark") || !strings.Contains(out, "@media print") {
+		t.Error("missing dark mode or print styles")
+	}
+}
+
+func TestAboveTheFold(t *testing.T) {
+	out := render(t, fixtureResult())
+	r := fixtureResult()
+	idx := func(s string) int {
+		i := strings.Index(out, s)
+		if i < 0 {
+			t.Fatalf("report missing %q", s)
+		}
+		return i
+	}
+	head := idx(htmlEscape(r.Score.Headline))
+	tiles := idx(`class="tile lvl-bad"`)
+	idx(`class="tile lvl-warn"`)
+	idx(`class="tile lvl-neutral"`)
+	score := idx("<b>71/100</b> (scoring v1)")
+	tl := idx(`class="timeline"`)
+	fixNow := idx(`id="fix-now"`)
+	if !(head < tiles && tiles < score && score < tl && tl < fixNow) {
+		t.Error("above-the-fold order should be headline, tiles, score, timeline, then findings")
+	}
+	for _, want := range []string{"2027-01-01", "2030", "2031-12-31", "2033", "2035", "NIST IR 8547", "CNSSP 15", "OMB M-26-15"} {
+		idx(want)
+	}
+	// HNDL finding present -> "Now" is marked.
+	if !strings.Contains(out, `<div class="tl marked"><span class="when">Now</span>`) {
+		t.Error("worst HNDL finding should mark 'Now' on the timeline")
+	}
+}
+
+func TestGroupsAndHidden(t *testing.T) {
+	out := render(t, fixtureResult())
+	sections := map[string]string{}
+	ids := []string{"fix-now", "plan", "info"}
+	for i, id := range ids {
+		start := strings.Index(out, `id="`+id+`"`)
+		end := len(out)
+		if i+1 < len(ids) {
+			end = strings.Index(out, `id="`+ids[i+1]+`"`)
+		}
+		sections[id] = out[start:end]
+	}
+	checks := []struct{ group, want string }{
+		{"fix-now", "internal/tlsconf/tls.go:41"},
+		{"fix-now", "internal/handshake/kex.go:42 (also 77)"},
+		{"fix-now", "release/sign.go:27"},
+		{"fix-now", "go.mod:9"},
+		{"plan", "auth/jwt.go:88"},
+		{"plan", "native/keys.c:19"},
+		{"info", "internal/pq/kem.go:12"},
+		{"info", "hybrid (overridden)"},
+		{"info", "internal/pki/issue.go:55"},
+	}
+	for _, c := range checks {
+		if !strings.Contains(sections[c.group], c.want) {
+			t.Errorf("group %s should contain %q", c.group, c.want)
+		}
+	}
+	if strings.Contains(out, "legacy/compat.go") {
+		t.Error("suppressed finding rendered")
+	}
+	if strings.Contains(out, "auth/jwt_test.go") {
+		t.Error("hidden test finding rendered")
+	}
+	if !strings.Contains(out, "1 more in tests, 1 suppressed") {
+		t.Error("hidden/suppressed counts missing")
+	}
+	// References come from the rule lookup.
+	if !strings.Contains(sections["fix-now"], "FIPS 203 ML-KEM") {
+		t.Error("rule references not rendered")
+	}
+}
+
+func TestProbeAndLimits(t *testing.T) {
+	out := render(t, fixtureResult())
+	for _, want := range []string{
+		"example.com:443", "Measured at the edge of Cloudflare", "origin leg is invisible",
+		"x25519mlkem768-only", "secp256r1mlkem768-only", "rejected", "SHA256-RSA", "(CA)",
+		"rust: 4 source file(s) not analysed", "1 of 10 analysed files used the lexical tier",
+		"PyNaCl", "TLS terminator", "2 file(s) skipped: binary.",
+		"github.com/golang-jwt/jwt/v5", "not in the library database",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("report missing %q", want)
+		}
+	}
+}
+
+func TestSignatureOnlyMarksDeadlines(t *testing.T) {
+	r := fixtureResult()
+	var keep []model.Finding
+	for _, f := range r.Findings {
+		if f.Exposure != model.ExposureHNDL {
+			keep = append(keep, f)
+		}
+	}
+	r.Findings = keep
+	out := render(t, r)
+	if !strings.Contains(out, "your signatures deprecated") || !strings.Contains(out, "your signatures disallowed") {
+		t.Error("classical signatures should mark 2030 and 2035")
+	}
+	if strings.Contains(out, `<div class="tl marked"><span class="when">Now</span>`) {
+		t.Error("'Now' must not be marked without HNDL findings")
+	}
+}
+
+func TestEmptyResult(t *testing.T) {
+	out := render(t, &model.Result{Target: model.Target{Name: "empty"}})
+	for _, want := range []string{"No verdict was generated", "Nothing in this group.", "No classical public-key exposure found"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("empty report missing %q", want)
+		}
+	}
+}
+
+func TestEscaping(t *testing.T) {
+	r := fixtureResult()
+	r.Findings[0].Loc.Snippet = `<script>alert("x")</script>`
+	out := render(t, r)
+	if strings.Contains(out, "<script>") {
+		t.Error("snippet not escaped")
+	}
+}
+
+// TestProductionRuleset renders with the real embedded rule set when it
+// loads (skipped while rules.yaml is invalid).
+func TestProductionRuleset(t *testing.T) {
+	set, err := ruleset.Load()
+	if err != nil {
+		t.Skipf("embedded rule set does not load: %v", err)
+	}
+	saved := ruleLookup
+	defer func() { ruleLookup = saved }()
+	ruleLookup = set.Rule
+	render(t, fixtureResult())
+}
+
+func htmlEscape(s string) string {
+	var b bytes.Buffer
+	for _, r := range s {
+		switch r {
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
+		case '&':
+			b.WriteString("&amp;")
+		case '\'':
+			b.WriteString("&#39;")
+		case '"':
+			b.WriteString("&#34;")
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}

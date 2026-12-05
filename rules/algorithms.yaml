@@ -1,0 +1,33 @@
+# Algorithm registry used for normalisation and the CycloneDX CBOM.
+# primitive values follow the CycloneDX 1.6 cryptoProperties enum.
+# classical_level: classical security bits for the default/typical parameter.
+# nist_quantum_level: 0 = none of the NIST PQ categories met.
+as_of: "2026-12-04"
+algorithms:
+  - {name: RSA,        family: RSA,     primitive: pke,        quantum: vulnerable, classical_level: 112, nist_quantum_level: 0}
+  - {name: ECDSA,      family: ECDSA,   primitive: signature,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0}
+  - {name: EC,         family: EC,      primitive: other,      quantum: vulnerable, classical_level: 128, nist_quantum_level: 0}
+  - {name: ECDH,       family: ECDH,    primitive: key-agree,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0}
+  - {name: DH,         family: FFDH,    primitive: key-agree,  quantum: vulnerable, classical_level: 112, nist_quantum_level: 0}
+  - {name: DSA,        family: DSA,     primitive: signature,  quantum: vulnerable, classical_level: 112, nist_quantum_level: 0}
+  - {name: X25519,     family: X25519,  primitive: key-agree,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0, curve: Curve25519}
+  - {name: X448,       family: X448,    primitive: key-agree,  quantum: vulnerable, classical_level: 224, nist_quantum_level: 0, curve: Curve448}
+  - {name: Ed25519,    family: EdDSA,   primitive: signature,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0, curve: Edwards25519}
+  - {name: Ed448,      family: EdDSA,   primitive: signature,  quantum: vulnerable, classical_level: 224, nist_quantum_level: 0, curve: Edwards448}
+  - {name: secp256k1,  family: ECDSA,   primitive: signature,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0, curve: secp256k1}
+  - {name: JWS,        family: JWS,     primitive: signature,  quantum: vulnerable, classical_level: 112, nist_quantum_level: 0}
+  - {name: SSH-key,    family: SSH,     primitive: signature,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0}
+  - {name: X.509,      family: X509,    primitive: signature,  quantum: vulnerable, classical_level: 112, nist_quantum_level: 0}
+  - {name: TLS-groups, family: TLS,     primitive: key-agree,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0}
+  - {name: TLS1.2,     family: TLS,     primitive: key-agree,  quantum: vulnerable, classical_level: 128, nist_quantum_level: 0}
+  - {name: Kyber,      family: Kyber,   primitive: kem,        quantum: prestandard, classical_level: 192, nist_quantum_level: 3}
+  - {name: Dilithium,  family: Dilithium, primitive: signature, quantum: prestandard, classical_level: 192, nist_quantum_level: 3}
+  - {name: ML-KEM,     family: ML-KEM,  primitive: kem,        quantum: pq,     classical_level: 192, nist_quantum_level: 3}
+  - {name: ML-DSA,     family: ML-DSA,  primitive: signature,  quantum: pq,     classical_level: 192, nist_quantum_level: 3}
+  - {name: SLH-DSA,    family: SLH-DSA, primitive: signature,  quantum: pq,     classical_level: 128, nist_quantum_level: 1}
+  - {name: X25519MLKEM768, family: ML-KEM, primitive: kem,    quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
+  - {name: SecP256r1MLKEM768, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
+  - {name: SecP384r1MLKEM1024, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 192, nist_quantum_level: 5}
+  - {name: MLKEM768X25519, family: ML-KEM, primitive: kem,    quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
+  - {name: mlkem768x25519-sha256, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
+  - {name: sntrup761x25519-sha512, family: NTRU-Prime, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 2}

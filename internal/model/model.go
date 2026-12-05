@@ -1,0 +1,388 @@
+// Package model holds the types shared by every qready package: findings,
+// rules, dependency records, probe results and the scan result itself.
+//
+// Contract for detectors: a detector fills RuleID, Algorithm, Params, Symbol,
+// Loc, Language, Tier and Confidence. The scan pipeline then copies Role,
+// Exposure, Status, Class and Fix from the rule definition (rules/rules.yaml)
+// unless the detector already set them, tags Context from the path, applies
+// suppressions, dedupes and computes the Fingerprint.
+package model
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+	"time"
+)
+
+// Role is what the public-key operation is used for.
+type Role string
+
+const (
+	RoleKEX      Role = "KEX"      // key exchange / key agreement / KEM
+	RoleSIG      Role = "SIG"      // signing or verification
+	RoleENC      Role = "ENC"      // public-key encryption / key transport
+	RoleIdentity Role = "IDENTITY" // key pair whose use is not resolved
+	RoleCert     Role = "CERT"     // X.509 certificates
+)
+
+// Exposure says which quantum threat applies.
+type Exposure string
+
+const (
+	ExposureHNDL    Exposure = "HNDL"    // harvest now, decrypt later
+	ExposureForgery Exposure = "FORGERY" // signature forgery once a CRQC exists
+	ExposureNone    Exposure = "NONE"
+)
+
+// Status is the quantum posture of the finding.
+type Status string
+
+const (
+	StatusVulnerable  Status = "VULNERABLE"
+	StatusPQReady     Status = "PQ_READY"
+	StatusHybrid      Status = "HYBRID"
+	StatusPrestandard Status = "PRESTANDARD"
+	StatusInfo        Status = "INFO"
+)
+
+// Confidence of a finding. AST findings with a resolved import are HIGH,
+// lexical (import-gated symbol match) findings are MEDIUM.
+type Confidence string
+
+const (
+	ConfHigh   Confidence = "HIGH"
+	ConfMedium Confidence = "MEDIUM"
+	ConfLow    Confidence = "LOW"
+)
+
+// Rank orders confidences so --min-confidence can filter.
+func (c Confidence) Rank() int {
+	switch c {
+	case ConfHigh:
+		return 3
+	case ConfMedium:
+		return 2
+	case ConfLow:
+		return 1
+	}
+	return 0
+}
+
+// Multiplier is the scoring weight for a confidence tier (scoring v1).
+func (c Confidence) Multiplier() float64 {
+	switch c {
+	case ConfHigh:
+		return 1.0
+	case ConfMedium:
+		return 0.5
+	}
+	return 0.25
+}
+
+// ParseConfidence accepts high|medium|low in any case.
+func ParseConfidence(s string) (Confidence, bool) {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case "HIGH":
+		return ConfHigh, true
+	case "MEDIUM":
+		return ConfMedium, true
+	case "LOW":
+		return ConfLow, true
+	}
+	return "", false
+}
+
+// Availability says whether a fix can be applied today.
+type Availability string
+
+const (
+	AvailNow            Availability = "now"
+	AvailLibraryUpgrade Availability = "library-upgrade"
+	AvailNoneYet        Availability = "none-yet"
+)
+
+// Context is where in the repository a finding lives.
+type Context string
+
+const (
+	CtxProd      Context = "prod"
+	CtxTest      Context = "test"
+	CtxVendor    Context = "vendor"
+	CtxGenerated Context = "generated"
+	CtxDocs      Context = "docs"
+)
+
+// Tier is the detection method.
+type Tier string
+
+const (
+	TierAST        Tier = "ast"
+	TierLexical    Tier = "lexical"
+	TierDependency Tier = "dependency"
+	TierPosture    Tier = "posture"
+	TierProbe      Tier = "probe"
+)
+
+// Penalty classes (scoring v1). Empty class means "never penalised".
+const (
+	ClassKEXClassical      = "kex-classical"
+	ClassTLSEndpointNoPQ   = "tls-endpoint-no-pq"
+	ClassTLSConfigDisables = "tls-config-disables-pq"
+	ClassSIGLongLived      = "sig-longlived"
+	ClassSIGShortLived     = "sig-shortlived"
+	ClassDependencyClassic = "dependency-classical"
+	ClassPrestandard       = "pre-standard"
+)
+
+// FixInfo describes the remediation.
+type FixInfo struct {
+	Availability Availability `json:"availability"`
+	Target       string       `json:"target,omitempty"`  // e.g. "ML-KEM-768 hybrid (X25519MLKEM768)"
+	Library      string       `json:"library,omitempty"` // e.g. "Go >= 1.24 crypto/tls"
+	Note         string       `json:"note,omitempty"`
+}
+
+// Location of a finding. File is slash-separated and relative to the scan
+// root (or a host:port for probe findings).
+type Location struct {
+	File      string `json:"file"`
+	StartLine int    `json:"start_line,omitempty"`
+	StartCol  int    `json:"start_col,omitempty"`
+	EndLine   int    `json:"end_line,omitempty"`
+	Snippet   string `json:"snippet,omitempty"`
+}
+
+// Finding is one normalised detection.
+type Finding struct {
+	RuleID      string     `json:"rule_id"`
+	Title       string     `json:"title"`
+	Message     string     `json:"message"`
+	Algorithm   string     `json:"algorithm"`
+	Params      string     `json:"params,omitempty"`
+	Symbol      string     `json:"symbol,omitempty"`
+	Role        Role       `json:"role"`
+	Exposure    Exposure   `json:"exposure"`
+	Status      Status     `json:"status"`
+	Confidence  Confidence `json:"confidence"`
+	Tier        Tier       `json:"tier"`
+	Class       string     `json:"class,omitempty"`
+	Fix         FixInfo    `json:"fix"`
+	Loc         Location   `json:"location"`
+	Lines       []int      `json:"lines,omitempty"` // every line this deduped finding occurs on
+	Context     Context    `json:"context"`
+	Language    string     `json:"language,omitempty"`
+	Fingerprint string     `json:"fingerprint"`
+
+	// Overridden marks a positive posture finding whose effect is cancelled
+	// elsewhere (e.g. Go hybrid default overridden by CurvePreferences).
+	Overridden bool `json:"overridden,omitempty"`
+
+	Suppressed     bool   `json:"suppressed,omitempty"`
+	SuppressReason string `json:"suppress_reason,omitempty"`
+
+	// Hidden is set by the pipeline when the finding is outside the default
+	// view (non-prod context without --include-tests, or below
+	// --min-confidence). Hidden findings are kept in JSON for counting.
+	Hidden       bool   `json:"hidden,omitempty"`
+	HiddenReason string `json:"hidden_reason,omitempty"`
+
+	// Baseline is "new" or "existing" when --baseline is used.
+	Baseline string `json:"baseline,omitempty"`
+}
+
+// ComputeFingerprint returns a stable hash that survives line moves: it is
+// based on the dedupe key, not on the line number.
+func (f *Finding) ComputeFingerprint() string {
+	h := sha256.Sum256([]byte(strings.Join([]string{
+		f.RuleID, f.Loc.File, string(f.Role), f.Algorithm, f.Symbol, f.Params,
+	}, "\x1f")))
+	return hex.EncodeToString(h[:12])
+}
+
+// DedupeKey is (file, rule, role, algorithm, symbol, params).
+func (f *Finding) DedupeKey() string {
+	return strings.Join([]string{f.Loc.File, f.RuleID, string(f.Role), f.Algorithm, f.Symbol, f.Params}, "\x1f")
+}
+
+// Penalisable reports whether the finding can contribute to the score.
+func (f *Finding) Penalisable() bool {
+	if f.Class == "" || f.Fix.Availability == AvailNoneYet {
+		return false
+	}
+	return f.Status == StatusVulnerable || f.Status == StatusPrestandard
+}
+
+// IsPositive reports a PQ or hybrid adoption finding.
+func (f *Finding) IsPositive() bool {
+	return f.Status == StatusPQReady || f.Status == StatusHybrid
+}
+
+// Rule is one entry of rules/rules.yaml.
+type Rule struct {
+	ID                     string                  `yaml:"id" json:"id"`
+	Name                   string                  `yaml:"name" json:"name"`
+	Title                  string                  `yaml:"title" json:"title"`
+	Role                   Role                    `yaml:"role" json:"role"`
+	Exposure               Exposure                `yaml:"exposure" json:"exposure"`
+	Status                 Status                  `yaml:"status" json:"status"`
+	Class                  string                  `yaml:"class" json:"class,omitempty"`
+	Availability           Availability            `yaml:"availability" json:"availability"`
+	AvailabilityByLanguage map[string]Availability `yaml:"availability_by_language" json:"availability_by_language,omitempty"`
+	Fix                    string                  `yaml:"fix" json:"fix"`
+	FixByLanguage          map[string]string       `yaml:"fix_by_language" json:"fix_by_language,omitempty"`
+	Help                   string                  `yaml:"help" json:"help"`
+	References             []string                `yaml:"references" json:"references,omitempty"`
+	Tags                   []string                `yaml:"tags" json:"tags,omitempty"`
+}
+
+// Dependency is one resolved package from a manifest or lockfile.
+type Dependency struct {
+	Ecosystem string `json:"ecosystem"` // go | pypi | maven | npm | cargo
+	Name      string `json:"name"`
+	Version   string `json:"version,omitempty"`
+	Manifest  string `json:"manifest"` // relative path
+	Line      int    `json:"line,omitempty"`
+	Direct    bool   `json:"direct"`
+	Dev       bool   `json:"dev,omitempty"`
+}
+
+// ProbeAttempt is one handshake of the TLS probe.
+type ProbeAttempt struct {
+	Name       string   `json:"name"`        // e.g. "x25519mlkem768-only"
+	Offered    []string `json:"offered"`     // groups offered
+	MaxVersion string   `json:"max_version"` // "TLS1.3" / "TLS1.2"
+	OK         bool     `json:"ok"`          // handshake succeeded
+	Version    string   `json:"version,omitempty"`
+	Group      string   `json:"group,omitempty"` // negotiated group
+	Cipher     string   `json:"cipher,omitempty"`
+	Error      string   `json:"error,omitempty"`
+	Millis     int64    `json:"millis"`
+}
+
+// ProbeCert summarises one certificate of the presented chain.
+type ProbeCert struct {
+	Subject      string    `json:"subject"`
+	Issuer       string    `json:"issuer"`
+	KeyAlgorithm string    `json:"key_algorithm"` // RSA / ECDSA / Ed25519 / ML-DSA
+	KeyParams    string    `json:"key_params"`    // 2048 / P-256
+	SigAlgorithm string    `json:"signature_algorithm"`
+	NotBefore    time.Time `json:"not_before"`
+	NotAfter     time.Time `json:"not_after"`
+	IsCA         bool      `json:"is_ca"`
+}
+
+// ProbeResult is the full output of `qready tls host`.
+type ProbeResult struct {
+	Target       string         `json:"target"` // host:port
+	ServerName   string         `json:"server_name"`
+	Address      string         `json:"address,omitempty"`
+	Attempts     []ProbeAttempt `json:"attempts"`
+	TLS13        bool           `json:"tls13"`
+	TLS12        bool           `json:"tls12"`
+	HybridPQ     bool           `json:"hybrid_pq"`             // accepts at least one hybrid ML-KEM group
+	AcceptedPQ   []string       `json:"accepted_pq,omitempty"` // PQ groups accepted when offered alone
+	RejectedPQ   []string       `json:"rejected_pq,omitempty"` // PQ groups rejected when offered alone
+	Preferred    string         `json:"preferred,omitempty"`   // group chosen from Go's default offer
+	Chain        []ProbeCert    `json:"chain,omitempty"`
+	ChainTrusted bool           `json:"chain_trusted"`
+	TrustError   string         `json:"trust_error,omitempty"`
+	CDN          string         `json:"cdn,omitempty"` // heuristic name, e.g. "Cloudflare"
+	CDNEvidence  string         `json:"cdn_evidence,omitempty"`
+	Scope        string         `json:"scope"` // "edge" | "origin unknown" | "direct"
+	Connections  int            `json:"connections"`
+	Notes        []string       `json:"notes,omitempty"`
+}
+
+// Verdict is one of the three sub-verdicts.
+type Verdict struct {
+	State  string `json:"state"`  // e.g. "protected", "at risk", "plan", "ok"
+	Reason string `json:"reason"` // one line of why
+	Level  string `json:"level"`  // good | warn | bad | neutral (drives colour)
+}
+
+// PenaltyLine explains one class's contribution to the score.
+type PenaltyLine struct {
+	Class      string  `json:"class"`
+	Weight     float64 `json:"weight"`
+	Sites      int     `json:"sites"`
+	Multiplier float64 `json:"confidence_multiplier"`
+	Penalty    float64 `json:"penalty"`
+}
+
+// CreditLine explains one credit.
+type CreditLine struct {
+	Reason string  `json:"reason"`
+	Points float64 `json:"points"`
+}
+
+// ScoreResult is the scoring v1 output.
+type ScoreResult struct {
+	Version    string        `json:"version"`
+	Score      int           `json:"score"`
+	KEX        Verdict       `json:"kex"`
+	SIG        Verdict       `json:"signatures"`
+	Visibility Verdict       `json:"visibility"`
+	Headline   string        `json:"headline"`
+	Penalties  []PenaltyLine `json:"penalties"`
+	Credits    []CreditLine  `json:"credits"`
+}
+
+// Stats summarises what was scanned.
+type Stats struct {
+	FilesSeen       int            `json:"files_seen"`
+	FilesAnalysed   int            `json:"files_analysed"`
+	ByLanguage      map[string]int `json:"by_language"` // analysed files per language
+	TierFiles       map[string]int `json:"tier_files"`  // analysed files per tier (ast/lexical)
+	Uncovered       map[string]int `json:"uncovered"`   // source files in languages without a source tier
+	Omitted         map[string]int `json:"omitted"`     // findings hidden by context (test/vendor/...)
+	Suppressed      int            `json:"suppressed"`
+	BelowConfidence int            `json:"below_confidence"`
+	Skipped         map[string]int `json:"skipped"` // reason -> count (binary, too-large, symlink...)
+}
+
+// Target describes what was scanned.
+type Target struct {
+	Path   string `json:"path"`
+	Name   string `json:"name"`
+	GitURL string `json:"git_url,omitempty"`
+	GitSHA string `json:"git_sha,omitempty"`
+}
+
+// ToolInfo identifies the scanner build.
+type ToolInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// SchemaVersion of the JSON output.
+const SchemaVersion = "1"
+
+// Result is the full output of a scan.
+type Result struct {
+	SchemaVersion  string        `json:"schema_version"`
+	Tool           ToolInfo      `json:"tool"`
+	ScoringVersion string        `json:"scoring_version"`
+	RulesAsOf      string        `json:"rules_as_of"`
+	LibsAsOf       string        `json:"libs_as_of"`
+	ScanTime       time.Time     `json:"scan_time"`
+	Target         Target        `json:"target"`
+	Score          ScoreResult   `json:"score"`
+	Findings       []Finding     `json:"findings"`
+	Dependencies   []Dependency  `json:"dependencies"`
+	Probes         []ProbeResult `json:"probes,omitempty"`
+	Stats          Stats         `json:"stats"`
+	Notices        []string      `json:"notices,omitempty"`
+}
+
+// Visible returns the findings in the default view: not hidden, not suppressed.
+func (r *Result) Visible() []Finding {
+	out := make([]Finding, 0, len(r.Findings))
+	for _, f := range r.Findings {
+		if f.Suppressed || f.Hidden {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}

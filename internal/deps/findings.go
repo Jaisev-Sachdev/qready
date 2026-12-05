@@ -1,0 +1,191 @@
+package deps
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+)
+
+// Language of each ecosystem, so rule *_by_language overrides apply.
+func langFor(eco string) string {
+	switch eco {
+	case EcoGo:
+		return "go"
+	case EcoNPM:
+		return "javascript"
+	case EcoPyPI:
+		return "python"
+	case EcoMaven:
+		return "java"
+	case EcoCargo:
+		return "rust"
+	}
+	return ""
+}
+
+// recordsDirectness reports manifests that say whether a dep is direct.
+func recordsDirectness(rel string) bool {
+	switch base := path.Base(rel); {
+	case base == "go.mod", base == "package.json", base == "package-lock.json", base == "pom.xml",
+		strings.HasPrefix(base, "requirements"):
+		return true
+	}
+	return false
+}
+
+func depRank(d model.Dependency) int {
+	r := 0
+	if IsLockfile(d.Manifest) && d.Version != "" {
+		r += 8
+	}
+	if d.Direct {
+		r += 4
+	}
+	if IsExactVersion(d.Version) {
+		r += 2
+	}
+	if d.Version != "" {
+		r++
+	}
+	return r
+}
+
+// Findings maps dependencies to QR400-QR403 findings: one per known crypto
+// library per (manifest directory, ecosystem, name). The lockfile's exact
+// version is preferred over a manifest range. Only exact versions can
+// prove "below the first PQ-capable release" with HIGH confidence.
+func Findings(all []model.Dependency, db *DB) []model.Finding {
+	if db == nil {
+		db = DefaultDB()
+	}
+	type group struct {
+		lib  *Lib
+		deps []model.Dependency
+	}
+	groups := map[string]*group{}
+	var keys []string
+	for _, d := range all {
+		lib := db.Lookup(d.Ecosystem, d.Name)
+		if lib == nil {
+			continue
+		}
+		k := path.Dir(d.Manifest) + "\x00" + d.Ecosystem + "\x00" + normName(d.Ecosystem, d.Name)
+		g, ok := groups[k]
+		if !ok {
+			g = &group{lib: lib}
+			groups[k] = g
+			keys = append(keys, k)
+		}
+		g.deps = append(g.deps, d)
+	}
+
+	var out []model.Finding
+	for _, k := range keys {
+		g := groups[k]
+		best := g.deps[0]
+		direct, allDev, directKnown := false, true, false
+		for _, d := range g.deps {
+			if depRank(d) > depRank(best) {
+				best = d
+			}
+			direct = direct || d.Direct
+			allDev = allDev && d.Dev
+			directKnown = directKnown || recordsDirectness(d.Manifest)
+		}
+		out = append(out, finding(g.lib, best, direct, allDev, directKnown))
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Loc.File != b.Loc.File {
+			return a.Loc.File < b.Loc.File
+		}
+		if a.Loc.StartLine != b.Loc.StartLine {
+			return a.Loc.StartLine < b.Loc.StartLine
+		}
+		return a.Symbol < b.Symbol
+	})
+	return out
+}
+
+func finding(lib *Lib, d model.Dependency, direct, dev, directKnown bool) model.Finding {
+	ver := d.Version
+	exact := ver != "" && (IsExactVersion(ver) || IsLockfile(d.Manifest))
+	f := model.Finding{
+		Symbol:   d.Ecosystem + ":" + d.Name,
+		Params:   ver,
+		Tier:     model.TierDependency,
+		Language: langFor(d.Ecosystem),
+		Loc:      model.Location{File: d.Manifest, StartLine: d.Line, EndLine: d.Line},
+	}
+	if d.Line > 0 {
+		f.Loc.StartCol = 1
+	}
+	if dev {
+		f.Context = model.CtxTest
+	}
+	conf := model.ConfMedium
+	if exact {
+		conf = model.ConfHigh
+	}
+	f.Confidence = conf
+
+	classical := strings.Join(lib.Classical, "/")
+	pqAlgs := strings.Join(lib.PQAlgorithms, "/")
+	shown := d.Name
+	if ver != "" {
+		shown += " " + ver
+	}
+	suffix := ""
+	if directKnown && !direct {
+		suffix = " [transitive]"
+	}
+
+	switch lib.PQ {
+	case PQLibrary:
+		f.RuleID, f.Algorithm = "QR403", pqAlgs
+		f.Message = fmt.Sprintf("depends on post-quantum library %s (%s)%s", shown, pqAlgs, suffix)
+	case PQNone:
+		f.RuleID, f.Algorithm = "QR400", classical
+		f.Message = fmt.Sprintf("depends on %s (%s); no PQ-capable release known%s", shown, classical, suffix)
+	default: // capable
+		f.Algorithm = classical
+		switch {
+		case lib.PQSince == "":
+			f.RuleID, f.Confidence = "QR402", model.ConfLow
+			f.Algorithm = pqAlgs
+			f.Message = fmt.Sprintf("depends on %s (%s); a PQ-capable release exists (%s) but the first such version is not verified%s",
+				shown, classical, pqAlgs, suffix)
+		case ver == "":
+			f.RuleID, f.Confidence = "QR402", model.ConfLow
+			f.Algorithm = pqAlgs
+			f.Message = fmt.Sprintf("depends on %s (%s); version not resolved, %s available from %s%s",
+				d.Name, classical, pqAlgs, lib.PQSince, suffix)
+		case exact && CompareVersions(ver, lib.PQSince) < 0:
+			f.RuleID = "QR401"
+			f.Message = fmt.Sprintf("depends on %s (%s); %s available from %s%s", shown, classical, pqAlgs, lib.PQSince, suffix)
+			f.Fix.Library = fmt.Sprintf("%s >= %s", d.Name, lib.PQSince)
+		case exact:
+			f.RuleID, f.Algorithm = "QR402", pqAlgs
+			f.Message = fmt.Sprintf("depends on %s: %s available in this version (since %s)%s", shown, pqAlgs, lib.PQSince, suffix)
+		default: // a range: compare its floor
+			floor := FloorVersion(ver)
+			if floor != "" && CompareVersions(floor, lib.PQSince) >= 0 {
+				f.RuleID, f.Algorithm = "QR402", pqAlgs
+				f.Message = fmt.Sprintf("depends on %s: declared range allows only PQ-capable releases (%s since %s)%s",
+					shown, pqAlgs, lib.PQSince, suffix)
+			} else {
+				f.RuleID = "QR401"
+				f.Message = fmt.Sprintf("depends on %s (%s): declared range is not locked and may resolve below %s, the first release with %s%s",
+					shown, classical, lib.PQSince, pqAlgs, suffix)
+				f.Fix.Library = fmt.Sprintf("%s >= %s", d.Name, lib.PQSince)
+			}
+		}
+	}
+	if lib.PQNote != "" {
+		f.Fix.Note = lib.PQNote
+	}
+	return f
+}

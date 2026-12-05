@@ -1,0 +1,249 @@
+package deps
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
+)
+
+func TestDefaultDBIntegrity(t *testing.T) {
+	db := DefaultDB()
+	if db.AsOf() == "" {
+		t.Fatal("libs.yaml: missing as_of")
+	}
+	if n := len(db.Libs()); n < 50 {
+		t.Errorf("libs.yaml: %d entries, want >= 50", n)
+	}
+	algs := ruleset.Default().Algorithms
+	for _, l := range db.Libs() {
+		// Honesty rule: a pq_since version must have been checked.
+		if l.PQSince != "" && !l.Verified {
+			t.Errorf("%s: pq_since %q set but verified: false", l.Name, l.PQSince)
+		}
+		if l.URL == "" {
+			t.Errorf("%s: no citation url", l.Name)
+		}
+		if l.PQ != PQNone && len(l.PQAlgorithms) == 0 {
+			t.Errorf("%s: pq %s but no pq_algorithms", l.Name, l.PQ)
+		}
+		for _, a := range append(append([]string{}, l.Classical...), l.PQAlgorithms...) {
+			if _, ok := algs[a]; !ok {
+				t.Errorf("%s: algorithm %q not in rules/algorithms.yaml", l.Name, a)
+			}
+		}
+	}
+	for _, id := range []string{"QR400", "QR401", "QR402", "QR403"} {
+		if ruleset.Default().Rule(id) == nil {
+			t.Errorf("rule %s missing from rules.yaml", id)
+		}
+	}
+}
+
+func TestLoadDBValidation(t *testing.T) {
+	bad := []string{
+		"as_of: x\nlibs:\n  - {ecosystem: rubygems, name: a, pq: none, url: u}\n",
+		"as_of: x\nlibs:\n  - {ecosystem: npm, name: a, pq: maybe, url: u}\n",
+		"as_of: x\nlibs:\n  - {ecosystem: npm, name: a, pq: none, pq_since: '1.0', url: u}\n",
+		"as_of: x\nlibs:\n  - {ecosystem: npm, name: a, pq: none, url: u}\n  - {ecosystem: npm, name: A, pq: none, url: u}\n",
+		"as_of: x\nlibs:\n  - {ecosystem: npm, name: a, pq: none, url: u, typo: 1}\n",
+	}
+	for _, b := range bad {
+		if _, err := LoadDB([]byte(b)); err == nil {
+			t.Errorf("LoadDB accepted invalid input:\n%s", b)
+		}
+	}
+}
+
+func TestLookup(t *testing.T) {
+	db := DefaultDB()
+	for _, c := range []struct{ eco, name, want string }{
+		{EcoGo, "github.com/golang-jwt/jwt/v4", "github.com/golang-jwt/jwt/v5"},
+		{EcoPyPI, "PyNaCl", "pynacl"},
+		{EcoPyPI, "pycryptodomex", "pycryptodome"},
+		{EcoCargo, "pqcrypto-mlkem", "pqcrypto"},
+		{EcoCargo, "aws_lc_rs", "aws-lc-rs"},
+		{EcoMaven, "org.bouncycastle:bcprov-jdk15on", "org.bouncycastle:bcprov-jdk18on"},
+		{EcoNPM, "@noble/post-quantum", "@noble/post-quantum"},
+	} {
+		l := db.Lookup(c.eco, c.name)
+		if l == nil || l.Name != c.want {
+			t.Errorf("Lookup(%s, %s) = %v, want %s", c.eco, c.name, l, c.want)
+		}
+	}
+	if db.Lookup(EcoNPM, "left-pad") != nil {
+		t.Error("left-pad should not match")
+	}
+}
+
+type wantF struct {
+	rule string
+	conf model.Confidence
+	ctx  model.Context
+	file string
+	line int
+}
+
+func findingsFor(t *testing.T, rels ...string) map[string]model.Finding {
+	t.Helper()
+	var all []model.Dependency
+	for _, r := range rels {
+		all = append(all, parseFixture(t, r)...)
+	}
+	out := map[string]model.Finding{}
+	for _, f := range Findings(all, nil) {
+		if _, dup := out[f.Symbol]; dup {
+			t.Errorf("duplicate finding for %s", f.Symbol)
+		}
+		out[f.Symbol] = f
+		if f.Tier != model.TierDependency {
+			t.Errorf("%s: tier %s", f.Symbol, f.Tier)
+		}
+		if f.Message == "" || f.Algorithm == "" {
+			t.Errorf("%s: empty message/algorithm: %+v", f.Symbol, f)
+		}
+	}
+	return out
+}
+
+func expect(t *testing.T, got map[string]model.Finding, want map[string]wantF) {
+	t.Helper()
+	for sym, w := range want {
+		f, ok := got[sym]
+		if !ok {
+			t.Errorf("missing finding for %s", sym)
+			continue
+		}
+		if f.RuleID != w.rule || f.Confidence != w.conf || f.Context != w.ctx {
+			t.Errorf("%s: got %s/%s/ctx=%q, want %s/%s/ctx=%q (%s)", sym, f.RuleID, f.Confidence, f.Context, w.rule, w.conf, w.ctx, f.Message)
+		}
+		if w.file != "" && (f.Loc.File != w.file || f.Loc.StartLine != w.line) {
+			t.Errorf("%s: at %s:%d, want %s:%d", sym, f.Loc.File, f.Loc.StartLine, w.file, w.line)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("got %d findings, want %d", len(got), len(want))
+	}
+}
+
+func TestFindingsGo(t *testing.T) {
+	got := findingsFor(t, "gomod/go.mod")
+	expect(t, got, map[string]wantF{
+		"go:github.com/golang-jwt/jwt/v5": {"QR400", model.ConfHigh, "", "gomod/go.mod", 6},
+		"go:golang.org/x/crypto":          {"QR401", model.ConfHigh, "", "gomod/go.mod", 7},
+		"go:github.com/cloudflare/circl":  {"QR402", model.ConfHigh, "", "gomod/go.mod", 8},
+		"go:filippo.io/age":               {"QR401", model.ConfHigh, "", "gomod/go.mod", 11},
+	})
+	if f := got["go:golang.org/x/crypto"]; f.Fix.Library != "golang.org/x/crypto >= v0.38.0" {
+		t.Errorf("x/crypto fix library = %q", f.Fix.Library)
+	}
+	if !strings.Contains(got["go:github.com/cloudflare/circl"].Message, "[transitive]") {
+		t.Errorf("circl should be marked transitive: %s", got["go:github.com/cloudflare/circl"].Message)
+	}
+}
+
+// package.json + package-lock.json in one directory: one finding per
+// library, located on the lockfile's hoisted entry.
+func TestFindingsNPMLockfilePreferred(t *testing.T) {
+	got := findingsFor(t, "npm/package.json", "npm/package-lock.json")
+	expect(t, got, map[string]wantF{
+		"npm:jose":                {"QR401", model.ConfHigh, "", "npm/package-lock.json", 18},
+		"npm:jsonwebtoken":        {"QR400", model.ConfHigh, "", "npm/package-lock.json", 22},
+		"npm:tweetnacl":           {"QR400", model.ConfHigh, model.CtxTest, "npm/package-lock.json", 28},
+		"npm:@noble/post-quantum": {"QR403", model.ConfHigh, "", "npm/package-lock.json", 32},
+	})
+	if p := got["npm:jose"].Params; p != "5.9.6" {
+		t.Errorf("jose version %q, want hoisted 5.9.6", p)
+	}
+}
+
+func TestFindingsManifestOnlyRange(t *testing.T) {
+	got := findingsFor(t, "npm/package.json")
+	// ^5.9.0 floor is below jose 6.1.0 (first ML-DSA release): not locked, so MEDIUM.
+	if f := got["npm:jose"]; f.RuleID != "QR401" || f.Confidence != model.ConfMedium {
+		t.Errorf("jose range: %s/%s %s", f.RuleID, f.Confidence, f.Message)
+	}
+	deps := []model.Dependency{{Ecosystem: EcoNPM, Name: "jose", Version: "^6.2.0", Manifest: "package.json", Direct: true}}
+	if f := Findings(deps, nil)[0]; f.RuleID != "QR402" || f.Confidence != model.ConfMedium {
+		t.Errorf("jose ^6.2.0: %s/%s", f.RuleID, f.Confidence)
+	}
+}
+
+func TestFindingsPython(t *testing.T) {
+	got := findingsFor(t, "py/requirements.txt")
+	expect(t, got, map[string]wantF{
+		"pypi:cryptography": {"QR401", model.ConfHigh, "", "py/requirements.txt", 2},
+		"pypi:pyjwt":        {"QR400", model.ConfMedium, "", "py/requirements.txt", 3},
+		"pypi:paramiko":     {"QR402", model.ConfHigh, "", "py/requirements.txt", 4},
+		"pypi:pynacl":       {"QR400", model.ConfMedium, "", "py/requirements.txt", 8},
+		"pypi:jwcrypto":     {"QR402", model.ConfHigh, "", "py/requirements.txt", 9},
+	})
+	got = findingsFor(t, "poetry/poetry.lock", "uv/uv.lock")
+	expect(t, got, map[string]wantF{
+		"pypi:cryptography": {"QR402", model.ConfHigh, "", "poetry/poetry.lock", 3},
+		"pypi:pynacl":       {"QR400", model.ConfHigh, model.CtxTest, "poetry/poetry.lock", 16},
+		"pypi:asyncssh":     {"QR401", model.ConfHigh, "", "uv/uv.lock", 13},
+	})
+}
+
+func TestFindingsMaven(t *testing.T) {
+	got := findingsFor(t, "maven/pom.xml")
+	expect(t, got, map[string]wantF{
+		"maven:org.bouncycastle:bcprov-jdk18on": {"QR401", model.ConfHigh, "", "maven/pom.xml", 23},
+		"maven:io.jsonwebtoken:jjwt-api":        {"QR400", model.ConfHigh, "", "maven/pom.xml", 28},
+		"maven:com.nimbusds:nimbus-jose-jwt":    {"QR400", model.ConfHigh, "", "maven/pom.xml", 15},
+		"maven:org.bouncycastle:bctls-jdk18on":  {"QR402", model.ConfLow, model.CtxTest, "maven/pom.xml", 37},
+	})
+	got = findingsFor(t, "gradle/gradle.lockfile")
+	expect(t, got, map[string]wantF{
+		"maven:com.github.mwiede:jsch":          {"QR401", model.ConfHigh, "", "gradle/gradle.lockfile", 4},
+		"maven:org.bouncycastle:bcprov-jdk18on": {"QR402", model.ConfHigh, "", "gradle/gradle.lockfile", 5},
+	})
+}
+
+func TestFindingsCargo(t *testing.T) {
+	got := findingsFor(t, "cargo/Cargo.lock")
+	expect(t, got, map[string]wantF{
+		"cargo:aws-lc-rs":      {"QR402", model.ConfHigh, "", "cargo/Cargo.lock", 5},
+		"cargo:ring":           {"QR400", model.ConfHigh, "", "cargo/Cargo.lock", 14},
+		"cargo:rustls":         {"QR402", model.ConfHigh, "", "cargo/Cargo.lock", 19},
+		"cargo:pqcrypto-mlkem": {"QR403", model.ConfHigh, "", "cargo/Cargo.lock", 28},
+	})
+}
+
+// The same library in two directories (monorepo) gives two findings; the
+// same library twice in one lockfile gives one.
+func TestFindingsDedupe(t *testing.T) {
+	deps := []model.Dependency{
+		{Ecosystem: EcoNPM, Name: "elliptic", Version: "6.5.4", Manifest: "a/package-lock.json", Line: 3},
+		{Ecosystem: EcoNPM, Name: "elliptic", Version: "6.6.1", Manifest: "a/package-lock.json", Line: 9, Direct: true},
+		{Ecosystem: EcoNPM, Name: "elliptic", Version: "6.5.4", Manifest: "b/package-lock.json", Line: 3},
+	}
+	fs := Findings(deps, nil)
+	if len(fs) != 2 {
+		t.Fatalf("got %d findings, want 2: %+v", len(fs), fs)
+	}
+	if fs[0].Loc.File != "a/package-lock.json" || fs[0].Params != "6.6.1" || fs[0].Loc.StartLine != 9 {
+		t.Errorf("a/: want the direct 6.6.1 entry, got %+v", fs[0])
+	}
+	if fs[1].Loc.File != "b/package-lock.json" {
+		t.Errorf("b/: got %+v", fs[1])
+	}
+}
+
+func TestFindingsRuleMetadataApplies(t *testing.T) {
+	rs := ruleset.Default()
+	for _, f := range findingsFor(t, "gomod/go.mod", "cargo/Cargo.lock", "maven/pom.xml") {
+		f := f
+		if err := rs.Apply(&f); err != nil {
+			t.Errorf("%s: %v", f.Symbol, err)
+		}
+		if f.RuleID == "QR401" && !f.Penalisable() {
+			t.Errorf("%s: QR401 should be penalisable after Apply: %+v", f.Symbol, f)
+		}
+		if f.RuleID != "QR401" && f.Penalisable() {
+			t.Errorf("%s: %s should not be penalisable", f.Symbol, f.RuleID)
+		}
+	}
+}

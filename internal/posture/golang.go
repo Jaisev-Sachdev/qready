@@ -1,0 +1,254 @@
+// Package posture resolves effective defaults: what a program's TLS/SSH
+// will actually negotiate given its toolchain and library versions, rather
+// than which algorithm names appear in the code.
+package posture
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+
+	"golang.org/x/mod/modfile"
+
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+)
+
+// GoModule is one parsed go.mod.
+type GoModule struct {
+	Rel         string // path of go.mod
+	Dir         string // module directory ("" = scan root)
+	Context     model.Context
+	GoVersion   string
+	GoLine      int
+	Toolchain   string
+	Godebug     map[string]string
+	GodebugLine map[string]int
+}
+
+// GoFile carries the per-file facts the resolver needs.
+type GoFile struct {
+	Rel     string
+	Context model.Context
+	Imports []string
+	GoDebug map[string]string
+}
+
+// ParseGoMod parses a go.mod leniently.
+func ParseGoMod(rel string, src []byte) (*GoModule, error) {
+	mf, err := modfile.ParseLax(rel, src, nil)
+	if err != nil {
+		return nil, err
+	}
+	m := &GoModule{Rel: rel, Dir: path.Dir(rel), Godebug: map[string]string{}, GodebugLine: map[string]int{}}
+	if m.Dir == "." {
+		m.Dir = ""
+	}
+	if mf.Go != nil {
+		m.GoVersion = mf.Go.Version
+		if mf.Go.Syntax != nil {
+			m.GoLine = mf.Go.Syntax.Start.Line
+		}
+	}
+	// ParseLax drops toolchain and godebug (main-module-only directives), so
+	// read them from the raw syntax tree.
+	directive := func(verb string, l *modfile.Line, args []string) {
+		switch verb {
+		case "toolchain":
+			if len(args) == 1 {
+				m.Toolchain = args[0]
+			}
+		case "godebug":
+			if len(args) == 1 {
+				if k, v, ok := strings.Cut(args[0], "="); ok {
+					m.Godebug[k] = v
+					m.GodebugLine[k] = l.Start.Line
+				}
+			}
+		}
+	}
+	if mf.Syntax != nil {
+		for _, st := range mf.Syntax.Stmt {
+			switch x := st.(type) {
+			case *modfile.Line:
+				if len(x.Token) > 0 {
+					directive(x.Token[0], x, x.Token[1:])
+				}
+			case *modfile.LineBlock:
+				if len(x.Token) > 0 {
+					for _, l := range x.Line {
+						directive(x.Token[0], l, l.Token)
+					}
+				}
+			}
+		}
+	}
+	return m, nil
+}
+
+// GoMinor returns the minor version of a Go version string ("1.24.1" → 24),
+// or -1 when unparseable.
+func GoMinor(v string) int {
+	v = strings.TrimPrefix(v, "go")
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 || parts[0] != "1" {
+		return -1
+	}
+	mi := parts[1]
+	for i, c := range mi {
+		if c < '0' || c > '9' {
+			mi = mi[:i]
+			break
+		}
+	}
+	n, err := strconv.Atoi(mi)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// Packages that terminate or originate TLS through crypto/tls.
+var indirectTLS = []string{
+	"net/http", "net/smtp", "google.golang.org/grpc/credentials", "github.com/quic-go/quic-go",
+	"github.com/gorilla/websocket", "nhooyr.io/websocket", "github.com/coder/websocket",
+	"golang.org/x/net/http2", "github.com/valyala/fasthttp",
+}
+
+// owner returns the module whose directory is the deepest prefix of rel.
+func owner(mods []*GoModule, rel string) *GoModule {
+	var best *GoModule
+	for _, m := range mods {
+		if m.Dir == "" || rel == m.Dir || strings.HasPrefix(rel, m.Dir+"/") {
+			if best == nil || len(m.Dir) > len(best.Dir) {
+				best = m
+			}
+		}
+	}
+	return best
+}
+
+// Go resolves the effective crypto/tls key-exchange default per module.
+// findings are the detector findings (used to see QR301/QR302/QR304).
+func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Finding {
+	type state struct {
+		direct, indirect bool
+		directVia        string
+		disabledAt       []string
+		overriddenAt     []string
+	}
+	st := map[*GoModule]*state{}
+	get := func(m *GoModule) *state {
+		if st[m] == nil {
+			st[m] = &state{}
+		}
+		return st[m]
+	}
+	for _, f := range files {
+		if f.Context != model.CtxProd {
+			continue
+		}
+		m := owner(mods, f.Rel)
+		if m == nil {
+			continue
+		}
+		s := get(m)
+		for _, imp := range f.Imports {
+			if imp == "crypto/tls" {
+				s.direct = true
+			}
+			for _, it := range indirectTLS {
+				if imp == it || strings.HasPrefix(imp, it+"/") {
+					s.indirect = true
+					if s.directVia == "" {
+						s.directVia = imp
+					}
+				}
+			}
+		}
+		if f.GoDebug["tlsmlkem"] == "0" {
+			s.disabledAt = append(s.disabledAt, f.Rel)
+		}
+	}
+	for _, f := range findings {
+		if f.Context != model.CtxProd || f.Suppressed {
+			continue
+		}
+		// Only Go code can change the Go TLS default; a pin in a TypeScript or
+		// C file in the same tree is a different stack.
+		if !strings.HasSuffix(f.Loc.File, ".go") && path.Base(f.Loc.File) != "go.mod" {
+			continue
+		}
+		m := owner(mods, f.Loc.File)
+		if m == nil {
+			continue
+		}
+		loc := fmt.Sprintf("%s:%d", f.Loc.File, f.Loc.StartLine)
+		switch f.RuleID {
+		case "QR302":
+			get(m).disabledAt = append(get(m).disabledAt, loc)
+		case "QR301", "QR304":
+			get(m).overriddenAt = append(get(m).overriddenAt, loc)
+		}
+	}
+
+	var out []model.Finding
+	for _, m := range mods {
+		s := st[m]
+		if s == nil || (!s.direct && !s.indirect) || m.GoVersion == "" {
+			continue
+		}
+		conf := model.ConfHigh
+		via := "crypto/tls"
+		if !s.direct {
+			conf = model.ConfMedium
+			via = s.directVia
+		}
+		minor := GoMinor(m.GoVersion)
+		if minor < 0 {
+			continue
+		}
+		f := model.Finding{
+			Symbol:     "go directive",
+			Tier:       model.TierPosture,
+			Confidence: conf,
+			Language:   "go",
+			Context:    m.Context,
+			Params:     "go " + m.GoVersion,
+			Loc:        model.Location{File: m.Rel, StartLine: m.GoLine, EndLine: m.GoLine, Snippet: "go " + m.GoVersion},
+		}
+		if v, ok := m.Godebug["tlsmlkem"]; ok && v == "0" {
+			s.disabledAt = append(s.disabledAt, fmt.Sprintf("%s:%d (godebug block)", m.Rel, m.GodebugLine["tlsmlkem"]))
+		}
+		switch {
+		case minor >= 24:
+			f.RuleID = "QR500"
+			f.Algorithm = "X25519MLKEM768"
+			groups := "X25519MLKEM768"
+			if minor >= 26 {
+				groups += ", SecP256r1MLKEM768 and SecP384r1MLKEM1024"
+			}
+			f.Message = fmt.Sprintf("go %s → TLS (via %s) offers %s by default where CurvePreferences is nil", m.GoVersion, via, groups)
+			// The causes (QR301/QR302/QR304) carry the penalty; this finding
+			// records the effect and loses its credit.
+			if len(s.disabledAt) > 0 {
+				sort.Strings(s.disabledAt)
+				f.Overridden = true
+				f.Message += "; disabled by tlsmlkem=0 at " + strings.Join(s.disabledAt, ", ")
+			}
+			if len(s.overriddenAt) > 0 {
+				sort.Strings(s.overriddenAt)
+				f.Overridden = true
+				f.Message += "; default overridden at " + strings.Join(s.overriddenAt, ", ")
+			}
+		default:
+			f.RuleID = "QR501"
+			f.Algorithm = "TLS-groups"
+			f.Message = fmt.Sprintf("go %s directive → TLS (via %s) does not offer hybrid ML-KEM by default; bumping to go 1.24+ enables X25519MLKEM768 (free upgrade)", m.GoVersion, via)
+		}
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Loc.File < out[j].Loc.File })
+	return out
+}

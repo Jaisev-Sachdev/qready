@@ -1,0 +1,543 @@
+# qready lexical tier rules (C/C++, JS/TS; Python/Java fallback when the
+# tree-sitter AST tier is not compiled in). Data, not code.
+#
+# Each group applies to `langs` and fires only if one of its `gate` regexes
+# (an #include / import / require) appears in the same file. Matching runs on
+# comment-stripped source; a match that starts inside a string literal is
+# ignored. Patterns are API-call shaped so an algorithm name in a comment, a
+# doc string or an unrelated string never fires.
+#
+# Pattern fields: re, rule, alg, params, symbol, status, role, capture,
+# each, require, map. With `map`, the captured text (group `capture`,
+# default 1) is matched against the map entries in order; the first match
+# wins, an entry with no rule means "known, no finding", no match means no
+# finding. With `each`, every match of the `each` regex inside the capture
+# is mapped separately (e.g. JWT alg arrays).
+# Templates: {1}..{9} main-regex groups, {cap} captured value, {m1}.. map
+# regex groups. Macros in regexes: {Q} any quote char, {NQ} any non-quote.
+# Algorithm names must exist in rules/algorithms.yaml.
+as_of: "2026-12-04"
+
+groups:
+  # =====================================================================
+  # C / C++
+  # =====================================================================
+  - name: openssl
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](openssl/[\w./-]+)[>"]']
+    patterns:
+      - {re: '\bRSA_generate_key(?:_ex)?\s*\(', rule: QR110, alg: RSA}
+      - {re: '\bEVP_RSA_gen\s*\(', rule: QR110, alg: RSA}
+      - {re: '\bEVP_EC_gen\s*\(\s*(?:"([^"]*)")?', rule: QR110, alg: EC, params: '{1}', symbol: EVP_EC_gen}
+      - {re: '\bEVP_PKEY_RSA_PSS\b', rule: QR201, alg: RSA, params: PSS}
+      - {re: '\bEVP_PKEY_RSA\b', rule: QR110, alg: RSA}
+      - {re: '\bEVP_PKEY_EC\b', rule: QR110, alg: EC}
+      - {re: '\bEVP_PKEY_X25519\b', rule: QR101, alg: X25519}
+      - {re: '\bEVP_PKEY_X448\b', rule: QR101, alg: X448}
+      - {re: '\bEVP_PKEY_ED25519\b', rule: QR201, alg: Ed25519}
+      - {re: '\bEVP_PKEY_ED448\b', rule: QR201, alg: Ed448}
+      - {re: '\bEVP_PKEY_DHX?\b', rule: QR101, alg: DH, symbol: EVP_PKEY_DH}
+      - {re: '\bEVP_PKEY_DSA\b', rule: QR201, alg: DSA}
+      - {re: '\bEC_KEY_new_by_curve_name\s*\(\s*(NID_\w+)?', rule: QR110, alg: EC, params: '{1}', symbol: EC_KEY_new_by_curve_name}
+      - {re: '\bEC_KEY_generate_key\s*\(', rule: QR110, alg: EC}
+      - {re: '\bECDSA_(?:do_)?sign(?:_ex)?\s*\(', rule: QR201, alg: ECDSA}
+      - {re: '\bECDSA_(?:do_)?verify\s*\(', rule: QR201, alg: ECDSA}
+      - {re: '\bRSA_(?:sign|verify)\s*\(', rule: QR201, alg: RSA}
+      - {re: '\bRSA_(?:public|private)_(?:encrypt|decrypt)\s*\(', rule: QR100, alg: RSA}
+      - {re: '\bEVP_PKEY_encrypt(?:_init)?\s*\(', rule: QR100, alg: RSA, params: key type unresolved}
+      - {re: '\bECDH_compute_key\s*\(', rule: QR101, alg: ECDH}
+      - {re: '\bDH_(?:compute_key(?:_padded)?|generate_key)\s*\(', rule: QR101, alg: DH}
+      - re: '\bSSL_(?:CTX_)?set1_(?:groups|curves)_list\s*\(\s*[^,;]+,\s*"([^"]*)"'
+        symbol: SSL_set1_groups_list
+        map: &grouplist
+          - {match: '(?i)^\s*auto\s*$'}
+          - {match: '(?i)x25519_?mlkem768', rule: QR600, alg: X25519MLKEM768, status: HYBRID, params: '{cap}'}
+          - {match: '(?i)secp256r1_?mlkem768', rule: QR600, alg: SecP256r1MLKEM768, status: HYBRID, params: '{cap}'}
+          - {match: '(?i)secp384r1_?mlkem1024', rule: QR600, alg: SecP384r1MLKEM1024, status: HYBRID, params: '{cap}'}
+          - {match: '(?i)ml-?kem', rule: QR600, alg: ML-KEM, params: '{cap}'}
+          - {match: '(?i)kyber', rule: QR303, alg: Kyber, params: '{cap}'}
+          - {match: '\S', rule: QR301, alg: TLS-groups, params: '{cap}'}
+      - {re: '\bSSL_(?:CTX_)?set_max_proto_version\s*\(\s*[^,;]+,\s*(TLS1_[0-2]_VERSION|TLS1_VERSION|SSL3_VERSION)\b', rule: QR304, alg: TLS1.2, params: '{1}', symbol: SSL_set_max_proto_version}
+      - {re: '\bSSL_(?:CTX_)?set_options\s*\([^;]*\bSSL_OP_NO_TLSv1_3\b', rule: QR304, alg: TLS1.2, params: SSL_OP_NO_TLSv1_3, symbol: SSL_set_options}
+      - re: '\bEVP_(?:PKEY_CTX_new_from_name|PKEY_Q_keygen|SIGNATURE_fetch|KEM_fetch|KEYMGMT_fetch)\s*\([^;"]*"([A-Za-z0-9-]+)"'
+        map:
+          - {match: '(?i)^X25519MLKEM768$', rule: QR600, alg: X25519MLKEM768, status: HYBRID}
+          - {match: '(?i)^ML-?KEM-?(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '(?i)^ML-?DSA-?(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '(?i)^SLH-?DSA', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '(?i)kyber', rule: QR303, alg: Kyber, params: '{cap}'}
+          - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
+          - {match: '(?i)^RSA-PSS$', rule: QR201, alg: RSA, params: PSS}
+          - {match: '(?i)^RSA$', rule: QR110, alg: RSA}
+          - {match: '(?i)^ECDSA$', rule: QR201, alg: ECDSA}
+          - {match: '(?i)^EC$', rule: QR110, alg: EC}
+          - {match: '(?i)^X25519$', rule: QR101, alg: X25519}
+          - {match: '(?i)^X448$', rule: QR101, alg: X448}
+          - {match: '(?i)^ED25519$', rule: QR201, alg: Ed25519}
+          - {match: '(?i)^ED448$', rule: QR201, alg: Ed448}
+          - {match: '(?i)^(DH|DHX)$', rule: QR101, alg: DH}
+          - {match: '(?i)^DSA$', rule: QR201, alg: DSA}
+      # BoringSSL (same <openssl/...> include prefix)
+      - {re: '\bED25519_(?:sign|verify|keypair(?:_from_seed)?)\s*\(', rule: QR201, alg: Ed25519}
+      - {re: '\bX25519(?:_keypair|_public_from_private)?\s*\(', rule: QR101, alg: X25519}
+      - {re: '\bMLKEM(768|1024)_(?:generate_key|encap|decap|private_key_from_seed|public_from_private)\w*\s*\(', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{1}'}
+      - {re: '\bMLDSA(44|65|87)_(?:generate_key|sign|verify|private_key_from_seed)\w*\s*\(', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{1}'}
+      - {re: '\b(?:NID|SSL_GROUP|SSL_CURVE)_X25519_?MLKEM768\b', rule: QR600, alg: X25519MLKEM768, status: HYBRID}
+      - {re: '\b(?:NID|SSL_GROUP|SSL_CURVE)_X25519_?KYBER768_?DRAFT00\b', rule: QR303, alg: Kyber, params: X25519Kyber768Draft00}
+
+  - name: libsecp256k1
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"]((?:[\w.]+/)*secp256k1(?:_\w+)?\.h)[>"]']
+    patterns:
+      - {re: '\bsecp256k1_ecdsa_(?:sign|verify|sign_recoverable|recover)\s*\(', rule: QR204, alg: secp256k1, params: ECDSA}
+      - {re: '\bsecp256k1_schnorrsig_(?:sign\w*|verify)\s*\(', rule: QR204, alg: secp256k1, params: Schnorr}
+      - {re: '\bsecp256k1_ecdh\s*\(', rule: QR101, alg: ECDH, params: secp256k1}
+
+  - name: libsodium
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](sodium(?:\.h|/[\w.]+))[>"]']
+    patterns:
+      - {re: '\bcrypto_box(?:_keypair|_seed_keypair|_easy|_open_easy|_detached|_open_detached|_seal|_seal_open|_beforenm|_curve25519xsalsa20poly1305\w*)?\s*\(', rule: QR101, alg: X25519, params: crypto_box}
+      - {re: '\bcrypto_kx_(?:keypair|seed_keypair|client_session_keys|server_session_keys)\s*\(', rule: QR101, alg: X25519, params: crypto_kx}
+      - {re: '\bcrypto_scalarmult(?:_base|_curve25519|_curve25519_base)?\s*\(', rule: QR101, alg: X25519, params: crypto_scalarmult}
+      - {re: '\bcrypto_sign(?:_keypair|_seed_keypair|_detached|_verify_detached|_open|_ed25519_\w+)?\s*\(', rule: QR201, alg: Ed25519, params: crypto_sign}
+
+  - name: gnutls
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](gnutls/[\w.]+)[>"]']
+    patterns:
+      - re: '\bGNUTLS_PK_([A-Z0-9_]+)\b'
+        map:
+          - {match: '^MLKEM(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '^MLDSA(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '^RSA_PSS$', rule: QR201, alg: RSA, params: PSS}
+          - {match: '^RSA_OAEP$', rule: QR100, alg: RSA, params: OAEP}
+          - {match: '^RSA$', rule: QR110, alg: RSA}
+          - {match: '^(ECDSA|EC)$', rule: QR201, alg: ECDSA}
+          - {match: '^EDDSA_ED25519$', rule: QR201, alg: Ed25519}
+          - {match: '^EDDSA_ED448$', rule: QR201, alg: Ed448}
+          - {match: '^ECDH_X25519$', rule: QR101, alg: X25519}
+          - {match: '^ECDH_X448$', rule: QR101, alg: X448}
+          - {match: '^DSA$', rule: QR201, alg: DSA}
+          - {match: '^DH$', rule: QR101, alg: DH}
+      - re: '\bGNUTLS_GROUP_([A-Z0-9_]+)\b'
+        map:
+          - {match: 'X25519_?MLKEM768', rule: QR600, alg: X25519MLKEM768, status: HYBRID}
+          - {match: 'MLKEM', rule: QR600, alg: ML-KEM, params: '{cap}'}
+      - re: '\bgnutls_priority_(?:init2?|set_direct)\s*\([^;"]*"([^"]*)"'
+        map:
+          - {match: '(?i)GROUP-X25519-MLKEM768', rule: QR600, alg: X25519MLKEM768, status: HYBRID}
+          - {match: '(?i)MLKEM', rule: QR600, alg: ML-KEM, params: '{cap}'}
+
+  - name: mbedtls
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](mbedtls/[\w.]+)[>"]']
+    patterns:
+      - {re: '\bmbedtls_rsa_gen_key\s*\(', rule: QR110, alg: RSA}
+      - {re: '\bmbedtls_rsa_(?:pkcs1_encrypt|pkcs1_decrypt|rsaes_oaep_encrypt|rsaes_oaep_decrypt|rsaes_pkcs1_v15_encrypt|rsaes_pkcs1_v15_decrypt)\s*\(', rule: QR100, alg: RSA}
+      - {re: '\bmbedtls_rsa_(?:pkcs1_sign|pkcs1_verify|rsassa_pss_sign|rsassa_pss_verify|rsassa_pkcs1_v15_sign|rsassa_pkcs1_v15_verify)\s*\(', rule: QR201, alg: RSA}
+      - {re: '\bmbedtls_ecdsa_(?:genkey|sign|sign_det_ext|verify|write_signature|read_signature)\s*\(', rule: QR201, alg: ECDSA}
+      - {re: '\bmbedtls_ecdh_(?:compute_shared|calc_secret|make_public|make_params|gen_public)\s*\(', rule: QR101, alg: ECDH}
+
+  - name: wolfssl
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](wolfssl/[\w./]+)[>"]']
+    patterns:
+      - {re: '\bwc_MakeRsaKey\s*\(', rule: QR110, alg: RSA}
+      - {re: '\bwc_Rsa(?:PublicEncrypt|PrivateDecrypt)\w*\s*\(', rule: QR100, alg: RSA}
+      - {re: '\bwc_Rsa(?:SSL_Sign|SSL_Verify|PSS_Sign|PSS_Verify)\w*\s*\(', rule: QR201, alg: RSA}
+      - {re: '\bwc_ecc_make_key(?:_ex)?\s*\(', rule: QR110, alg: EC}
+      - {re: '\bwc_ecc_(?:sign|verify)_hash\w*\s*\(', rule: QR201, alg: ECDSA}
+      - {re: '\bwc_ecc_shared_secret\w*\s*\(', rule: QR101, alg: ECDH}
+      - {re: '\bwc_ed25519_(?:make_key|sign_msg|verify_msg)\s*\(', rule: QR201, alg: Ed25519}
+      - {re: '\bwc_curve25519_(?:make_key|shared_secret)\w*\s*\(', rule: QR101, alg: X25519}
+      - {re: '\bwc_MlKemKey_\w+\s*\(', rule: QR600, alg: ML-KEM, params: wc_MlKemKey}
+      - {re: '\bwc_KyberKey_\w+\s*\(', rule: QR600, alg: ML-KEM, params: 'wc_KyberKey (ML-KEM or Kyber draft)'}
+      - {re: '\bwc_(?:dilithium|MlDsaKey)_\w+\s*\(', rule: QR601, alg: ML-DSA, params: wolfSSL ML-DSA}
+      - re: '\bWOLFSSL_(\w*ML_?KEM\w*)\b'
+        map:
+          - {match: '(?i)(x25519|p256|p384|p521|secp)', rule: QR600, alg: ML-KEM, status: HYBRID, params: '{cap}'}
+          - {match: '.', rule: QR600, alg: ML-KEM, params: '{cap}'}
+
+  - name: liboqs
+    langs: [c, cpp]
+    gate: ['#\s*include\s*[<"](oqs/[\w.]+)[>"]']
+    patterns:
+      - re: '\bOQS_KEM_alg_(\w+)\b'
+        map:
+          - {match: '(?i)^ml_kem_(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '(?i)kyber', rule: QR303, alg: Kyber, params: '{cap}'}
+      - re: '\bOQS_SIG_alg_(\w+)\b'
+        map:
+          - {match: '(?i)^ml_dsa_(\d+)', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '(?i)^slh_dsa', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
+          - {match: '(?i)sphincs', rule: QR303, alg: SLH-DSA, role: SIG, params: '{cap}'}
+
+  # =====================================================================
+  # JavaScript / TypeScript
+  # =====================================================================
+  - name: node-crypto
+    langs: [javascript, typescript]
+    gate:
+      - 'require\(\s*{Q}((?:node:)?crypto){Q}\s*\)'
+      - '\bfrom\s+{Q}((?:node:)?crypto){Q}'
+      - '\bimport\s*\(\s*{Q}((?:node:)?crypto){Q}\s*\)'
+    patterns:
+      - re: '\bgenerateKeyPair(?:Sync)?\s*\(\s*{Q}([\w-]+){Q}'
+        symbol: generateKeyPair
+        map:
+          - {match: '(?i)^ml-kem-(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '(?i)^ml-dsa-(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '(?i)^slh-dsa', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '^rsa$', rule: QR110, alg: RSA}
+          - {match: '^rsa-pss$', rule: QR201, alg: RSA, params: PSS}
+          - {match: '^dsa$', rule: QR201, alg: DSA}
+          - {match: '^ec$', rule: QR110, alg: EC}
+          - {match: '^ed25519$', rule: QR201, alg: Ed25519}
+          - {match: '^ed448$', rule: QR201, alg: Ed448}
+          - {match: '^x25519$', rule: QR101, alg: X25519}
+          - {match: '^x448$', rule: QR101, alg: X448}
+          - {match: '^dh$', rule: QR101, alg: DH}
+      - {re: '\bcreateECDH\s*\(\s*(?:{Q}([\w-]+){Q})?', rule: QR101, alg: ECDH, params: '{1}', symbol: createECDH}
+      - {re: '\b(?:createDiffieHellman(?:Group)?|getDiffieHellman)\s*\(', rule: QR101, alg: DH}
+      - {re: '\bdiffieHellman\s*\(', rule: QR101, alg: ECDH, params: key type unresolved, symbol: diffieHellman}
+      - re: '\b(createSign|createVerify)\s*\(\s*(?:{Q}([\w-]+){Q})?'
+        capture: 2
+        symbol: '{1}'
+        map:
+          - {match: '(?i)ecdsa', rule: QR201, alg: ECDSA, params: '{cap}'}
+          - {match: '(?i)rsa', rule: QR201, alg: RSA, params: '{cap}'}
+          - {match: '(?i)ed25519', rule: QR201, alg: Ed25519}
+          - {match: '(?i)dsa', rule: QR201, alg: DSA, params: '{cap}'}
+          - {match: '^.*$', rule: QR201, alg: RSA, params: key type unresolved}
+      - re: '\bcrypto\s*\.\s*(sign|verify)\s*\(\s*(null|undefined|{Q}[\w-]*{Q})?'
+        capture: 2
+        symbol: 'crypto.{1}'
+        map:
+          - {match: '^(null|undefined)$', rule: QR201, alg: Ed25519, params: 'key type unresolved (null digest, EdDSA likely)'}
+          - {match: '^.*$', rule: QR201, alg: RSA, params: key type unresolved}
+      - {re: '\b(publicEncrypt|privateDecrypt|privateEncrypt|publicDecrypt)\s*\(', rule: QR100, alg: RSA, symbol: '{1}'}
+
+  - name: webcrypto
+    langs: [javascript, typescript]
+    gate: ['\bsubtle\s*\.\s*(generateKey|importKey|deriveKey|deriveBits|sign|verify|encrypt|decrypt|wrapKey|unwrapKey|encapsulateKey|encapsulateBits)\b']
+    patterns:
+      - re: '\bname\s*:\s*{Q}([\w-]+){Q}'
+        symbol: 'subtle {cap}'
+        map: &webcrypto
+          - {match: '(?i)^ML-KEM-(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '(?i)^ML-DSA-(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '^RSA-OAEP$', rule: QR100, alg: RSA, params: RSA-OAEP}
+          - {match: '^(RSA-PSS|RSASSA-PKCS1-v1_5)$', rule: QR201, alg: RSA, params: '{cap}'}
+          - {match: '^ECDSA$', rule: QR201, alg: ECDSA}
+          - {match: '^ECDH$', rule: QR101, alg: ECDH}
+          - {match: '^Ed25519$', rule: QR201, alg: Ed25519}
+          - {match: '^Ed448$', rule: QR201, alg: Ed448}
+          - {match: '^X25519$', rule: QR101, alg: X25519}
+          - {match: '^X448$', rule: QR101, alg: X448}
+      - {re: '\bsubtle\s*\.\s*(?:generateKey|sign|verify|deriveBits|deriveKey)\s*\(\s*{Q}([\w-]+){Q}', symbol: 'subtle {cap}', map: *webcrypto}
+      - {re: '\bsubtle\s*\.\s*importKey\s*\(\s*{Q}\w+{Q}\s*,[^,;]+,\s*{Q}([\w-]+){Q}', symbol: 'subtle {cap}', map: *webcrypto}
+
+  - name: jsonwebtoken
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(jsonwebtoken){Q}\s*\)', '\bfrom\s+{Q}(jsonwebtoken){Q}']
+    patterns:
+      - re: '\balgorithms?\s*:\s*(\[[^\]]*\]|{Q}{NQ}*{Q})'
+        each: '{Q}([\w+-]+){Q}'
+        symbol: jwt.algorithm
+        map: &jwsalgs
+          - {match: '^ML-DSA-(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '^(RS|PS)(256|384|512)$', rule: QR200, alg: RSA, params: '{cap}'}
+          - {match: '^ES256K$', rule: QR200, alg: secp256k1, params: '{cap}'}
+          - {match: '^ES(256|384|512)$', rule: QR200, alg: ECDSA, params: '{cap}'}
+          - {match: '^(EdDSA|Ed25519)$', rule: QR200, alg: Ed25519, params: '{cap}'}
+          - {match: '^Ed448$', rule: QR200, alg: Ed448, params: '{cap}'}
+          - {match: '^(RSA-OAEP(-\d+)?|RSA1_5)$', rule: QR100, alg: RSA, params: 'JWE {cap}'}
+          - {match: '^ECDH-ES(\+A\d+KW)?$', rule: QR101, alg: ECDH, params: 'JWE {cap}'}
+
+  - name: jose
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(jose){Q}\s*\)', '\bfrom\s+{Q}(jose){Q}']
+    patterns:
+      - {re: '\balg\s*:\s*{Q}([\w+-]+){Q}', symbol: jose.alg, map: *jwsalgs}
+      - {re: '\b(generateKeyPair|importPKCS8|importSPKI|importX509|importJWK)\s*\(\s*(?:[^,;()]*,\s*)?{Q}([\w+-]+){Q}', capture: 2, symbol: 'jose.{1}', map: *jwsalgs}
+
+  - name: noble-curves
+    langs: [javascript, typescript]
+    gate: ['{Q}(@noble/(?:curves|secp256k1|ed25519|ed448)(?:/[\w./-]+)?){Q}']
+    patterns:
+      - {re: '\b(?:secp256k1|secp)\s*\.\s*(sign|verify|signAsync|verifyAsync)\s*\(', rule: QR204, alg: secp256k1, params: ECDSA, symbol: 'secp256k1.{1}'}
+      - {re: '\bschnorr\s*\.\s*(sign|verify)\s*\(', rule: QR204, alg: secp256k1, params: Schnorr, symbol: 'schnorr.{1}'}
+      - {re: '\b(?:secp256k1|secp)\s*\.\s*getSharedSecret\s*\(', rule: QR101, alg: ECDH, params: secp256k1, symbol: secp256k1.getSharedSecret}
+      - {re: '\b(?:ed25519|ed)\s*\.\s*(sign|verify|signAsync|verifyAsync)\s*\(', rule: QR201, alg: Ed25519, symbol: 'ed25519.{1}'}
+      - {re: '\bed448\s*\.\s*(sign|verify)\s*\(', rule: QR201, alg: Ed448, symbol: 'ed448.{1}'}
+      - {re: '\bx25519\s*\.\s*(getSharedSecret|scalarMult|scalarMultBase)\s*\(', rule: QR101, alg: X25519, symbol: 'x25519.{1}'}
+      - {re: '\bx448\s*\.\s*(getSharedSecret|scalarMult)\s*\(', rule: QR101, alg: X448, symbol: 'x448.{1}'}
+      - {re: '\b(p256|p384|p521)\s*\.\s*(sign|verify)\s*\(', rule: QR201, alg: ECDSA, params: '{1}', symbol: '{1}.{2}'}
+      - {re: '\b(p256|p384|p521)\s*\.\s*getSharedSecret\s*\(', rule: QR101, alg: ECDH, params: '{1}', symbol: '{1}.getSharedSecret'}
+
+  - name: elliptic
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(elliptic){Q}\s*\)', '\bfrom\s+{Q}(elliptic){Q}']
+    patterns:
+      - re: '\bnew\s+(?:[\w$]+\s*\.\s*)?(?:ec|EC)\s*\(\s*{Q}(\w+){Q}'
+        symbol: elliptic.ec
+        map:
+          - {match: '^secp256k1$', rule: QR204, alg: secp256k1}
+          - {match: '^(p192|p224|p256|p384|p521)$', rule: QR201, alg: ECDSA, params: '{cap}'}
+          - {match: '^curve25519$', rule: QR101, alg: X25519}
+          - {match: '^ed25519$', rule: QR201, alg: Ed25519}
+      - {re: '\bnew\s+(?:[\w$]+\s*\.\s*)?(?:eddsa|EdDSA)\s*\(\s*{Q}ed25519{Q}', rule: QR201, alg: Ed25519, symbol: elliptic.eddsa}
+
+  - name: ethers
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(ethers|@ethersproject/[\w-]+){Q}\s*\)', '\bfrom\s+{Q}(ethers|@ethersproject/[\w-]+){Q}']
+    patterns:
+      - {re: '\bnew\s+(?:ethers\s*\.\s*)?(Wallet|SigningKey|HDNodeWallet)\s*\(', rule: QR204, alg: secp256k1, symbol: '{1}'}
+      - {re: '\b(?:Wallet|HDNodeWallet)\s*\.\s*(createRandom|fromMnemonic|fromPhrase|fromEncryptedJson\w*)\s*\(', rule: QR204, alg: secp256k1, symbol: 'Wallet.{1}'}
+      - {re: '\.\s*(signMessage|signTransaction|signTypedData|_signTypedData)\s*\(', rule: QR204, alg: secp256k1, symbol: '{1}'}
+
+  - name: bitcoinjs
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(bitcoinjs-lib|ecpair|tiny-secp256k1|bip32){Q}\s*\)', '\bfrom\s+{Q}(bitcoinjs-lib|ecpair|tiny-secp256k1|bip32){Q}']
+    patterns:
+      - {re: '\bECPair(?:Factory)?\b\s*[.(]', rule: QR204, alg: secp256k1, symbol: ECPair}
+      - {re: '\.\s*(signInput|signAllInputs|signInputHD|signAllInputsHD)\s*\(', rule: QR204, alg: secp256k1, symbol: 'Psbt.{1}'}
+
+  - name: secp256k1-node
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(secp256k1){Q}\s*\)', '\bfrom\s+{Q}(secp256k1){Q}']
+    patterns:
+      - {re: '\becdsa(Sign|Verify|Recover)\s*\(', rule: QR204, alg: secp256k1, params: ECDSA, symbol: 'ecdsa{1}'}
+      - {re: '\.\s*ecdh\s*\(', rule: QR101, alg: ECDH, params: secp256k1, symbol: ecdh}
+
+  - name: tweetnacl
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(tweetnacl){Q}\s*\)', '\bfrom\s+{Q}(tweetnacl){Q}']
+    patterns:
+      - {re: '\bnacl\s*\.\s*box(?:\s*\.\s*(?:keyPair|before|open|after)(?:\s*\.\s*fromSecretKey)?)?\s*\(', rule: QR101, alg: X25519, params: NaCl box, symbol: nacl.box}
+      - {re: '\bnacl\s*\.\s*scalarMult(?:\s*\.\s*base)?\s*\(', rule: QR101, alg: X25519, symbol: nacl.scalarMult}
+      - {re: '\bnacl\s*\.\s*sign(?:\s*\.\s*(?:keyPair|detached|open)(?:\s*\.\s*(?:verify|fromSecretKey|fromSeed))?)?\s*\(', rule: QR201, alg: Ed25519, symbol: nacl.sign}
+
+  - name: ssh2
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}(ssh2){Q}\s*\)', '\bfrom\s+{Q}(ssh2){Q}']
+    patterns:
+      - {re: '\butils\s*\.\s*(generateKeyPair(?:Sync)?)\s*\(\s*{Q}(rsa|ecdsa|ed25519){Q}', rule: QR202, alg: SSH-key, params: '{2}', symbol: 'utils.{1}'}
+      - {re: '\butils\s*\.\s*parseKey\s*\(', rule: QR202, alg: SSH-key, symbol: utils.parseKey}
+      - {re: '\bhostKeys\s*:', rule: QR202, alg: SSH-key, params: host keys, symbol: hostKeys}
+
+  - name: node-tls
+    langs: [javascript, typescript]
+    gate: ['require\(\s*{Q}((?:node:)?(?:tls|https|http2)){Q}\s*\)', '\bfrom\s+{Q}((?:node:)?(?:tls|https|http2)){Q}']
+    patterns:
+      - {re: '\becdhCurve\s*:\s*{Q}({NQ}*){Q}', symbol: tls.ecdhCurve, map: *grouplist}
+      - {re: '\bDEFAULT_ECDH_CURVE\s*=\s*{Q}({NQ}*){Q}', symbol: tls.DEFAULT_ECDH_CURVE, map: *grouplist}
+      - {re: '\bmaxVersion\s*:\s*{Q}(TLSv1(?:\.[0-2])?){Q}', rule: QR304, alg: TLS1.2, params: '{1}', symbol: tls.maxVersion}
+
+  - name: noble-post-quantum
+    langs: [javascript, typescript]
+    gate: ['{Q}(@noble/post-quantum(?:/[\w./-]+)?){Q}']
+    patterns:
+      - {re: '\bml_kem(512|768|1024)\s*\.', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{1}', symbol: 'ml_kem{1}'}
+      - {re: '\bml_dsa(44|65|87)\s*\.', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{1}', symbol: 'ml_dsa{1}'}
+      - {re: '\bslh_dsa_(\w+)\s*\.', rule: QR601, alg: SLH-DSA, params: '{1}', symbol: 'slh_dsa_{1}'}
+      - {re: '\b(?:ml_kem768_x25519|XWing|xwing)\s*\.', rule: QR600, alg: MLKEM768X25519, status: HYBRID, symbol: XWing}
+
+  # =====================================================================
+  # Python fallback (only used when the tree-sitter AST tier is absent)
+  # =====================================================================
+  - name: py-cryptography
+    langs: [python]
+    gate: ['\b(?:from|import)\s+(cryptography\.hazmat\.primitives\.asymmetric)\b']
+    patterns:
+      - {re: '\brsa\s*\.\s*generate_private_key\s*\(', rule: QR110, alg: RSA, symbol: rsa.generate_private_key}
+      - {re: '\bec\s*\.\s*generate_private_key\s*\(', rule: QR110, alg: EC, symbol: ec.generate_private_key}
+      - {re: '\bec\s*\.\s*ECDH\s*\(', rule: QR101, alg: ECDH, symbol: ec.ECDH}
+      - {re: '\bec\s*\.\s*ECDSA\s*\(', rule: QR201, alg: ECDSA, symbol: ec.ECDSA}
+      - {re: '\bdsa\s*\.\s*generate_(?:private_key|parameters)\s*\(', rule: QR201, alg: DSA}
+      - {re: '\bdh\s*\.\s*generate_parameters\s*\(', rule: QR101, alg: DH, symbol: dh.generate_parameters}
+      - {re: '\bX25519PrivateKey\s*\.\s*(?:generate|from_private_bytes)\s*\(', rule: QR101, alg: X25519}
+      - {re: '\bX448PrivateKey\s*\.\s*(?:generate|from_private_bytes)\s*\(', rule: QR101, alg: X448}
+      - {re: '\bEd25519PrivateKey\s*\.\s*(?:generate|from_private_bytes)\s*\(', rule: QR201, alg: Ed25519}
+      - {re: '\bEd448PrivateKey\s*\.\s*(?:generate|from_private_bytes)\s*\(', rule: QR201, alg: Ed448}
+      - {re: '\bpadding\s*\.\s*OAEP\s*\(', rule: QR100, alg: RSA, params: OAEP, symbol: padding.OAEP}
+      - {re: '\bpadding\s*\.\s*PSS\s*\(', rule: QR201, alg: RSA, params: PSS, symbol: padding.PSS}
+
+  - name: py-jwt
+    langs: [python]
+    gate: ['(?m)^[ \t]*import[ \t]+(jwt)\b', '(?m)^[ \t]*from[ \t]+(jwt|jose)[ \t]+import\b']
+    patterns:
+      - re: '\balgorithms?\s*=\s*(\[[^\]]*\]|\([^)]*\)|{Q}{NQ}*{Q})'
+        each: '{Q}([\w+-]+){Q}'
+        symbol: jwt.algorithm
+        map: *jwsalgs
+
+  - name: py-paramiko
+    langs: [python]
+    gate: ['\b(?:import|from)\s+(paramiko)\b']
+    patterns:
+      - {re: '\b(RSAKey|ECDSAKey|Ed25519Key|DSSKey)\s*(?:\.\s*(?:generate|from_private_key_file|from_private_key)\s*)?\(', rule: QR202, alg: SSH-key, params: '{1}', symbol: 'paramiko.{1}'}
+
+  - name: py-nacl
+    langs: [python]
+    gate: ['\b(?:from|import)\s+(nacl(?:\.\w+)*)']
+    patterns:
+      - {re: '\bPrivateKey\s*\.\s*generate\s*\(', rule: QR101, alg: X25519, params: NaCl box, symbol: nacl.public.PrivateKey}
+      - {re: '\b(Box|SealedBox)\s*\(', rule: QR101, alg: X25519, params: NaCl box, symbol: 'nacl.public.{1}'}
+      - {re: '\bSigningKey\s*(?:\.\s*generate\s*)?\(', rule: QR201, alg: Ed25519, symbol: nacl.signing.SigningKey}
+
+  - name: py-oqs
+    langs: [python]
+    gate: ['\b(?:import|from)\s+(oqs)\b']
+    patterns:
+      - re: '\bKeyEncapsulation\s*\(\s*{Q}([^''"`]+){Q}'
+        symbol: oqs.KeyEncapsulation
+        map:
+          - {match: '(?i)^ML-KEM-(\d+)$', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{m1}'}
+          - {match: '(?i)kyber', rule: QR303, alg: Kyber, params: '{cap}'}
+      - re: '\bSignature\s*\(\s*{Q}([^''"`]+){Q}'
+        symbol: oqs.Signature
+        map:
+          - {match: '(?i)^ML-DSA-(\d+)$', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{m1}'}
+          - {match: '(?i)^SLH-DSA', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
+          - {match: '(?i)sphincs', rule: QR303, alg: SLH-DSA, role: SIG, params: '{cap}'}
+
+  # =====================================================================
+  # Java fallback (only used when the tree-sitter AST tier is absent)
+  # =====================================================================
+  - name: java-jca
+    langs: [java]
+    gate:
+      - '\bimport\s+(java(?:x)?\.(?:security|crypto)(?:\.[\w*]+)*)\s*;'
+      - '\b(java(?:x)?\.(?:security|crypto))\.\w+\s*\.\s*getInstance\b'
+    patterns:
+      - re: '\b(KeyPairGenerator|KeyFactory)\s*\.\s*getInstance\s*\(\s*"([^"]+)"'
+        capture: 2
+        symbol: '{1}.getInstance'
+        map:
+          - {match: '(?i)^ML-?KEM(-\d+)?$', rule: QR600, alg: ML-KEM, params: '{cap}'}
+          - {match: '(?i)^ML-?DSA(-\d+)?$', rule: QR601, alg: ML-DSA, params: '{cap}'}
+          - {match: '(?i)^SLH-?DSA', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '(?i)kyber', rule: QR303, alg: Kyber, params: '{cap}'}
+          - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
+          - {match: '(?i)^RSASSA-PSS$', rule: QR201, alg: RSA, params: PSS}
+          - {match: '(?i)^RSA$', rule: QR110, alg: RSA}
+          - {match: '(?i)^EC$', rule: QR110, alg: EC}
+          - {match: '(?i)^DSA$', rule: QR201, alg: DSA}
+          - {match: '(?i)^(DH|DiffieHellman)$', rule: QR101, alg: DH}
+          - {match: '(?i)^(X25519|XDH)$', rule: QR101, alg: X25519}
+          - {match: '(?i)^X448$', rule: QR101, alg: X448}
+          - {match: '(?i)^(Ed25519|EdDSA)$', rule: QR201, alg: Ed25519}
+          - {match: '(?i)^Ed448$', rule: QR201, alg: Ed448}
+      - re: '\bSignature\s*\.\s*getInstance\s*\(\s*"([^"]+)"'
+        symbol: Signature.getInstance
+        map:
+          - {match: '(?i)^ML-?DSA', rule: QR601, alg: ML-DSA, params: '{cap}'}
+          - {match: '(?i)^SLH-?DSA', rule: QR601, alg: SLH-DSA, params: '{cap}'}
+          - {match: '(?i)dilithium', rule: QR303, alg: Dilithium, role: SIG, params: '{cap}'}
+          - {match: '(?i)ECDSA', rule: QR201, alg: ECDSA, params: '{cap}'}
+          - {match: '(?i)(RSA|PSS)', rule: QR201, alg: RSA, params: '{cap}'}
+          - {match: '(?i)^(Ed25519|EdDSA)$', rule: QR201, alg: Ed25519}
+          - {match: '(?i)^Ed448$', rule: QR201, alg: Ed448}
+          - {match: '(?i)DSA', rule: QR201, alg: DSA, params: '{cap}'}
+      - re: '\bKeyAgreement\s*\.\s*getInstance\s*\(\s*"([^"]+)"'
+        symbol: KeyAgreement.getInstance
+        map:
+          - {match: '(?i)^ECDH', rule: QR101, alg: ECDH, params: '{cap}'}
+          - {match: '(?i)^(DH|DiffieHellman)$', rule: QR101, alg: DH}
+          - {match: '(?i)^(X25519|XDH)$', rule: QR101, alg: X25519}
+          - {match: '(?i)^X448$', rule: QR101, alg: X448}
+      - re: '\bCipher\s*\.\s*getInstance\s*\(\s*"([^"]+)"'
+        symbol: Cipher.getInstance
+        map:
+          - {match: '(?i)^RSA', rule: QR100, alg: RSA, params: '{cap}'}
+          - {match: '(?i)^ECIES', rule: QR101, alg: ECDH, params: '{cap}'}
+      - re: '\bKEM\s*\.\s*getInstance\s*\(\s*"([^"]+)"'
+        symbol: KEM.getInstance
+        map:
+          - {match: '(?i)^ML-?KEM', rule: QR600, alg: ML-KEM, params: '{cap}'}
+          - {match: '(?i)^DHKEM', rule: QR101, alg: ECDH, params: '{cap}'}
+
+  - name: java-bouncycastle
+    langs: [java]
+    gate: ['\bimport\s+(org\.bouncycastle(?:\.[\w*]+)*)\s*;']
+    patterns:
+      # Post-quantum classes first; they must never yield a classical finding.
+      - re: '\bnew\s+(\w+)\s*\('
+        symbol: '{cap}'
+        map:
+          - {match: '^MLKEM\w*$', rule: QR600, alg: ML-KEM}
+          - {match: '^MLDSA\w*$', rule: QR601, alg: ML-DSA}
+          - {match: '^SLHDSA\w*$', rule: QR601, alg: SLH-DSA}
+          - {match: '^Kyber\w*$', rule: QR303, alg: Kyber}
+          - {match: '^Dilithium\w*$', rule: QR303, alg: Dilithium, role: SIG}
+          - {match: '^SPHINCSPlus\w*$', rule: QR303, alg: SLH-DSA, role: SIG}
+          - {match: '^RSAKeyPairGenerator$', rule: QR110, alg: RSA}
+          - {match: '^RSAEngine$', rule: QR110, alg: RSA}
+          - {match: '^OAEPEncoding$', rule: QR100, alg: RSA, params: OAEP}
+          - {match: '^(PSSSigner|RSADigestSigner)$', rule: QR201, alg: RSA, params: '{cap}'}
+          - {match: '^ECKeyPairGenerator$', rule: QR110, alg: EC}
+          - {match: '^ECDSASigner$', rule: QR201, alg: ECDSA}
+          - {match: '^(DSASigner|DSAKeyPairGenerator)$', rule: QR201, alg: DSA}
+          - {match: '^Ed25519(Signer|ctxSigner|phSigner|KeyPairGenerator)$', rule: QR201, alg: Ed25519}
+          - {match: '^Ed448(Signer|phSigner|KeyPairGenerator)$', rule: QR201, alg: Ed448}
+          - {match: '^X25519(Agreement|KeyPairGenerator)$', rule: QR101, alg: X25519}
+          - {match: '^X448(Agreement|KeyPairGenerator)$', rule: QR101, alg: X448}
+          - {match: '^(ECDHBasicAgreement|ECDHCBasicAgreement)$', rule: QR101, alg: ECDH}
+          - {match: '^(DHBasicAgreement|DHKeyPairGenerator)$', rule: QR101, alg: DH}
+      - {re: '\bMLKEMParameter(?:Spec|s)\s*\.\s*ml_kem_(\d+)', rule: QR600, alg: ML-KEM, params: 'ML-KEM-{1}', symbol: MLKEMParameterSpec}
+      - {re: '\bMLDSAParameter(?:Spec|s)\s*\.\s*ml_dsa_(\d+)', rule: QR601, alg: ML-DSA, params: 'ML-DSA-{1}', symbol: MLDSAParameterSpec}
+
+  - name: java-jjwt
+    langs: [java]
+    gate: ['\bimport\s+(io\.jsonwebtoken(?:\.[\w*]+)*)\s*;']
+    patterns:
+      - {re: '\bSignatureAlgorithm\s*\.\s*((?:RS|PS|ES)(?:256|384|512))\b', symbol: SignatureAlgorithm, map: *jwsalgs}
+      - {re: '\bJwts\s*\.\s*SIG\s*\.\s*((?:RS|PS|ES)(?:256|384|512)|EdDSA)\b', symbol: Jwts.SIG, map: *jwsalgs}
+      - re: '\bJwts\s*\.\s*KEY\s*\.\s*(RSA_OAEP(?:_256)?|RSA1_5|ECDH_ES(?:_A\d+KW)?)\b'
+        symbol: Jwts.KEY
+        map:
+          - {match: '^RSA', rule: QR100, alg: RSA, params: 'JWE {cap}'}
+          - {match: '^ECDH', rule: QR101, alg: ECDH, params: 'JWE {cap}'}
+
+  - name: java-nimbus
+    langs: [java]
+    gate: ['\bimport\s+(com\.nimbusds(?:\.[\w*]+)*)\s*;']
+    patterns:
+      - re: '\bJWSAlgorithm\s*\.\s*((?:RS|PS|ES)(?:256|384|512)|ES256K|EdDSA|Ed25519)\b'
+        symbol: JWSAlgorithm
+        map: *jwsalgs
+      - re: '\bJWEAlgorithm\s*\.\s*(RSA_OAEP(?:_256|_384|_512)?|RSA1_5|ECDH_ES(?:_A\d+KW)?|ECDH_1PU\w*)\b'
+        symbol: JWEAlgorithm
+        map:
+          - {match: '^RSA', rule: QR100, alg: RSA, params: 'JWE {cap}'}
+          - {match: '^ECDH', rule: QR101, alg: ECDH, params: 'JWE {cap}'}
+      - re: '\bnew\s+(RSASSASigner|RSASSAVerifier|ECDSASigner|ECDSAVerifier|Ed25519Signer|Ed25519Verifier)\s*\('
+        symbol: '{cap}'
+        map:
+          - {match: '^RSA', rule: QR200, alg: RSA}
+          - {match: '^ECDSA', rule: QR200, alg: ECDSA}
+          - {match: '^Ed25519', rule: QR200, alg: Ed25519}
+
+  - name: java-auth0-jwt
+    langs: [java]
+    gate: ['\bimport\s+(com\.auth0\.jwt(?:\.[\w*]+)*)\s*;']
+    patterns:
+      - re: '\bAlgorithm\s*\.\s*(RSA(?:256|384|512)|ECDSA(?:256|384|512)K?)\s*\('
+        symbol: 'Algorithm.{cap}'
+        map:
+          - {match: '^RSA', rule: QR200, alg: RSA, params: '{cap}'}
+          - {match: '^ECDSA256K$', rule: QR200, alg: secp256k1, params: '{cap}'}
+          - {match: '^ECDSA', rule: QR200, alg: ECDSA, params: '{cap}'}
+
+  - name: java-jsse
+    langs: [java]
+    gate: ['\bimport\s+(javax\.net\.ssl(?:\.[\w*]+)*)\s*;', '"(jdk\.tls\.namedGroups)"']
+    patterns:
+      - {re: '\bSystem\s*\.\s*setProperty\s*\(\s*"jdk\.tls\.namedGroups"\s*,\s*"([^"]*)"', symbol: jdk.tls.namedGroups, map: *grouplist}
+      - {re: '\bsetNamedGroups\s*\(\s*new\s+String\s*\[\s*\]\s*\{([^}]*)\}', symbol: SSLParameters.setNamedGroups, map: *grouplist}
+      - {re: '\bsetProtocols\s*\(\s*new\s+String\s*\[\s*\]\s*\{\s*((?:"TLSv1(?:\.[0-2])?"\s*,?\s*)+)\}', rule: QR304, alg: TLS1.2, params: '{1}', symbol: setProtocols}
+      - {re: '\bSSLContext\s*\.\s*getInstance\s*\(\s*"(TLSv1(?:\.[0-2])?)"', rule: QR304, alg: TLS1.2, params: '{1}', symbol: SSLContext.getInstance}

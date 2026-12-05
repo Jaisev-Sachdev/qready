@@ -1,0 +1,9 @@
+[
+  {"rule_id": "QR110", "algorithm": "RSA", "line": 14, "params": "RSA"},
+  {"rule_id": "QR201", "algorithm": "ECDSA", "line": 15},
+  {"rule_id": "QR100", "algorithm": "RSA", "line": 16},
+  {"rule_id": "QR101", "algorithm": "X25519", "line": 17},
+  {"rule_id": "QR200", "algorithm": "RSA", "line": 18, "params": "RS256"},
+  {"rule_id": "QR200", "algorithm": "ECDSA", "line": 19, "params": "ES256"},
+  {"rule_id": "QR201", "algorithm": "Ed25519", "line": 20}
+]

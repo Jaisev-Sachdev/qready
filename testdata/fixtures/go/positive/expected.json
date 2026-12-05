@@ -1,0 +1,11 @@
+[
+  {"rule_id": "QR110", "algorithm": "RSA", "line": 17, "params": "2048"},
+  {"rule_id": "QR100", "algorithm": "RSA", "line": 18, "params": "OAEP"},
+  {"rule_id": "QR201", "algorithm": "ECDSA", "line": 19, "params": "P-256"},
+  {"rule_id": "QR101", "algorithm": "X25519", "line": 20},
+  {"rule_id": "QR201", "algorithm": "Ed25519", "line": 21},
+  {"rule_id": "QR201", "algorithm": "Ed25519", "line": 22},
+  {"rule_id": "QR200", "algorithm": "RSA", "line": 23, "params": "RS256"},
+  {"rule_id": "QR301", "algorithm": "TLS-groups", "line": 25, "params": "CurveP256"},
+  {"rule_id": "QR304", "algorithm": "TLS1.2", "line": 26, "params": "VersionTLS12"}
+]

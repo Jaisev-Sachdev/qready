@@ -1,0 +1,4 @@
+ignore:
+  - rule: QR110
+    path: "scripts/**"
+    reason: dev-only key generator, keys never leave a laptop

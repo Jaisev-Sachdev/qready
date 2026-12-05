@@ -1,0 +1,44 @@
+qready test  scanning sample  (go: AST, 7 files; java: AST, 1 files; python: AST, 1 files; typescript: lexical, 1 files; deps: go.mod, web/package.json)
+
+KEY EXCHANGE (recorded traffic)            at risk: hybrid default overridden (internal/tlsconf/client.go:9)
+! Dockerfile:6  runtime base image debian:bookworm-slim, Debian 12 bookworm ships OpenSSL 3.0: no hybrid ML-KEM by default; a base with OpenSSL >= 3.5 (e.g. Debian 13, Ubuntu 25.10+, Alpine 3.22+) gets it for free  [posture]
+        ↳ OpenSSL < 3.5 pinned: no hybrid ML-KEM by default   QR503  fix: library-upgrade
+          Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default).
+  go.mod:3  go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil; default overridden at internal/tlsconf/client.go:9  [posture]
+        ↳ Go toolchain default offers hybrid ML-KEM   QR500
+✗ internal/tlsconf/client.go:9  CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},
+        ↳ TLS key-exchange groups pinned to classical-only   QR301  fix: now
+          Remove CurvePreferences (nil = Go's default, hybrid since 1.24) or add tls.X25519MLKEM768.
+✗ internal/wrap/wrap.go:11  return rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, dek, nil)
+        ↳ RSA encryption / key transport   QR100  fix: now
+          Use crypto/mlkem (Go 1.24+) or crypto/hpke MLKEM768X25519 instead of RSA encryption.
+✗ web/src/server.ts:7  ecdhCurve: 'P-256:X25519',  [lexical]
+        ↳ TLS key-exchange groups pinned to classical-only   QR301  fix: now
+          Add X25519MLKEM768 to ecdhCurve (Node with OpenSSL >= 3.5) or remove the option.
+
+SIGNATURES (forgery, before CRQC)          migrate: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1
+! internal/auth/jwt.go:6  t := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"sub": sub})
+        ↳ JWT / JOSE classical signature algorithm (short-lived)   QR200  fix: none-yet
+          ML-DSA JWS algorithms are specified and appear in a few libraries (jose >= 6.1.0, jwcrypto >= 1.5.9), but most token verifiers cannot accept them yet; keep token lifetimes short and switch when your verifiers support ML-DSA.
+✗ internal/release/sign.go:12  return ecdsa.SignASN1(rand.Reader, key, d[:])
+        ↳ Classical signature (ECDSA / RSA / EdDSA / DSA)   QR201  fix: library-upgrade
+          crypto/mldsa (Go 1.27+) provides ML-DSA-44/65/87.
+✗ java/src/main/java/com/example/Tokens.java:8  Signature s = Signature.getInstance("SHA256withECDSA");
+        ↳ Classical signature (ECDSA / RSA / EdDSA / DSA)   QR201  fix: library-upgrade
+          Bouncy Castle (and recent JDKs) provide ML-DSA via Signature.getInstance("ML-DSA").
+! java/src/main/java/com/example/Tokens.java:15  KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
+        ↳ Classical key pair (RSA / EC), use not resolved   QR110  fix: library-upgrade
+          Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA).
+
+DEPENDENCIES
+✗ go.mod:7  depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); mlkem768x25519-sha256 available from v0.38.0
+        ↳ Crypto dependency below its first PQ-capable version   QR401  fix: library-upgrade
+          Upgrade the dependency to a PQ-capable release.
+✗ web/package.json:7  depends on jose 5.9.6 (RSA/ECDSA/Ed25519/ECDH/X25519); ML-DSA available from 6.1.0
+        ↳ Crypto dependency below its first PQ-capable version   QR401  fix: library-upgrade
+          Upgrade the dependency to a PQ-capable release.
+
+Score 55/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
+Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.
+2 in test omitted (--include-tests).   1 in vendor omitted.   2 informational (--verbose).   2 suppressed.
+note: using repository config .qready.yml

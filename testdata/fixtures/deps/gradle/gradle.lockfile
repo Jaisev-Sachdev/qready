@@ -1,0 +1,7 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+com.github.mwiede:jsch:0.2.20=compileClasspath,runtimeClasspath
+org.bouncycastle:bcprov-jdk18on:1.80=runtimeClasspath,testRuntimeClasspath
+org.junit:junit-bom:5.10.0=testCompileClasspath,testRuntimeClasspath
+empty=annotationProcessor

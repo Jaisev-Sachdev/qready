@@ -1,0 +1,34 @@
+# Limitations
+
+qready is a static inventory and posture tool. It is useful because it is honest about what it cannot see. Read this before quoting a qready number.
+
+## Detection
+
+- **Wrappers and indirection.** Detection is per file. A project that hides `rsa.GenerateKey` behind its own `crypto.NewSigner()` gets a finding at the wrapper, not at each caller. Interface dispatch, reflection, dependency injection and config-driven algorithm selection (`getInstance(config.get("alg"))`) are not followed. Constants are resolved only within one file.
+- **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports. Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. The JavaScript comment stripper does not recognise regex literals, so a regex containing `//` can hide the rest of that line.
+- **Languages not covered.** Rust, C#, Kotlin, Swift, Ruby, PHP, Scala, Elixir and others have no source tier in v0.1. Rust is covered through `Cargo.lock` only. The Visibility verdict reports the share of files qready could not analyse, so a "protected" verdict on a mostly-Rust repository says little.
+- **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`), the finding says "key type unresolved" and names the most likely family.
+- **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.
+
+## Posture
+
+- **Go default hybrid (QR500)** assumes the module's `go` directive selects the default. A binary built with a newer toolchain but an old `go` line still gets the old default, which matches Go's GODEBUG compatibility rules. `GODEBUG` set at runtime in a deployment manifest, systemd unit or Helm chart is not seen, and neither are `CurvePreferences` values that come from configuration.
+- **OpenSSL and OpenSSH posture** come from Dockerfile base images and package pins. A distro package without a visible version, or a statically linked OpenSSL inside a vendored tree, is not resolved. Debian, Ubuntu and Alpine version mapping comes from a small table in `data/images.yaml` (see its `verified` markers).
+- **Dependencies** say a library *can* do something, not that the project calls it. Dependency findings carry the lowest weight for that reason.
+- **Overrides.** A positive posture finding is marked "overridden" when a pin or disable is found anywhere in production code of the same module. qready does not prove the pin is on the hot path.
+
+## TLS probe
+
+- One handshake per group offered, from wherever qready runs. CDNs, load balancers and geo-routing can answer differently elsewhere.
+- Certificates are reported (QR310) but not scored. PQ certificates are not deployed on the public web, so a classical certificate is the expected state today.
+- It does not test SSH, QUIC, DTLS or STARTTLS in v0.1.
+
+## Scoring
+
+- The weights are judgment calls, not derived from a standard. They are published in `rules/scoring.yaml` and versioned.
+- A high score means "no actionable classical public-key use found by these rules", not "quantum-safe".
+- Missing PQ key exchange is a configuration state, not a vulnerability. Nothing qready reports is a vulnerability disclosure.
+
+## Data freshness
+
+Rule data, library versions and the Go/OpenSSL/OpenSSH facts are dated (`as_of` in `rules/rules.yaml` and `data/libs.yaml`, also printed in every report). Library PQ support moves monthly, so check the date.

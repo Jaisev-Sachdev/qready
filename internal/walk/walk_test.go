@@ -1,0 +1,146 @@
+package walk
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+)
+
+func TestClassifyContext(t *testing.T) {
+	cases := map[string]model.Context{
+		"main.go":                                    model.CtxProd,
+		"internal/auth/jwt.go":                       model.CtxProd,
+		"internal/auth/jwt_test.go":                  model.CtxTest,
+		"vendor/github.com/x/y/z.go":                 model.CtxVendor,
+		"node_modules/jose/dist/index.js":            model.CtxVendor,
+		"third_party/boringssl/ssl.c":                model.CtxVendor,
+		"testdata/keys/gen.go":                       model.CtxTest,
+		"tests/test_sign.py":                         model.CtxTest,
+		"docs/examples/client.py":                    model.CtxDocs,
+		"examples/server/main.go":                    model.CtxDocs,
+		"api/v1/service.pb.go":                       model.CtxGenerated,
+		"src/main/java/com/example/Tokens.java":      model.CtxProd,
+		"src/main/java/org/acme/external/Keys.java":  model.CtxProd,
+		"src/main/kotlin/com/acme/test/Tool.kt":      model.CtxProd,
+		"src/test/java/com/example/TokensTest.java":  model.CtxTest,
+		"examples/demo/src/main/java/com/x/App.java": model.CtxDocs,
+		"vendor/lib/src/main/java/com/x/App.java":    model.CtxVendor,
+	}
+	for rel, want := range cases {
+		if got := ClassifyContext(rel); got != want {
+			t.Errorf("ClassifyContext(%q) = %s, want %s", rel, got, want)
+		}
+	}
+}
+
+func TestGlob(t *testing.T) {
+	cases := []struct {
+		glob, path string
+		want       bool
+	}{
+		{"third_party/**", "third_party/a/b.c", true},
+		{"third_party/**", "src/third_party.c", false},
+		{"**/*.pb.go", "api/v1/x.pb.go", true},
+		{"*.go", "main.go", true},
+		{"tools/*", "tools/gen/main.go", true}, // gitignore semantics: a matched dir covers its contents
+		{"[z-a].go", "a.go", false},            // malformed class is literal, never a panic
+		{"[!x].go", "a.go", true},
+		{"tools/**", "tools/gen/main.go", true},
+	}
+	for _, c := range cases {
+		if got := MatchGlob(c.glob, c.path); got != c.want {
+			t.Errorf("MatchGlob(%q, %q) = %v, want %v", c.glob, c.path, got, c.want)
+		}
+	}
+}
+
+func write(t *testing.T, root, rel, content string) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWalk(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, ".gitignore", "build/\n*.gen.go\n!keep.gen.go\n")
+	write(t, root, "main.go", "package main\n")
+	write(t, root, "build/out.go", "package build\n")
+	write(t, root, "x.gen.go", "package main\n")
+	write(t, root, "keep.gen.go", "package main\n")
+	write(t, root, ".git/config", "[core]\n")
+	write(t, root, "node_modules/a/index.js", "x\n")
+	write(t, root, "big.go", strings.Repeat("a", 2048))
+	write(t, root, "go.mod", "module x\n")
+	write(t, root, "Dockerfile", "FROM scratch\n")
+	write(t, root, "lib.rs", "fn main() {}\n")
+
+	res, err := Walk(root, Options{MaxFileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]File{}
+	for _, f := range res.Files {
+		got[f.Rel] = f
+	}
+	for _, rel := range []string{"main.go", "keep.gen.go", "go.mod", "Dockerfile"} {
+		if _, ok := got[rel]; !ok {
+			t.Errorf("expected %s in walk", rel)
+		}
+	}
+	for _, rel := range []string{"build/out.go", "x.gen.go", ".git/config", "big.go", "lib.rs"} {
+		if _, ok := got[rel]; ok {
+			t.Errorf("%s should not be analysed", rel)
+		}
+	}
+	if got["go.mod"].Kind != KindManifest || got["Dockerfile"].Kind != KindDockerfile || got["main.go"].Kind != KindSource {
+		t.Errorf("kinds: %+v", got)
+	}
+	if res.Uncovered["rust"] != 1 {
+		t.Errorf("rust file should count as uncovered: %v", res.Uncovered)
+	}
+}
+
+func TestWalkSkipsSymlinks(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	write(t, outside, "secret.go", "package secret\n")
+	write(t, root, "main.go", "package main\n")
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	res, err := Walk(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range res.Files {
+		if strings.HasPrefix(f.Rel, "link/") {
+			t.Fatalf("followed a symlink out of the tree: %s", f.Rel)
+		}
+	}
+}
+
+func FuzzGlob(f *testing.F) {
+	f.Add("third_party/**", "third_party/a.c")
+	f.Add("**/*.pb.go", "a/b/c.pb.go")
+	f.Add("[", "x")
+	f.Fuzz(func(t *testing.T, glob, path string) {
+		_ = MatchGlob(glob, path) // must not panic
+	})
+}
+
+func FuzzClassifyContext(f *testing.F) {
+	f.Add("src/main/java/com/example/A.java")
+	f.Add("")
+	f.Add("/")
+	f.Fuzz(func(t *testing.T, rel string) {
+		_ = ClassifyContext(rel)
+	})
+}

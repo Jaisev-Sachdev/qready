@@ -1,0 +1,509 @@
+# qready rule definitions. Data, not code: a standards change (FIPS 206,
+# HQC, a new IETF group) is an edit here. Every rule carries citations.
+# as_of is the date the facts below were last checked.
+as_of: "2026-12-04"
+
+references:
+  ir8547: "NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final"
+  fips203: "FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final"
+  fips204: "FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final"
+  cnsa2: "NSA CNSA 2.0 advisory. https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF"
+  go69985: "Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985"
+  openssl35: "OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0"
+  opensshpq: "OpenSSH post-quantum page. https://www.openssh.org/pq.html"
+  cfpq: "Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/"
+
+rules:
+  # ---- QR1xx: key exchange / encryption (harvest-now-decrypt-later) ----
+  - id: QR100
+    name: rsa-encryption
+    title: RSA encryption / key transport
+    role: ENC
+    exposure: HNDL
+    status: VULNERABLE
+    class: kex-classical
+    availability: library-upgrade
+    availability_by_language: {go: now}
+    fix: "Replace RSA key transport with ML-KEM-768 (FIPS 203), ideally hybrid with X25519."
+    fix_by_language:
+      go: "Use crypto/mlkem (Go 1.24+) or crypto/hpke MLKEM768X25519 instead of RSA encryption."
+      java: "Use ML-KEM via javax.crypto.KEM or Bouncy Castle ML-KEM instead of RSA Cipher."
+      python: "Use an ML-KEM implementation (e.g. liboqs-python) instead of RSA-OAEP key transport."
+      javascript: "Use ML-KEM (e.g. @noble/post-quantum ml_kem768) instead of RSA publicEncrypt."
+      c: "Use ML-KEM via OpenSSL >= 3.5 EVP_PKEY 'ML-KEM-768' instead of RSA encryption."
+    help: |
+      Data encrypted to an RSA public key today can be recorded and decrypted
+      once a cryptographically relevant quantum computer (CRQC) exists
+      (Shor's algorithm). This is the harvest-now-decrypt-later threat.
+    references: [ir8547, fips203]
+    tags: [pqc, hndl, rsa]
+
+  - id: QR101
+    name: classical-key-agreement
+    title: Classical key agreement (ECDH / DH / X25519 / X448)
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: kex-classical
+    availability: library-upgrade
+    availability_by_language: {go: now}
+    fix: "Use a hybrid KEM such as X25519MLKEM768, or ML-KEM-768 combined with the existing key agreement."
+    fix_by_language:
+      go: "Combine with crypto/mlkem (Go 1.24+), or use crypto/hpke MLKEM768X25519."
+      java: "Use ML-KEM (javax.crypto.KEM / Bouncy Castle) in a hybrid with the existing X25519/ECDH."
+      c: "Use OpenSSL >= 3.5 hybrid group X25519MLKEM768 or EVP_PKEY 'ML-KEM-768'."
+    help: |
+      Elliptic-curve and finite-field Diffie-Hellman (including X25519/X448)
+      are broken by Shor's algorithm. Session keys derived from recorded
+      handshakes become recoverable once a CRQC exists.
+    references: [ir8547, fips203]
+    tags: [pqc, hndl, ecdh]
+
+  # ---- QR11x: key pairs whose use is not resolved ----
+  - id: QR110
+    name: classical-keypair
+    title: Classical key pair (RSA / EC), use not resolved
+    role: IDENTITY
+    exposure: FORGERY
+    status: VULNERABLE
+    class: ""
+    availability: library-upgrade
+    fix: "Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA)."
+    help: |
+      A classical key pair is generated or loaded here, but qready could not
+      resolve whether it is used for encryption or signing. It is listed for
+      the inventory (CBOM) and is not penalised; the operations that use it
+      are reported by their own rules.
+    references: [ir8547]
+    tags: [pqc, inventory]
+
+  # ---- QR2xx: signatures (forgery before a CRQC exists, no HNDL) ----
+  - id: QR200
+    name: jose-classical-signature
+    title: JWT / JOSE classical signature algorithm (short-lived)
+    role: SIG
+    exposure: FORGERY
+    status: VULNERABLE
+    class: sig-shortlived
+    availability: none-yet
+    fix: "ML-DSA JWS algorithms are specified and appear in a few libraries (jose >= 6.1.0, jwcrypto >= 1.5.9), but most token verifiers cannot accept them yet; keep token lifetimes short and switch when your verifiers support ML-DSA."
+    help: |
+      JWT/JWS signatures with RS*/PS*/ES*/EdDSA can be forged once a CRQC
+      exists. Tokens are short-lived, so there is no harvest-now risk; the
+      migration depends on library and IETF support.
+    references: [ir8547, fips204]
+    tags: [pqc, forgery, jwt]
+
+  - id: QR201
+    name: classical-signature
+    title: Classical signature (ECDSA / RSA / EdDSA / DSA)
+    role: SIG
+    exposure: FORGERY
+    status: VULNERABLE
+    class: sig-shortlived
+    availability: library-upgrade
+    fix: "Plan migration to ML-DSA (FIPS 204); for firmware/software signing CNSA 2.0 allows LMS/XMSS (SP 800-208)."
+    fix_by_language:
+      go: "crypto/mldsa (Go 1.27+) provides ML-DSA-44/65/87."
+      java: "Bouncy Castle (and recent JDKs) provide ML-DSA via Signature.getInstance(\"ML-DSA\")."
+      python: "ML-DSA is available via liboqs-python (oqs.Signature)."
+      javascript: "ML-DSA is available via @noble/post-quantum (ml_dsa65)."
+      c: "OpenSSL >= 3.5 provides ML-DSA via EVP_PKEY 'ML-DSA-65'."
+    help: |
+      Classical signatures can be forged once a CRQC exists. There is no
+      harvest-now risk, but long-lived keys (release, firmware, update and
+      certificate signing) must be retired before then. Findings on paths
+      that look like release/update/firmware/certificate signing are scored
+      as long-lived.
+    references: [ir8547, fips204, cnsa2]
+    tags: [pqc, forgery, signature]
+
+  - id: QR202
+    name: ssh-classical-key
+    title: SSH host/user key (RSA / ECDSA / Ed25519)
+    role: IDENTITY
+    exposure: FORGERY
+    status: VULNERABLE
+    class: sig-longlived
+    availability: none-yet
+    fix: "OpenSSH added a composite ML-DSA-44 + Ed25519 key type in 2026 (ssh-keygen -t mldsa44-ed25519; IANA name ssh-mldsa44-ed25519 from 10.6). Move host and user keys once both ends support it; most SSH libraries do not yet."
+    help: |
+      SSH host and user keys are classical signatures. OpenSSH's own PQ page
+      states there is no risk to existing traffic from signatures; the
+      urgency is retiring classical keys before a CRQC exists.
+    references: [opensshpq]
+    tags: [pqc, forgery, ssh]
+
+  - id: QR203
+    name: x509-certificate
+    title: X.509 certificate issuance / parsing with classical keys
+    role: CERT
+    exposure: FORGERY
+    status: INFO
+    class: ""
+    availability: none-yet
+    fix: "PQ X.509 is not deployable on the public web yet; inventory only."
+    help: |
+      Certificate signatures on the public web are classical. Post-quantum
+      certificates (ML-DSA X.509, Merkle Tree Certificates) are not yet
+      deployable in the WebPKI, so this is informational.
+    references: [ir8547, cfpq]
+    tags: [pqc, forgery, x509]
+
+  - id: QR204
+    name: blockchain-signature
+    title: secp256k1 / blockchain signature (ECDSA / Schnorr)
+    role: SIG
+    exposure: FORGERY
+    status: VULNERABLE
+    class: sig-longlived
+    availability: none-yet
+    fix: "Depends on the chain's PQ roadmap (Bitcoin BIP-360 is a draft; Ethereum's plan is multi-year)."
+    help: |
+      Blockchain keys sign transactions; public keys exposed on-chain are a
+      long-lived forgery target once a CRQC exists. There is no deployable
+      PQ signature path in the major chains yet.
+    references: [ir8547]
+    tags: [pqc, forgery, blockchain]
+
+  # ---- QR3xx: TLS / SSH configuration and live endpoints ----
+  - id: QR300
+    name: tls-endpoint-no-pq
+    title: TLS endpoint does not accept hybrid ML-KEM
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: tls-endpoint-no-pq
+    availability: library-upgrade
+    fix: "Enable X25519MLKEM768 on the server (OpenSSL >= 3.5, Go >= 1.24, BoringSSL, rustls with aws-lc-rs)."
+    help: |
+      The endpoint speaks TLS 1.3 but rejected a handshake that offered only
+      hybrid post-quantum key exchange. Recorded sessions are exposed to
+      harvest-now-decrypt-later.
+    references: [openssl35, go69985, cfpq]
+    tags: [pqc, hndl, tls]
+
+  - id: QR301
+    name: tls-groups-classical-only
+    title: TLS key-exchange groups pinned to classical-only
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: tls-config-disables-pq
+    availability: now
+    fix: "Remove the group pin to get the library's hybrid default, or add X25519MLKEM768 first in the list."
+    fix_by_language:
+      go: "Remove CurvePreferences (nil = Go's default, hybrid since 1.24) or add tls.X25519MLKEM768."
+      java: "Add X25519MLKEM768 to jdk.tls.namedGroups / setNamedGroups where the JDK supports it, or drop the pin."
+      c: "Add X25519MLKEM768 to the groups list (OpenSSL >= 3.5) or drop the pin."
+      javascript: "Add X25519MLKEM768 to ecdhCurve (Node with OpenSSL >= 3.5) or remove the option."
+    help: |
+      Explicitly listing key-exchange groups without a hybrid ML-KEM group
+      disables the post-quantum default that current TLS libraries ship.
+    references: [go69985, openssl35]
+    tags: [pqc, hndl, tls, config]
+
+  - id: QR302
+    name: tls-mlkem-disabled
+    title: Hybrid ML-KEM disabled by GODEBUG tlsmlkem=0
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: tls-config-disables-pq
+    availability: now
+    fix: "Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block)."
+    help: |
+      tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange
+      (X25519MLKEM768) for every crypto/tls connection of the program.
+    references: [go69985]
+    tags: [pqc, hndl, tls, go]
+
+  - id: QR303
+    name: prestandard-pq
+    title: Pre-standard post-quantum algorithm (Kyber / Dilithium drafts)
+    role: KEX
+    exposure: HNDL
+    status: PRESTANDARD
+    class: pre-standard
+    availability: now
+    fix: "Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768)."
+    help: |
+      Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are
+      deprecated and have been removed from Go and browsers. Interop will
+      silently fall back to classical key exchange.
+    references: [go69985, fips203, fips204]
+    tags: [pqc, prestandard]
+
+  - id: QR304
+    name: tls-max-version-12
+    title: TLS maximum version pinned to 1.2 (no ML-KEM possible)
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: tls-config-disables-pq
+    availability: now
+    fix: "Allow TLS 1.3; hybrid ML-KEM key exchange is only defined for TLS 1.3."
+    help: |
+      Post-quantum hybrid key exchange is a TLS 1.3 feature. Capping the
+      protocol at TLS 1.2 rules it out.
+    references: [openssl35]
+    tags: [pqc, hndl, tls, config]
+
+  - id: QR305
+    name: ssh-kex-classical-only
+    title: SSH key exchange pinned to classical-only algorithms
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: tls-config-disables-pq
+    availability: now
+    fix: "Add mlkem768x25519-sha256 (or sntrup761x25519-sha512@openssh.com) to the KEX list, or drop the pin."
+    help: |
+      Listing SSH key-exchange algorithms without a PQ hybrid disables the
+      post-quantum default of current OpenSSH (10.0+) and compatible stacks.
+    references: [opensshpq]
+    tags: [pqc, hndl, ssh, config]
+
+  - id: QR310
+    name: tls-certificate-classical
+    title: TLS certificate chain uses classical keys/signatures
+    role: CERT
+    exposure: FORGERY
+    status: INFO
+    class: ""
+    availability: none-yet
+    fix: "Nothing to do yet: PQ certificates are not deployable on the public web."
+    help: |
+      Informational. The presented chain uses classical public keys and
+      signatures, which is the norm for the WebPKI today.
+    references: [cfpq, ir8547]
+    tags: [pqc, tls, x509]
+
+  - id: QR311
+    name: tls-no-tls13
+    title: TLS endpoint does not support TLS 1.3
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: tls-endpoint-no-pq
+    availability: library-upgrade
+    fix: "Enable TLS 1.3 and a hybrid ML-KEM group on the server."
+    help: |
+      Without TLS 1.3 the endpoint cannot negotiate hybrid post-quantum key
+      exchange at all.
+    references: [openssl35]
+    tags: [pqc, hndl, tls]
+
+  # ---- QR4xx: dependencies ----
+  - id: QR400
+    name: dependency-classical-no-path
+    title: Depends on a classical-only crypto library (no PQ release yet)
+    role: IDENTITY
+    exposure: NONE
+    status: INFO
+    class: ""
+    availability: none-yet
+    fix: "No PQ-capable release of this library is known; track upstream."
+    help: |
+      Inventory: the library exposes classical public-key algorithms and has
+      no known PQ-capable release. Not penalised.
+    references: []
+    tags: [pqc, dependency]
+
+  - id: QR401
+    name: dependency-upgrade-available
+    title: Crypto dependency below its first PQ-capable version
+    role: IDENTITY
+    exposure: NONE
+    status: VULNERABLE
+    class: dependency-classical
+    availability: library-upgrade
+    fix: "Upgrade the dependency to a PQ-capable release."
+    help: |
+      The locked version predates PQ support (ML-KEM/ML-DSA or hybrid TLS
+      groups) that a newer release of the same library provides.
+    references: []
+    tags: [pqc, dependency]
+
+  - id: QR402
+    name: dependency-pq-capable
+    title: Crypto dependency at a PQ-capable version
+    role: IDENTITY
+    exposure: NONE
+    status: INFO
+    class: ""
+    availability: now
+    fix: "PQ support is available in the locked version; check it is enabled."
+    help: |
+      Informational: the locked version of this library supports ML-KEM,
+      ML-DSA or hybrid TLS groups.
+    references: []
+    tags: [pqc, dependency]
+
+  - id: QR403
+    name: dependency-pq-library
+    title: Depends on a post-quantum library
+    role: KEX
+    exposure: NONE
+    status: INFO
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      Informational: a dedicated post-quantum library is present. Use in code
+      is reported separately (QR600/QR601).
+    references: [fips203, fips204]
+    tags: [pqc, dependency, positive]
+
+  # ---- QR5xx: effective-default posture ----
+  - id: QR500
+    name: go-default-hybrid-on
+    title: Go toolchain default offers hybrid ML-KEM
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      The module's go directive is >= 1.24 and nothing sets tlsmlkem=0, so
+      crypto/tls offers X25519MLKEM768 by default wherever CurvePreferences
+      is nil (since go 1.26 also SecP256r1MLKEM768 and SecP384r1MLKEM1024).
+    references: [go69985]
+    tags: [pqc, posture, go, positive]
+
+  - id: QR501
+    name: go-default-hybrid-off
+    title: "Go directive below 1.24: no hybrid ML-KEM by default"
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: kex-classical
+    availability: library-upgrade
+    fix: "Bump the go directive in go.mod to >= 1.24 to get hybrid X25519MLKEM768 by default (a free upgrade)."
+    help: |
+      GODEBUG defaults follow the main module's go directive. Below go 1.24,
+      tlsmlkem defaults to 0, so crypto/tls does not offer hybrid PQ key
+      exchange even when built with a newer toolchain.
+    references: [go69985]
+    tags: [pqc, posture, go]
+
+  - id: QR502
+    name: openssl-default-hybrid-on
+    title: "OpenSSL >= 3.5 pinned: hybrid ML-KEM by default"
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      The container base image or package pin provides OpenSSL >= 3.5, whose
+      default TLS key shares are X25519MLKEM768 + X25519.
+    references: [openssl35]
+    tags: [pqc, posture, openssl, positive]
+
+  - id: QR503
+    name: openssl-default-hybrid-off
+    title: "OpenSSL < 3.5 pinned: no hybrid ML-KEM by default"
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: ""
+    availability: library-upgrade
+    fix: "Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default)."
+    help: |
+      The container base image or package pin provides an OpenSSL older than
+      3.5, which does not offer hybrid PQ key exchange by default. Reported
+      for the 'free upgrades' list; not penalised because qready cannot see
+      whether the image terminates TLS.
+    references: [openssl35]
+    tags: [pqc, posture, openssl]
+
+  - id: QR504
+    name: openssh-default-pq
+    title: OpenSSH version with PQ key exchange by default
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      OpenSSH 9.0+ defaults to sntrup761x25519-sha512; 10.0+ defaults to
+      mlkem768x25519-sha256.
+    references: [opensshpq]
+    tags: [pqc, posture, ssh, positive]
+
+  - id: QR505
+    name: openssh-no-pq-default
+    title: OpenSSH version without PQ key exchange by default
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: ""
+    availability: library-upgrade
+    fix: "Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 default)."
+    help: |
+      OpenSSH before 9.0 does not default to a PQ hybrid key exchange.
+    references: [opensshpq]
+    tags: [pqc, posture, ssh]
+
+  - id: QR506
+    name: rustls-default-hybrid
+    title: "rustls with aws-lc-rs: hybrid ML-KEM by default"
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its
+      default key-exchange groups (exact first patch release not verified).
+    references: []
+    tags: [pqc, posture, rust, positive]
+
+  # ---- QR6xx: post-quantum adoption (positive) ----
+  - id: QR600
+    name: pq-kex-in-use
+    title: Post-quantum / hybrid key exchange in use
+    role: KEX
+    exposure: NONE
+    status: PQ_READY
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      ML-KEM (FIPS 203) or a hybrid group such as X25519MLKEM768 is used.
+    references: [fips203]
+    tags: [pqc, positive]
+
+  - id: QR601
+    name: pq-signature-in-use
+    title: Post-quantum signature in use (ML-DSA / SLH-DSA)
+    role: SIG
+    exposure: NONE
+    status: PQ_READY
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) is used.
+    references: [fips204]
+    tags: [pqc, positive]
+
+  - id: QR602
+    name: pq-endpoint
+    title: TLS endpoint negotiates hybrid ML-KEM
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      The endpoint completed a TLS 1.3 handshake offering only a hybrid
+      ML-KEM group.
+    references: [openssl35, cfpq]
+    tags: [pqc, tls, positive]

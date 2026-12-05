@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="generator" content="qready">
+<title>qready report: myservice</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1f21;--muted:#5d6166;--line:#dedad2;--card:#ffffff;--code:#f2efe8;
+--good:#1f7a3f;--good-bg:#e5f3ea;--warn:#8a5a00;--warn-bg:#fbf0d6;--bad:#a8261b;--bad-bg:#fae3e0;
+--neutral:#4b5563;--neutral-bg:#eceae5;--accent:#2b4c7e}
+@media (prefers-color-scheme: dark){:root{--bg:#15171a;--fg:#e8e6e1;--muted:#a3a7ad;--line:#33373d;--card:#1d2024;--code:#262a2f;
+--good:#7fd19b;--good-bg:#173323;--warn:#f0c46a;--warn-bg:#3a2e12;--bad:#f2968c;--bad-bg:#3d1c19;--neutral:#c2c6cc;--neutral-bg:#2a2d32;--accent:#9db8e6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 24px 64px}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:.86em}
+.meta{color:var(--muted);font-size:.85em;margin:0 0 18px}
+.brand{font-weight:700;letter-spacing:.02em;color:var(--accent)}
+h1.headline{font-size:1.65em;line-height:1.3;margin:0 0 22px;font-weight:650;max-width:62ch}
+h2{font-size:1.15em;margin:40px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:1em;margin:22px 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.tile{border-radius:10px;padding:14px 16px;border:1px solid var(--line);background:var(--card);border-left-width:6px}
+.tile .name{font-size:.78em;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.tile .state{font-size:1.25em;font-weight:650;margin:2px 0}
+.tile .why{font-size:.9em;color:var(--muted)}
+.lvl-good{border-left-color:var(--good)}.lvl-good .state{color:var(--good)}
+.lvl-warn{border-left-color:var(--warn)}.lvl-warn .state{color:var(--warn)}
+.lvl-bad{border-left-color:var(--bad)}.lvl-bad .state{color:var(--bad)}
+.lvl-neutral{border-left-color:var(--neutral)}.lvl-neutral .state{color:var(--neutral)}
+.score{color:var(--muted);font-size:.9em;margin:0 0 20px}
+.score b{color:var(--fg);font-size:1.1em}
+.timeline{display:grid;grid-template-columns:repeat(6,1fr);gap:0;margin:8px 0 6px;border-top:3px solid var(--line);padding-top:0}
+.tl{position:relative;padding:12px 10px 4px 0;font-size:.82em}
+.tl::before{content:"";position:absolute;top:-8px;left:0;width:13px;height:13px;border-radius:50%;background:var(--card);border:3px solid var(--line)}
+.tl .when{font-weight:700;display:block}
+.tl .what{color:var(--muted)}
+.tl.marked::before{background:var(--bad);border-color:var(--bad)}
+.tl .mark{display:inline-block;margin-top:4px;padding:1px 7px;border-radius:9px;background:var(--bad-bg);color:var(--bad);font-weight:600;font-size:.92em}
+sup{font-size:.7em;color:var(--accent)}
+.worst{font-size:.9em;margin:6px 0 0}
+.foot{font-size:.78em;color:var(--muted);margin:8px 0 0;padding-left:18px}
+.foot li{margin:2px 0}
+.blurb{color:var(--muted);font-size:.9em;margin:-2px 0 10px}
+.count{font-weight:400;color:var(--muted);font-size:.85em}
+.finding{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px 14px;margin:8px 0;break-inside:avoid}
+.finding .top{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.finding .loc{font-weight:600}
+.finding .title{flex:1 1 auto}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:.78em;background:var(--neutral-bg);color:var(--neutral);white-space:nowrap}
+.pill.hndl{background:var(--bad-bg);color:var(--bad)}
+.pill.forgery{background:var(--warn-bg);color:var(--warn)}
+.pill.pos{background:var(--good-bg);color:var(--good)}
+.snippet{display:block;margin:6px 0;padding:6px 9px;background:var(--code);border-radius:6px;white-space:pre-wrap;word-break:break-all}
+.fix{font-size:.9em}
+.refs{font-size:.78em;color:var(--muted);margin:4px 0 0;padding-left:16px}
+.empty{color:var(--muted);font-style:italic}
+.hidden-note{color:var(--muted);font-size:.88em;margin:10px 0 0}
+table{border-collapse:collapse;width:100%;font-size:.88em;margin:6px 0 10px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:.85em;text-transform:uppercase;letter-spacing:.05em}
+td.ok{color:var(--good);font-weight:600}td.no{color:var(--bad);font-weight:600}
+.caveat{border-left:4px solid var(--warn);background:var(--warn-bg);padding:8px 12px;border-radius:4px;font-size:.9em;margin:8px 0}
+.limits{border:1px dashed var(--line);border-radius:10px;padding:6px 18px 10px;background:var(--card)}
+.limits ul{margin:6px 0;padding-left:18px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:.85em;color:var(--muted);margin:0 0 6px}
+.breakdown{font-size:.85em}
+footer{margin-top:40px;color:var(--muted);font-size:.8em}
+@media (max-width:760px){.tiles{grid-template-columns:1fr}.timeline{grid-template-columns:repeat(2,1fr);border-top:none}.tl::before{display:none}}
+@media print{:root{--bg:#fff;--card:#fff;--code:#f4f4f4}body{font-size:11pt}main{max-width:none;padding:0}
+h2{break-after:avoid}.tile,.finding,tr{break-inside:avoid}.tiles{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<p class="meta"><span class="brand">qready</span> · qready 0.1.0-test · myservice @ 0123456789ab · scanned 2026-12-04 10:00 UTC · rules as of 2026-12-04</p>
+<h1 class="headline">Recorded traffic: at risk (hybrid default overridden in internal/tlsconf/tls.go). Signatures: 2 classical signing paths, one long-lived.</h1>
+
+<section class="tiles" aria-label="Verdicts">
+<div class="tile lvl-bad"><div class="name">Key exchange</div><div class="state">at risk</div><div class="why">hybrid default overridden by CurvePreferences</div></div>
+<div class="tile lvl-warn"><div class="name">Signatures</div><div class="state">plan</div><div class="why">2 classical signing paths; no PQ path for JWT yet</div></div>
+<div class="tile lvl-neutral"><div class="name">Visibility</div><div class="state">AST 90%</div><div class="why">Go AST (9 files), C lexical (1 file); Rust via deps only</div></div>
+</section>
+<p class="score">Score <b>71/100</b> (scoring v1). The verdicts above are the primary output; the number is only comparable within one scoring version.</p>
+<div class="facts"><span>Files analysed: 10 of 120 seen</span><span>Languages: c 1, go 9</span><span>Dependencies: 5</span><span>TLS endpoints probed: 1</span></div>
+
+<section aria-label="Deadlines">
+<h2>Deadlines</h2>
+<div class="timeline">
+<div class="tl marked"><span class="when">Now</span><span class="what">Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists</span><br><span class="mark">your worst finding</span></div>
+<div class="tl"><span class="when">2027-01-01</span><span class="what">CNSA 2.0 required in new national-security-system acquisitions<sup>[4]</sup></span></div>
+<div class="tl"><span class="when">2030</span><span class="what">NIST deprecates RSA/ECDSA; 2030-12-31 federal PQC key-establishment deadline<sup>[1]</sup><sup>[2]</sup></span></div>
+<div class="tl"><span class="when">2031-12-31</span><span class="what">Federal PQC signatures deadline; CNSSP 15 mandates CNSA 2.0<sup>[2]</sup><sup>[4]</sup></span></div>
+<div class="tl"><span class="when">2033</span><span class="what">CNSA 2.0 exclusive for web browsers/servers, cloud and operating systems<sup>[3]</sup></span></div>
+<div class="tl"><span class="when">2035</span><span class="what">NIST disallows RSA/ECDSA<sup>[1]</sup></span></div>
+</div>
+<p class="worst">Worst finding: recorded traffic is exposed today (QR101 at internal/handshake/kex.go:42).</p>
+<ol class="foot">
+<li value="1">NIST IR 8547 (final, Oct 2026): RSA and ECDSA (&gt;=112-bit) deprecated after 2030, disallowed after 2035. csrc.nist.gov/pubs/ir/8547/final</li>
+<li value="2">EO 14412 and OMB M-26-15: high-value/high-impact federal systems adopt PQC for key establishment by 2030-12-31 and for signatures by 2031-12-31 (as summarised by pqchandbook.com; secondary source).</li>
+<li value="3">NSA CNSA 2.0 advisory: software/firmware signing and VPNs by 2030; web browsers/servers, cloud services and OSes exclusively CNSA 2.0 by 2033. media.defense.gov (CSA_CNSA_2.0_ALGORITHMS.PDF)</li>
+<li value="4">CNSSP 15 (via NSA CNSA 2.0 FAQ v2.2): CNSA 2.0 required in new NSS acquisitions from 2027-01-01, mandated by 2031-12-31 (as compiled by qdaycountdown.com; secondary source).</li>
+</ol>
+</section>
+
+<section aria-label="Findings">
+<h2 id="fix-now">Fix now <span class="count">(4)</span></h2>
+<p class="blurb">Counted in the score: a fix exists today (configuration change or library/toolchain upgrade).</p>
+<div class="finding">
+<div class="top"><span class="loc mono">internal/handshake/kex.go:42 (also 77)</span><span class="title">Classical key agreement (ECDH / DH / X25519 / X448)</span><span class="pill mono">QR101</span>
+<span class="pill hndl">recorded-traffic risk</span>
+<span class="pill">X25519</span><span class="pill">fix: now</span><span class="pill">ast · HIGH</span></div>
+<code class="snippet">priv, err := ecdh.X25519().GenerateKey(rand.Reader)</code>
+<div class="fix"><b>Fix:</b> Combine with crypto/mlkem (Go 1.24&#43;), or use crypto/hpke MLKEM768X25519.</div>
+<ul class="refs"><li>NIST IR 8547 (final, Oct 2026)</li><li>FIPS 203 ML-KEM</li></ul>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">internal/tlsconf/tls.go:41</span><span class="title">TLS key-exchange groups pinned to classical-only</span><span class="pill mono">QR301</span>
+<span class="pill hndl">recorded-traffic risk</span>
+<span class="pill">TLS-groups CurveP256</span><span class="pill">fix: now</span><span class="pill">ast · HIGH</span></div>
+<code class="snippet">CurvePreferences: []tls.CurveID{tls.CurveP256},</code>
+<div class="fix"><b>Fix:</b> Remove CurvePreferences (nil = Go&#39;s default, hybrid since 1.24) or add tls.X25519MLKEM768.</div>
+<ul class="refs"><li>Go issue 69985</li><li>OpenSSL 3.5.0 release notes</li></ul>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">release/sign.go:27</span><span class="title">Classical signature (ECDSA / RSA / EdDSA / DSA)</span><span class="pill mono">QR201</span>
+<span class="pill forgery">forgery risk</span>
+<span class="pill">ECDSA P-256</span><span class="pill">fix: library-upgrade</span><span class="pill">ast · HIGH</span></div>
+<code class="snippet">key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)</code>
+<div class="fix"><b>Fix:</b> crypto/mldsa (Go 1.27&#43;) provides ML-DSA-44/65/87.</div>
+<ul class="refs"><li>NIST IR 8547 (final, Oct 2026)</li><li>FIPS 204 ML-DSA</li><li>NSA CNSA 2.0 advisory</li></ul>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">go.mod:9</span><span class="title">Crypto dependency below its first PQ-capable version</span><span class="pill mono">QR401</span>
+<span class="pill">classical</span>
+<span class="pill">RSA/ECDSA/Ed25519 v5.2.1</span><span class="pill">fix: library-upgrade</span><span class="pill">dependency · HIGH</span></div>
+<code class="snippet">github.com/golang-jwt/jwt/v5 v5.2.1</code>
+<div class="fix"><b>Fix:</b> Upgrade the dependency to a PQ-capable release.</div>
+</div>
+<h2 id="plan">Plan <span class="count">(2)</span></h2>
+<p class="blurb">Classical crypto with no deployable post-quantum path yet, or inventory items whose use is unresolved. Not penalised.</p>
+<div class="finding">
+<div class="top"><span class="loc mono">native/keys.c:19</span><span class="title">Classical key pair (RSA / EC), use not resolved</span><span class="pill mono">QR110</span>
+<span class="pill forgery">forgery risk</span>
+<span class="pill">RSA 2048</span><span class="pill">fix: library-upgrade</span><span class="pill">lexical · MEDIUM</span></div>
+<code class="snippet">RSA_generate_key_ex(rsa, 2048, e, NULL);</code>
+<div class="fix"><b>Fix:</b> Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA).</div>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">auth/jwt.go:88</span><span class="title">JWT / JOSE classical signature algorithm (short-lived)</span><span class="pill mono">QR200</span>
+<span class="pill forgery">forgery risk</span>
+<span class="pill">RSA RS256</span><span class="pill">fix: none-yet</span><span class="pill">ast · HIGH</span></div>
+<code class="snippet">tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)</code>
+<div class="fix"><b>Fix:</b> No standardised ML-DSA JOSE algorithm is broadly supported yet.</div>
+<ul class="refs"><li>FIPS 204 ML-DSA</li></ul>
+</div>
+<h2 id="info">Informational <span class="count">(5)</span></h2>
+<p class="blurb">Post-quantum adoption, effective defaults and inventory.</p>
+<div class="finding">
+<div class="top"><span class="loc mono">internal/pki/issue.go:55</span><span class="title">X.509 certificate issuance / parsing with classical keys</span><span class="pill mono">QR203</span>
+<span class="pill">info</span>
+<span class="pill">X.509</span><span class="pill">fix: none-yet</span><span class="pill">ast · HIGH</span></div>
+<code class="snippet">der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, pub, caKey)</code>
+<div class="fix"><b>Fix:</b> PQ X.509 is not deployable on the public web yet; inventory only.</div>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">tls://example.com:443</span><span class="title">TLS certificate chain uses classical keys/signatures</span><span class="pill mono">QR310</span>
+<span class="pill">info</span>
+<span class="pill">ECDSA P-256</span><span class="pill">fix: none-yet</span><span class="pill">probe · HIGH</span></div>
+<div class="fix"><b>Fix:</b> Nothing to do yet: PQ certificates are not deployable on the public web.</div>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">go.mod:3</span><span class="title">Go toolchain default offers hybrid ML-KEM</span><span class="pill mono">QR500</span>
+<span class="pill">hybrid (overridden)</span>
+<span class="pill">X25519MLKEM768 go 1.24</span><span class="pill">fix: now</span><span class="pill">posture · HIGH</span></div>
+<code class="snippet">go 1.24</code>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">internal/pq/kem.go:12</span><span class="title">Post-quantum / hybrid key exchange in use</span><span class="pill mono">QR600</span>
+<span class="pill pos">PQ</span>
+<span class="pill">ML-KEM ML-KEM-768</span><span class="pill">fix: now</span><span class="pill">ast · HIGH</span></div>
+<code class="snippet">dk, err := mlkem.GenerateKey768()</code>
+</div>
+<div class="finding">
+<div class="top"><span class="loc mono">tls://example.com:443</span><span class="title">TLS endpoint negotiates hybrid ML-KEM</span><span class="pill mono">QR602</span>
+<span class="pill pos">hybrid PQ</span>
+<span class="pill">X25519MLKEM768</span><span class="pill">fix: now</span><span class="pill">probe · HIGH</span></div>
+</div>
+<p class="hidden-note">1 more in tests, 1 suppressed (not shown; use --include-tests or check the JSON output).</p>
+</section>
+<section aria-label="Score breakdown" class="breakdown">
+<h2>Score breakdown</h2>
+<table>
+<thead><tr><th>Class</th><th>Weight</th><th>Sites</th><th>Confidence ×</th><th>Penalty</th></tr></thead>
+<tbody>
+<tr><td class="mono">tls-config-disables-pq</td><td>15</td><td>1</td><td>1</td><td>−15</td></tr>
+<tr><td class="mono">kex-classical</td><td>10</td><td>1</td><td>1</td><td>−10</td></tr>
+<tr><td class="mono">sig-longlived</td><td>6</td><td>1</td><td>1</td><td>−6</td></tr>
+<tr><td class="mono">dependency-classical</td><td>2</td><td>1</td><td>1</td><td>−2</td></tr>
+<tr><td colspan="4">Credit: hybrid/PQ key exchange in use</td><td>+10</td></tr>
+</tbody>
+</table>
+</section>
+
+<section aria-label="Dependencies">
+<h2>Dependencies <span class="count">(5)</span></h2>
+<table>
+<thead><tr><th>Ecosystem</th><th>Package</th><th>Version</th><th>Manifest</th><th>Kind</th><th>PQ status</th></tr></thead>
+<tbody>
+<tr><td>cargo</td><td class="mono">rustls</td><td class="mono">0.23.5</td><td class="mono">rs/Cargo.lock:210</td><td>transitive, dev</td><td>not in the library database</td></tr>
+<tr><td>go</td><td class="mono">github.com/golang-jwt/jwt/v5</td><td class="mono">v5.2.1</td><td class="mono">go.mod:9</td><td>direct</td><td><span class="pill mono">QR401</span> Crypto dependency below its first PQ-capable version</td></tr>
+<tr><td>maven</td><td class="mono">org.bouncycastle:bcprov-jdk18on</td><td class="mono">1.78</td><td class="mono">java/pom.xml:40</td><td>direct</td><td>not in the library database</td></tr>
+<tr><td>npm</td><td class="mono">@noble/curves</td><td class="mono">1.4.0</td><td class="mono">web/package-lock.json:120</td><td>direct</td><td>not in the library database</td></tr>
+<tr><td>pypi</td><td class="mono">cryptography</td><td class="mono">42.0.5</td><td class="mono">tools/requirements.txt:3</td><td>direct</td><td>not in the library database</td></tr>
+</tbody>
+</table>
+</section>
+<section aria-label="TLS probes">
+<h2>TLS probes</h2>
+<h3 class="mono">example.com:443 <span class="count">(192.0.2.10:443)</span></h3>
+<div class="caveat">Measured at the edge of Cloudflare (heuristic: issuer/Server header (heuristic)). The origin leg is invisible to this probe; origin PQ support usually lags the edge.</div>
+<p class="facts"><span>Scope: edge</span><span>TLS 1.3: yes</span><span>TLS 1.2: yes</span><span>Hybrid PQ: yes</span><span>Server picks from default offer: X25519MLKEM768</span><span>Accepted PQ: X25519MLKEM768</span><span>Rejected PQ: SecP256r1MLKEM768</span><span>Connections: 5</span></p>
+<table>
+<thead><tr><th>Handshake</th><th>Offered</th><th>Max</th><th>Result</th><th>Negotiated group</th><th>Cipher</th></tr></thead>
+<tbody>
+<tr><td class="mono">x25519mlkem768-only</td><td class="mono">X25519MLKEM768</td><td>TLS1.3</td><td class="ok">accepted</td><td class="mono">X25519MLKEM768</td><td class="mono">TLS_AES_128_GCM_SHA256</td></tr>
+<tr><td class="mono">x25519-only</td><td class="mono">X25519</td><td>TLS1.3</td><td class="ok">accepted</td><td class="mono">X25519</td><td class="mono">TLS_AES_128_GCM_SHA256</td></tr>
+<tr><td class="mono">p256-only</td><td class="mono">CurveP256</td><td>TLS1.3</td><td class="ok">accepted</td><td class="mono">CurveP256</td><td class="mono">TLS_AES_128_GCM_SHA256</td></tr>
+<tr><td class="mono">secp256r1mlkem768-only</td><td class="mono">SecP256r1MLKEM768</td><td>TLS1.3</td><td class="no">rejected <span class="count">(remote error: tls: handshake failure)</span></td><td class="mono"></td><td class="mono"></td></tr>
+<tr><td class="mono">tls12-only</td><td class="mono">X25519, CurveP256</td><td>TLS1.2</td><td class="ok">accepted</td><td class="mono">X25519</td><td class="mono">TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Cert</th><th>Subject</th><th>Issuer</th><th>Key</th><th>Signature</th><th>Valid until</th></tr></thead>
+<tbody>
+<tr><td>leaf</td><td class="mono">CN=example.com</td><td class="mono">CN=Example Issuing CA,O=Example Trust</td><td>ECDSA P-256</td><td>SHA256-RSA</td><td>2026-12-30</td></tr>
+<tr><td>#1 (CA)</td><td class="mono">CN=Example Issuing CA,O=Example Trust</td><td class="mono">CN=Example Root CA,O=Example Trust</td><td>RSA 2048</td><td>SHA384-RSA</td><td>2027-03-12</td></tr>
+</tbody>
+</table>
+<p class="count">chain verified against system roots. Classical certificates are informational: PQ certificates are not deployable on the public web yet.</p>
+<p class="count">CDN-fronted: this measures the edge, not the origin.</p>
+</section>
+
+<section aria-label="Limitations">
+<h2>What we could not see</h2>
+<div class="limits"><ul>
+<li>rust: 4 source file(s) not analysed (no source tier in v0.1; dependencies only where a lockfile exists).</li>
+<li>1 of 10 analysed files used the lexical tier (import-gated symbol matching, MEDIUM confidence).</li>
+<li>2 file(s) skipped: binary.</li>
+<li>Native bindings: crypto implemented in C behind a wrapper (e.g. PyNaCl over libsodium) is seen only through the dependency database.</li>
+<li>Vendored or generated C/C&#43;&#43; outside the covered tiers, and anything shipped only as a binary or container image (see cbomkit-theia for images).</li>
+<li>Crypto handled by a TLS terminator, proxy, service mesh or cloud load balancer in front of this code.</li>
+<li>TLS probe of example.com:443 measured a CDN edge; the origin leg was not observed.</li>
+<li>Rust sources are covered through Cargo.lock only in v0.1.</li>
+</ul></div>
+</section>
+
+<footer>Generated by qready. Inventory, not vulnerabilities: a classical algorithm is a migration item, not an exploitable flaw. No data left this machine to produce this report.</footer>
+</main>
+</body>
+</html>

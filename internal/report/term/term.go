@@ -1,0 +1,265 @@
+// Package term renders the human-readable terminal report.
+package term
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Jaisev-Sachdev/qready/internal/model"
+)
+
+// Options control the terminal output.
+type Options struct {
+	Color       bool
+	Verbose     bool   // include informational inventory findings
+	ReportPath  string // HTML report path to mention in the footer
+	MaxPerGroup int    // 0 = 25
+}
+
+// ColorDefault reports whether stdout is a terminal and NO_COLOR is unset.
+func ColorDefault() bool {
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return false
+	}
+	st, err := os.Stdout.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
+type painter struct{ on bool }
+
+func (p painter) c(code, s string) string {
+	if !p.on || s == "" {
+		return s
+	}
+	return "\x1b[" + code + "m" + s + "\x1b[0m"
+}
+func (p painter) bold(s string) string   { return p.c("1", s) }
+func (p painter) dim(s string) string    { return p.c("2", s) }
+func (p painter) red(s string) string    { return p.c("31", s) }
+func (p painter) green(s string) string  { return p.c("32", s) }
+func (p painter) yellow(s string) string { return p.c("33", s) }
+
+func (p painter) level(level, s string) string {
+	switch level {
+	case "good":
+		return p.green(s)
+	case "warn":
+		return p.yellow(s)
+	case "bad":
+		return p.red(s)
+	}
+	return s
+}
+
+func isInfo(f model.Finding) bool {
+	return f.Status == model.StatusInfo && !f.IsPositive()
+}
+
+func isKEX(f model.Finding) bool {
+	return f.Role == model.RoleKEX || f.Role == model.RoleENC || f.Exposure == model.ExposureHNDL
+}
+
+// Write renders r.
+func Write(w io.Writer, r *model.Result, o Options) error {
+	p := painter{on: o.Color}
+	if o.MaxPerGroup <= 0 {
+		o.MaxPerGroup = 25
+	}
+	b := &strings.Builder{}
+
+	// header
+	var langs []string
+	for l, n := range r.Stats.ByLanguage {
+		tier := "AST"
+		if r.Stats.TierFiles["lexical"] > 0 && (l == "c" || l == "cpp" || l == "javascript" || l == "typescript") {
+			tier = "lexical"
+		}
+		langs = append(langs, fmt.Sprintf("%s: %s, %d files", l, tier, n))
+	}
+	sort.Strings(langs)
+	manifests := map[string]bool{}
+	for _, d := range r.Dependencies {
+		manifests[d.Manifest] = true
+	}
+	var ms []string
+	for m := range manifests {
+		ms = append(ms, m)
+	}
+	sort.Strings(ms)
+	if len(ms) > 4 {
+		ms = append(ms[:4], fmt.Sprintf("+%d more", len(manifests)-4))
+	}
+	head := fmt.Sprintf("%s %s  scanning %s", p.bold("qready"), r.Tool.Version, r.Target.Name)
+	var paren []string
+	if len(langs) > 0 {
+		paren = append(paren, strings.Join(langs, "; "))
+	}
+	if len(ms) > 0 {
+		paren = append(paren, "deps: "+strings.Join(ms, ", "))
+	}
+	if len(paren) > 0 {
+		head += "  (" + strings.Join(paren, "; ") + ")"
+	}
+	fmt.Fprintln(b, head)
+	fmt.Fprintln(b)
+
+	vis := r.Visible()
+	var kex, sig, dep []model.Finding
+	infoHidden := 0
+	for _, f := range vis {
+		if isInfo(f) && !o.Verbose {
+			infoHidden++
+			continue
+		}
+		switch {
+		case f.Tier == model.TierDependency:
+			dep = append(dep, f)
+		case isKEX(f):
+			kex = append(kex, f)
+		default:
+			sig = append(sig, f)
+		}
+	}
+
+	section := func(title string, v *model.Verdict, fs []model.Finding) {
+		right := ""
+		if v != nil {
+			right = p.level(v.Level, v.State+": "+v.Reason)
+		}
+		if right == "" {
+			fmt.Fprintln(b, p.bold(title))
+		} else {
+			// pad the plain title: ANSI codes must not count toward the width
+			fmt.Fprintf(b, "%s%s %s\n", p.bold(title), strings.Repeat(" ", max(0, 42-utf8.RuneCountInString(title))), right)
+		}
+		if len(fs) == 0 {
+			fmt.Fprintln(b, p.dim("  (nothing found)"))
+			fmt.Fprintln(b)
+			return
+		}
+		shown := fs
+		if len(shown) > o.MaxPerGroup {
+			shown = shown[:o.MaxPerGroup]
+		}
+		for _, f := range shown {
+			writeFinding(b, p, f)
+		}
+		if len(fs) > len(shown) {
+			fmt.Fprintf(b, p.dim("  … and %d more (see --format json or html)\n"), len(fs)-len(shown))
+		}
+		fmt.Fprintln(b)
+	}
+	section("KEY EXCHANGE (recorded traffic)", &r.Score.KEX, kex)
+	section("SIGNATURES (forgery, before CRQC)", &r.Score.SIG, sig)
+	if len(dep) > 0 {
+		section("DEPENDENCIES", nil, dep)
+	}
+	for _, pr := range r.Probes {
+		writeProbe(b, p, pr)
+	}
+
+	s := r.Score
+	fmt.Fprintf(b, "%s  (scoring %s)   KEX: %s   SIGNATURES: %s   VISIBILITY: %s\n",
+		p.bold(fmt.Sprintf("Score %d/100", s.Score)), s.Version,
+		p.level(s.KEX.Level, s.KEX.State), p.level(s.SIG.Level, s.SIG.State), p.level(s.Visibility.Level, s.Visibility.Reason))
+	fmt.Fprintln(b, s.Headline)
+	var foot []string
+	for _, ctx := range []string{"test", "docs", "vendor", "generated"} {
+		if n := r.Stats.Omitted[ctx]; n > 0 {
+			hint := ""
+			if ctx == "test" || ctx == "docs" {
+				hint = " (--include-tests)"
+			}
+			foot = append(foot, fmt.Sprintf("%d in %s omitted%s", n, ctx, hint))
+		}
+	}
+	if infoHidden > 0 {
+		foot = append(foot, fmt.Sprintf("%d informational (--verbose)", infoHidden))
+	}
+	if r.Stats.Suppressed > 0 {
+		foot = append(foot, fmt.Sprintf("%d suppressed", r.Stats.Suppressed))
+	}
+	if r.Stats.BelowConfidence > 0 {
+		foot = append(foot, fmt.Sprintf("%d below --min-confidence", r.Stats.BelowConfidence))
+	}
+	if o.ReportPath != "" {
+		foot = append(foot, "report: "+o.ReportPath)
+	}
+	if len(foot) > 0 {
+		fmt.Fprintln(b, p.dim(strings.Join(foot, ".   ")+"."))
+	}
+	for _, n := range r.Notices {
+		fmt.Fprintln(b, p.dim("note: "+n))
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func writeFinding(b *strings.Builder, p painter, f model.Finding) {
+	locs := f.Loc.File
+	if f.Loc.StartLine > 0 {
+		locs = fmt.Sprintf("%s:%d", f.Loc.File, f.Loc.StartLine)
+	}
+	if n := len(f.Lines); n > 1 {
+		locs += fmt.Sprintf(" (+%d)", n-1)
+	}
+	mark := " "
+	switch {
+	case f.IsPositive() && !f.Overridden:
+		mark = p.green("✓")
+	case f.Penalisable():
+		mark = p.red("✗")
+	case f.Status == model.StatusVulnerable:
+		mark = p.yellow("!")
+	}
+	tag := ""
+	switch f.Tier {
+	case model.TierPosture:
+		tag = "  [posture]"
+	case model.TierProbe:
+		tag = "  [probe]"
+	case model.TierLexical:
+		tag = "  [lexical]"
+	}
+	snip := f.Loc.Snippet
+	if snip == "" || f.Tier == model.TierPosture || f.Tier == model.TierDependency || f.Tier == model.TierProbe {
+		snip = f.Message
+	}
+	fmt.Fprintf(b, "%s %s  %s%s\n", mark, p.dim(locs), snip, p.dim(tag))
+	fix := string(f.Fix.Availability)
+	detail := f.Message
+	if snip == f.Message {
+		detail = f.Title
+	}
+	if f.IsPositive() {
+		fmt.Fprintf(b, "        ↳ %s   %s\n", detail, p.dim(f.RuleID))
+		return
+	}
+	fmt.Fprintf(b, "        ↳ %s   %s  fix: %s\n", detail, p.dim(f.RuleID), fix)
+	if f.Status == model.StatusVulnerable && f.Fix.Target != "" {
+		fmt.Fprintf(b, "          %s\n", p.dim(f.Fix.Target))
+	}
+}
+
+func writeProbe(b *strings.Builder, p painter, pr model.ProbeResult) {
+	fmt.Fprintf(b, "%s %s (%s)\n", p.bold("TLS ENDPOINT"), pr.Target, pr.Scope)
+	for _, a := range pr.Attempts {
+		status := p.red("rejected")
+		if a.OK {
+			status = p.green("ok") + " " + a.Version + " " + a.Group
+		}
+		fmt.Fprintf(b, "  %-24s %s\n", a.Name, status)
+	}
+	if len(pr.Chain) > 0 {
+		leaf := pr.Chain[0]
+		fmt.Fprintf(b, "  certificate: %s %s, signed %s by %s (trusted: %v)\n", leaf.KeyAlgorithm, leaf.KeyParams, leaf.SigAlgorithm, leaf.Issuer, pr.ChainTrusted)
+	}
+	if pr.CDN != "" {
+		fmt.Fprintf(b, "  %s\n", p.yellow("CDN ("+pr.CDN+", heuristic): this measures the edge only; the origin leg is invisible"))
+	}
+	fmt.Fprintln(b)
+}

@@ -1,0 +1,1536 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "qready",
+          "version": "test",
+          "semanticVersion": "test",
+          "informationUri": "https://github.com/Jaisev-Sachdev/qready",
+          "rules": [
+            {
+              "id": "QR100",
+              "name": "RsaEncryption",
+              "shortDescription": {
+                "text": "RSA encryption / key transport"
+              },
+              "fullDescription": {
+                "text": "Data encrypted to an RSA public key today can be recorded and decrypted\nonce a cryptographically relevant quantum computer (CRQC) exists\n(Shor's algorithm). This is the harvest-now-decrypt-later threat."
+              },
+              "help": {
+                "text": "Data encrypted to an RSA public key today can be recorded and decrypted\nonce a cryptographically relevant quantum computer (CRQC) exists\n(Shor's algorithm). This is the harvest-now-decrypt-later threat.\n\nFix: Replace RSA key transport with ML-KEM-768 (FIPS 203), ideally hybrid with X25519.",
+                "markdown": "Data encrypted to an RSA public key today can be recorded and decrypted\nonce a cryptographically relevant quantum computer (CRQC) exists\n(Shor's algorithm). This is the harvest-now-decrypt-later threat.\n\n**Fix:** Replace RSA key transport with ML-KEM-768 (FIPS 203), ideally hybrid with X25519.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr100",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "kex-classical",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "rsa"
+                ]
+              }
+            },
+            {
+              "id": "QR101",
+              "name": "ClassicalKeyAgreement",
+              "shortDescription": {
+                "text": "Classical key agreement (ECDH / DH / X25519 / X448)"
+              },
+              "fullDescription": {
+                "text": "Elliptic-curve and finite-field Diffie-Hellman (including X25519/X448)\nare broken by Shor's algorithm. Session keys derived from recorded\nhandshakes become recoverable once a CRQC exists."
+              },
+              "help": {
+                "text": "Elliptic-curve and finite-field Diffie-Hellman (including X25519/X448)\nare broken by Shor's algorithm. Session keys derived from recorded\nhandshakes become recoverable once a CRQC exists.\n\nFix: Use a hybrid KEM such as X25519MLKEM768, or ML-KEM-768 combined with the existing key agreement.",
+                "markdown": "Elliptic-curve and finite-field Diffie-Hellman (including X25519/X448)\nare broken by Shor's algorithm. Session keys derived from recorded\nhandshakes become recoverable once a CRQC exists.\n\n**Fix:** Use a hybrid KEM such as X25519MLKEM768, or ML-KEM-768 combined with the existing key agreement.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr101",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "kex-classical",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "ecdh"
+                ]
+              }
+            },
+            {
+              "id": "QR110",
+              "name": "ClassicalKeypair",
+              "shortDescription": {
+                "text": "Classical key pair (RSA / EC), use not resolved"
+              },
+              "fullDescription": {
+                "text": "A classical key pair is generated or loaded here, but qready could not\nresolve whether it is used for encryption or signing. It is listed for\nthe inventory (CBOM) and is not penalised; the operations that use it\nare reported by their own rules."
+              },
+              "help": {
+                "text": "A classical key pair is generated or loaded here, but qready could not\nresolve whether it is used for encryption or signing. It is listed for\nthe inventory (CBOM) and is not penalised; the operations that use it\nare reported by their own rules.\n\nFix: Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA).",
+                "markdown": "A classical key pair is generated or loaded here, but qready could not\nresolve whether it is used for encryption or signing. It is listed for\nthe inventory (CBOM) and is not penalised; the operations that use it\nare reported by their own rules.\n\n**Fix:** Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA).\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr110",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "5.0",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "inventory"
+                ]
+              }
+            },
+            {
+              "id": "QR200",
+              "name": "JoseClassicalSignature",
+              "shortDescription": {
+                "text": "JWT / JOSE classical signature algorithm (short-lived)"
+              },
+              "fullDescription": {
+                "text": "JWT/JWS signatures with RS*/PS*/ES*/EdDSA can be forged once a CRQC\nexists. Tokens are short-lived, so there is no harvest-now risk; the\nmigration depends on library and IETF support."
+              },
+              "help": {
+                "text": "JWT/JWS signatures with RS*/PS*/ES*/EdDSA can be forged once a CRQC\nexists. Tokens are short-lived, so there is no harvest-now risk; the\nmigration depends on library and IETF support.\n\nFix: ML-DSA JWS algorithms are specified and appear in a few libraries (jose >= 6.1.0, jwcrypto >= 1.5.9), but most token verifiers cannot accept them yet; keep token lifetimes short and switch when your verifiers support ML-DSA.",
+                "markdown": "JWT/JWS signatures with RS*/PS*/ES*/EdDSA can be forged once a CRQC\nexists. Tokens are short-lived, so there is no harvest-now risk; the\nmigration depends on library and IETF support.\n\n**Fix:** ML-DSA JWS algorithms are specified and appear in a few libraries (jose >= 6.1.0, jwcrypto >= 1.5.9), but most token verifiers cannot accept them yet; keep token lifetimes short and switch when your verifiers support ML-DSA.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr200",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "sig-shortlived",
+                "security-severity": "5.0",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "forgery",
+                  "jwt"
+                ]
+              }
+            },
+            {
+              "id": "QR201",
+              "name": "ClassicalSignature",
+              "shortDescription": {
+                "text": "Classical signature (ECDSA / RSA / EdDSA / DSA)"
+              },
+              "fullDescription": {
+                "text": "Classical signatures can be forged once a CRQC exists. There is no\nharvest-now risk, but long-lived keys (release, firmware, update and\ncertificate signing) must be retired before then. Findings on paths\nthat look like release/update/firmware/certificate signing are scored\nas long-lived."
+              },
+              "help": {
+                "text": "Classical signatures can be forged once a CRQC exists. There is no\nharvest-now risk, but long-lived keys (release, firmware, update and\ncertificate signing) must be retired before then. Findings on paths\nthat look like release/update/firmware/certificate signing are scored\nas long-lived.\n\nFix: Plan migration to ML-DSA (FIPS 204); for firmware/software signing CNSA 2.0 allows LMS/XMSS (SP 800-208).",
+                "markdown": "Classical signatures can be forged once a CRQC exists. There is no\nharvest-now risk, but long-lived keys (release, firmware, update and\ncertificate signing) must be retired before then. Findings on paths\nthat look like release/update/firmware/certificate signing are scored\nas long-lived.\n\n**Fix:** Plan migration to ML-DSA (FIPS 204); for firmware/software signing CNSA 2.0 allows LMS/XMSS (SP 800-208).\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n- NSA CNSA 2.0 advisory. https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr201",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "sig-shortlived",
+                "security-severity": "5.0",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "forgery",
+                  "signature"
+                ]
+              }
+            },
+            {
+              "id": "QR202",
+              "name": "SshClassicalKey",
+              "shortDescription": {
+                "text": "SSH host/user key (RSA / ECDSA / Ed25519)"
+              },
+              "fullDescription": {
+                "text": "SSH host and user keys are classical signatures. OpenSSH's own PQ page\nstates there is no risk to existing traffic from signatures; the\nurgency is retiring classical keys before a CRQC exists."
+              },
+              "help": {
+                "text": "SSH host and user keys are classical signatures. OpenSSH's own PQ page\nstates there is no risk to existing traffic from signatures; the\nurgency is retiring classical keys before a CRQC exists.\n\nFix: OpenSSH added a composite ML-DSA-44 + Ed25519 key type in 2026 (ssh-keygen -t mldsa44-ed25519; IANA name ssh-mldsa44-ed25519 from 10.6). Move host and user keys once both ends support it; most SSH libraries do not yet.",
+                "markdown": "SSH host and user keys are classical signatures. OpenSSH's own PQ page\nstates there is no risk to existing traffic from signatures; the\nurgency is retiring classical keys before a CRQC exists.\n\n**Fix:** OpenSSH added a composite ML-DSA-44 + Ed25519 key type in 2026 (ssh-keygen -t mldsa44-ed25519; IANA name ssh-mldsa44-ed25519 from 10.6). Move host and user keys once both ends support it; most SSH libraries do not yet.\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr202",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "sig-longlived",
+                "security-severity": "5.0",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "forgery",
+                  "ssh"
+                ]
+              }
+            },
+            {
+              "id": "QR203",
+              "name": "X509Certificate",
+              "shortDescription": {
+                "text": "X.509 certificate issuance / parsing with classical keys"
+              },
+              "fullDescription": {
+                "text": "Certificate signatures on the public web are classical. Post-quantum\ncertificates (ML-DSA X.509, Merkle Tree Certificates) are not yet\ndeployable in the WebPKI, so this is informational."
+              },
+              "help": {
+                "text": "Certificate signatures on the public web are classical. Post-quantum\ncertificates (ML-DSA X.509, Merkle Tree Certificates) are not yet\ndeployable in the WebPKI, so this is informational.\n\nFix: PQ X.509 is not deployable on the public web yet; inventory only.",
+                "markdown": "Certificate signatures on the public web are classical. Post-quantum\ncertificates (ML-DSA X.509, Merkle Tree Certificates) are not yet\ndeployable in the WebPKI, so this is informational.\n\n**Fix:** PQ X.509 is not deployable on the public web yet; inventory only.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr203",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "forgery",
+                  "x509"
+                ]
+              }
+            },
+            {
+              "id": "QR204",
+              "name": "BlockchainSignature",
+              "shortDescription": {
+                "text": "secp256k1 / blockchain signature (ECDSA / Schnorr)"
+              },
+              "fullDescription": {
+                "text": "Blockchain keys sign transactions; public keys exposed on-chain are a\nlong-lived forgery target once a CRQC exists. There is no deployable\nPQ signature path in the major chains yet."
+              },
+              "help": {
+                "text": "Blockchain keys sign transactions; public keys exposed on-chain are a\nlong-lived forgery target once a CRQC exists. There is no deployable\nPQ signature path in the major chains yet.\n\nFix: Depends on the chain's PQ roadmap (Bitcoin BIP-360 is a draft; Ethereum's plan is multi-year).",
+                "markdown": "Blockchain keys sign transactions; public keys exposed on-chain are a\nlong-lived forgery target once a CRQC exists. There is no deployable\nPQ signature path in the major chains yet.\n\n**Fix:** Depends on the chain's PQ roadmap (Bitcoin BIP-360 is a draft; Ethereum's plan is multi-year).\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr204",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "sig-longlived",
+                "security-severity": "5.0",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "forgery",
+                  "blockchain"
+                ]
+              }
+            },
+            {
+              "id": "QR300",
+              "name": "TlsEndpointNoPq",
+              "shortDescription": {
+                "text": "TLS endpoint does not accept hybrid ML-KEM"
+              },
+              "fullDescription": {
+                "text": "The endpoint speaks TLS 1.3 but rejected a handshake that offered only\nhybrid post-quantum key exchange. Recorded sessions are exposed to\nharvest-now-decrypt-later."
+              },
+              "help": {
+                "text": "The endpoint speaks TLS 1.3 but rejected a handshake that offered only\nhybrid post-quantum key exchange. Recorded sessions are exposed to\nharvest-now-decrypt-later.\n\nFix: Enable X25519MLKEM768 on the server (OpenSSL >= 3.5, Go >= 1.24, BoringSSL, rustls with aws-lc-rs).",
+                "markdown": "The endpoint speaks TLS 1.3 but rejected a handshake that offered only\nhybrid post-quantum key exchange. Recorded sessions are exposed to\nharvest-now-decrypt-later.\n\n**Fix:** Enable X25519MLKEM768 on the server (OpenSSL >= 3.5, Go >= 1.24, BoringSSL, rustls with aws-lc-rs).\n\n**References:**\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n- Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr300",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "tls-endpoint-no-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "tls"
+                ]
+              }
+            },
+            {
+              "id": "QR301",
+              "name": "TlsGroupsClassicalOnly",
+              "shortDescription": {
+                "text": "TLS key-exchange groups pinned to classical-only"
+              },
+              "fullDescription": {
+                "text": "Explicitly listing key-exchange groups without a hybrid ML-KEM group\ndisables the post-quantum default that current TLS libraries ship."
+              },
+              "help": {
+                "text": "Explicitly listing key-exchange groups without a hybrid ML-KEM group\ndisables the post-quantum default that current TLS libraries ship.\n\nFix: Remove the group pin to get the library's hybrid default, or add X25519MLKEM768 first in the list.",
+                "markdown": "Explicitly listing key-exchange groups without a hybrid ML-KEM group\ndisables the post-quantum default that current TLS libraries ship.\n\n**Fix:** Remove the group pin to get the library's hybrid default, or add X25519MLKEM768 first in the list.\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr301",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "tls-config-disables-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "tls",
+                  "config"
+                ]
+              }
+            },
+            {
+              "id": "QR302",
+              "name": "TlsMlkemDisabled",
+              "shortDescription": {
+                "text": "Hybrid ML-KEM disabled by GODEBUG tlsmlkem=0"
+              },
+              "fullDescription": {
+                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program."
+              },
+              "help": {
+                "text": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\n\nFix: Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).",
+                "markdown": "tlsmlkem=0 reverts Go's default hybrid post-quantum key exchange\n(X25519MLKEM768) for every crypto/tls connection of the program.\n\n**Fix:** Remove tlsmlkem=0 (GODEBUG env, //go:debug directive or go.mod godebug block).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr302",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "tls-config-disables-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "tls",
+                  "go"
+                ]
+              }
+            },
+            {
+              "id": "QR303",
+              "name": "PrestandardPq",
+              "shortDescription": {
+                "text": "Pre-standard post-quantum algorithm (Kyber / Dilithium drafts)"
+              },
+              "fullDescription": {
+                "text": "Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are\ndeprecated and have been removed from Go and browsers. Interop will\nsilently fall back to classical key exchange."
+              },
+              "help": {
+                "text": "Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are\ndeprecated and have been removed from Go and browsers. Interop will\nsilently fall back to classical key exchange.\n\nFix: Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).",
+                "markdown": "Draft Kyber/Dilithium code points (e.g. X25519Kyber768Draft00) are\ndeprecated and have been removed from Go and browsers. Interop will\nsilently fall back to classical key exchange.\n\n**Fix:** Move to the final FIPS 203/204 algorithms (ML-KEM / ML-DSA, X25519MLKEM768).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr303",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "pre-standard",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "prestandard"
+                ]
+              }
+            },
+            {
+              "id": "QR304",
+              "name": "TlsMaxVersion12",
+              "shortDescription": {
+                "text": "TLS maximum version pinned to 1.2 (no ML-KEM possible)"
+              },
+              "fullDescription": {
+                "text": "Post-quantum hybrid key exchange is a TLS 1.3 feature. Capping the\nprotocol at TLS 1.2 rules it out."
+              },
+              "help": {
+                "text": "Post-quantum hybrid key exchange is a TLS 1.3 feature. Capping the\nprotocol at TLS 1.2 rules it out.\n\nFix: Allow TLS 1.3; hybrid ML-KEM key exchange is only defined for TLS 1.3.",
+                "markdown": "Post-quantum hybrid key exchange is a TLS 1.3 feature. Capping the\nprotocol at TLS 1.2 rules it out.\n\n**Fix:** Allow TLS 1.3; hybrid ML-KEM key exchange is only defined for TLS 1.3.\n\n**References:**\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr304",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "tls-config-disables-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "tls",
+                  "config"
+                ]
+              }
+            },
+            {
+              "id": "QR305",
+              "name": "SshKexClassicalOnly",
+              "shortDescription": {
+                "text": "SSH key exchange pinned to classical-only algorithms"
+              },
+              "fullDescription": {
+                "text": "Listing SSH key-exchange algorithms without a PQ hybrid disables the\npost-quantum default of current OpenSSH (10.0+) and compatible stacks."
+              },
+              "help": {
+                "text": "Listing SSH key-exchange algorithms without a PQ hybrid disables the\npost-quantum default of current OpenSSH (10.0+) and compatible stacks.\n\nFix: Add mlkem768x25519-sha256 (or sntrup761x25519-sha512@openssh.com) to the KEX list, or drop the pin.",
+                "markdown": "Listing SSH key-exchange algorithms without a PQ hybrid disables the\npost-quantum default of current OpenSSH (10.0+) and compatible stacks.\n\n**Fix:** Add mlkem768x25519-sha256 (or sntrup761x25519-sha512@openssh.com) to the KEX list, or drop the pin.\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr305",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "tls-config-disables-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "ssh",
+                  "config"
+                ]
+              }
+            },
+            {
+              "id": "QR310",
+              "name": "TlsCertificateClassical",
+              "shortDescription": {
+                "text": "TLS certificate chain uses classical keys/signatures"
+              },
+              "fullDescription": {
+                "text": "Informational. The presented chain uses classical public keys and\nsignatures, which is the norm for the WebPKI today."
+              },
+              "help": {
+                "text": "Informational. The presented chain uses classical public keys and\nsignatures, which is the norm for the WebPKI today.\n\nFix: Nothing to do yet: PQ certificates are not deployable on the public web.",
+                "markdown": "Informational. The presented chain uses classical public keys and\nsignatures, which is the norm for the WebPKI today.\n\n**Fix:** Nothing to do yet: PQ certificates are not deployable on the public web.\n\n**References:**\n- Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr310",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "tls",
+                  "x509"
+                ]
+              }
+            },
+            {
+              "id": "QR311",
+              "name": "TlsNoTls13",
+              "shortDescription": {
+                "text": "TLS endpoint does not support TLS 1.3"
+              },
+              "fullDescription": {
+                "text": "Without TLS 1.3 the endpoint cannot negotiate hybrid post-quantum key\nexchange at all."
+              },
+              "help": {
+                "text": "Without TLS 1.3 the endpoint cannot negotiate hybrid post-quantum key\nexchange at all.\n\nFix: Enable TLS 1.3 and a hybrid ML-KEM group on the server.",
+                "markdown": "Without TLS 1.3 the endpoint cannot negotiate hybrid post-quantum key\nexchange at all.\n\n**Fix:** Enable TLS 1.3 and a hybrid ML-KEM group on the server.\n\n**References:**\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr311",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "tls-endpoint-no-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "tls"
+                ]
+              }
+            },
+            {
+              "id": "QR400",
+              "name": "DependencyClassicalNoPath",
+              "shortDescription": {
+                "text": "Depends on a classical-only crypto library (no PQ release yet)"
+              },
+              "fullDescription": {
+                "text": "Inventory: the library exposes classical public-key algorithms and has\nno known PQ-capable release. Not penalised."
+              },
+              "help": {
+                "text": "Inventory: the library exposes classical public-key algorithms and has\nno known PQ-capable release. Not penalised.\n\nFix: No PQ-capable release of this library is known; track upstream.",
+                "markdown": "Inventory: the library exposes classical public-key algorithms and has\nno known PQ-capable release. Not penalised.\n\n**Fix:** No PQ-capable release of this library is known; track upstream."
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr400",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "dependency"
+                ]
+              }
+            },
+            {
+              "id": "QR401",
+              "name": "DependencyUpgradeAvailable",
+              "shortDescription": {
+                "text": "Crypto dependency below its first PQ-capable version"
+              },
+              "fullDescription": {
+                "text": "The locked version predates PQ support (ML-KEM/ML-DSA or hybrid TLS\ngroups) that a newer release of the same library provides."
+              },
+              "help": {
+                "text": "The locked version predates PQ support (ML-KEM/ML-DSA or hybrid TLS\ngroups) that a newer release of the same library provides.\n\nFix: Upgrade the dependency to a PQ-capable release.",
+                "markdown": "The locked version predates PQ support (ML-KEM/ML-DSA or hybrid TLS\ngroups) that a newer release of the same library provides.\n\n**Fix:** Upgrade the dependency to a PQ-capable release."
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr401",
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "dependency-classical",
+                "security-severity": "5.0",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "dependency"
+                ]
+              }
+            },
+            {
+              "id": "QR402",
+              "name": "DependencyPqCapable",
+              "shortDescription": {
+                "text": "Crypto dependency at a PQ-capable version"
+              },
+              "fullDescription": {
+                "text": "Informational: the locked version of this library supports ML-KEM,\nML-DSA or hybrid TLS groups."
+              },
+              "help": {
+                "text": "Informational: the locked version of this library supports ML-KEM,\nML-DSA or hybrid TLS groups.\n\nFix: PQ support is available in the locked version; check it is enabled.",
+                "markdown": "Informational: the locked version of this library supports ML-KEM,\nML-DSA or hybrid TLS groups.\n\n**Fix:** PQ support is available in the locked version; check it is enabled."
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr402",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "dependency"
+                ]
+              }
+            },
+            {
+              "id": "QR403",
+              "name": "DependencyPqLibrary",
+              "shortDescription": {
+                "text": "Depends on a post-quantum library"
+              },
+              "fullDescription": {
+                "text": "Informational: a dedicated post-quantum library is present. Use in code\nis reported separately (QR600/QR601)."
+              },
+              "help": {
+                "text": "Informational: a dedicated post-quantum library is present. Use in code\nis reported separately (QR600/QR601).",
+                "markdown": "Informational: a dedicated post-quantum library is present. Use in code\nis reported separately (QR600/QR601).\n\n**References:**\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr403",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "dependency",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR500",
+              "name": "GoDefaultHybridOn",
+              "shortDescription": {
+                "text": "Go toolchain default offers hybrid ML-KEM"
+              },
+              "fullDescription": {
+                "text": "The module's go directive is >= 1.24 and nothing sets tlsmlkem=0, so\ncrypto/tls offers X25519MLKEM768 by default wherever CurvePreferences\nis nil (since go 1.26 also SecP256r1MLKEM768 and SecP384r1MLKEM1024)."
+              },
+              "help": {
+                "text": "The module's go directive is >= 1.24 and nothing sets tlsmlkem=0, so\ncrypto/tls offers X25519MLKEM768 by default wherever CurvePreferences\nis nil (since go 1.26 also SecP256r1MLKEM768 and SecP384r1MLKEM1024).",
+                "markdown": "The module's go directive is >= 1.24 and nothing sets tlsmlkem=0, so\ncrypto/tls offers X25519MLKEM768 by default wherever CurvePreferences\nis nil (since go 1.26 also SecP256r1MLKEM768 and SecP384r1MLKEM1024).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr500",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "go",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR501",
+              "name": "GoDefaultHybridOff",
+              "shortDescription": {
+                "text": "Go directive below 1.24: no hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "GODEBUG defaults follow the main module's go directive. Below go 1.24,\ntlsmlkem defaults to 0, so crypto/tls does not offer hybrid PQ key\nexchange even when built with a newer toolchain."
+              },
+              "help": {
+                "text": "GODEBUG defaults follow the main module's go directive. Below go 1.24,\ntlsmlkem defaults to 0, so crypto/tls does not offer hybrid PQ key\nexchange even when built with a newer toolchain.\n\nFix: Bump the go directive in go.mod to >= 1.24 to get hybrid X25519MLKEM768 by default (a free upgrade).",
+                "markdown": "GODEBUG defaults follow the main module's go directive. Below go 1.24,\ntlsmlkem defaults to 0, so crypto/tls does not offer hybrid PQ key\nexchange even when built with a newer toolchain.\n\n**Fix:** Bump the go directive in go.mod to >= 1.24 to get hybrid X25519MLKEM768 by default (a free upgrade).\n\n**References:**\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr501",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "kex-classical",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "go"
+                ]
+              }
+            },
+            {
+              "id": "QR502",
+              "name": "OpensslDefaultHybridOn",
+              "shortDescription": {
+                "text": "OpenSSL >= 3.5 pinned: hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "The container base image or package pin provides OpenSSL >= 3.5, whose\ndefault TLS key shares are X25519MLKEM768 + X25519."
+              },
+              "help": {
+                "text": "The container base image or package pin provides OpenSSL >= 3.5, whose\ndefault TLS key shares are X25519MLKEM768 + X25519.",
+                "markdown": "The container base image or package pin provides OpenSSL >= 3.5, whose\ndefault TLS key shares are X25519MLKEM768 + X25519.\n\n**References:**\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr502",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "openssl",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR503",
+              "name": "OpensslDefaultHybridOff",
+              "shortDescription": {
+                "text": "OpenSSL < 3.5 pinned: no hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "The container base image or package pin provides an OpenSSL older than\n3.5, which does not offer hybrid PQ key exchange by default. Reported\nfor the 'free upgrades' list; not penalised because qready cannot see\nwhether the image terminates TLS."
+              },
+              "help": {
+                "text": "The container base image or package pin provides an OpenSSL older than\n3.5, which does not offer hybrid PQ key exchange by default. Reported\nfor the 'free upgrades' list; not penalised because qready cannot see\nwhether the image terminates TLS.\n\nFix: Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default).",
+                "markdown": "The container base image or package pin provides an OpenSSL older than\n3.5, which does not offer hybrid PQ key exchange by default. Reported\nfor the 'free upgrades' list; not penalised because qready cannot see\nwhether the image terminates TLS.\n\n**Fix:** Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default).\n\n**References:**\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr503",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "openssl"
+                ]
+              }
+            },
+            {
+              "id": "QR504",
+              "name": "OpensshDefaultPq",
+              "shortDescription": {
+                "text": "OpenSSH version with PQ key exchange by default"
+              },
+              "fullDescription": {
+                "text": "OpenSSH 9.0+ defaults to sntrup761x25519-sha512; 10.0+ defaults to\nmlkem768x25519-sha256."
+              },
+              "help": {
+                "text": "OpenSSH 9.0+ defaults to sntrup761x25519-sha512; 10.0+ defaults to\nmlkem768x25519-sha256.",
+                "markdown": "OpenSSH 9.0+ defaults to sntrup761x25519-sha512; 10.0+ defaults to\nmlkem768x25519-sha256.\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr504",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "ssh",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR505",
+              "name": "OpensshNoPqDefault",
+              "shortDescription": {
+                "text": "OpenSSH version without PQ key exchange by default"
+              },
+              "fullDescription": {
+                "text": "OpenSSH before 9.0 does not default to a PQ hybrid key exchange."
+              },
+              "help": {
+                "text": "OpenSSH before 9.0 does not default to a PQ hybrid key exchange.\n\nFix: Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 default).",
+                "markdown": "OpenSSH before 9.0 does not default to a PQ hybrid key exchange.\n\n**Fix:** Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 default).\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr505",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "ssh"
+                ]
+              }
+            },
+            {
+              "id": "QR506",
+              "name": "RustlsDefaultHybrid",
+              "shortDescription": {
+                "text": "rustls with aws-lc-rs: hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified)."
+              },
+              "help": {
+                "text": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified).",
+                "markdown": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified)."
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr506",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "rust",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR600",
+              "name": "PqKexInUse",
+              "shortDescription": {
+                "text": "Post-quantum / hybrid key exchange in use"
+              },
+              "fullDescription": {
+                "text": "ML-KEM (FIPS 203) or a hybrid group such as X25519MLKEM768 is used."
+              },
+              "help": {
+                "text": "ML-KEM (FIPS 203) or a hybrid group such as X25519MLKEM768 is used.",
+                "markdown": "ML-KEM (FIPS 203) or a hybrid group such as X25519MLKEM768 is used.\n\n**References:**\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr600",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR601",
+              "name": "PqSignatureInUse",
+              "shortDescription": {
+                "text": "Post-quantum signature in use (ML-DSA / SLH-DSA)"
+              },
+              "fullDescription": {
+                "text": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) is used."
+              },
+              "help": {
+                "text": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) is used.",
+                "markdown": "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) is used.\n\n**References:**\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr601",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR602",
+              "name": "PqEndpoint",
+              "shortDescription": {
+                "text": "TLS endpoint negotiates hybrid ML-KEM"
+              },
+              "fullDescription": {
+                "text": "The endpoint completed a TLS 1.3 handshake offering only a hybrid\nML-KEM group."
+              },
+              "help": {
+                "text": "The endpoint completed a TLS 1.3 handshake offering only a hybrid\nML-KEM group.",
+                "markdown": "The endpoint completed a TLS 1.3 handshake offering only a hybrid\nML-KEM group.\n\n**References:**\n- OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0\n- Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr602",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "tls",
+                  "positive"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "automationDetails": {
+        "id": "qready/"
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "QR503",
+          "ruleIndex": 23,
+          "level": "warning",
+          "message": {
+            "text": "runtime base image debian:bookworm-slim, Debian 12 bookworm ships OpenSSL 3.0: no hybrid ML-KEM by default; a base with OpenSSL >= 3.5 (e.g. Debian 13, Ubuntu 25.10+, Alpine 3.22+) gets it for free Fix (library-upgrade): Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Dockerfile",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 1,
+                  "snippet": {
+                    "text": "FROM debian:bookworm-slim"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "1d9286ab112c53d9bbc18a88"
+          },
+          "properties": {
+            "algorithm": "TLS-groups",
+            "confidence": "MEDIUM",
+            "context": "prod",
+            "exposure": "HNDL",
+            "fixAvailability": "library-upgrade",
+            "params": "OpenSSL 3.0 (debian:bookworm-slim, Debian 12 bookworm)",
+            "role": "KEX",
+            "status": "VULNERABLE",
+            "tier": "posture"
+          }
+        },
+        {
+          "ruleId": "QR500",
+          "ruleIndex": 20,
+          "level": "note",
+          "message": {
+            "text": "go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil; default overridden at internal/tlsconf/client.go:9"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "go.mod",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "snippet": {
+                    "text": "go 1.24"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "ed271b87a3678e738e807273"
+          },
+          "properties": {
+            "algorithm": "X25519MLKEM768",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "NONE",
+            "fixAvailability": "now",
+            "params": "go 1.24",
+            "role": "KEX",
+            "status": "HYBRID",
+            "tier": "posture"
+          }
+        },
+        {
+          "ruleId": "QR400",
+          "ruleIndex": 16,
+          "level": "note",
+          "message": {
+            "text": "depends on github.com/golang-jwt/jwt/v5 v5.2.1 (RSA/ECDSA/Ed25519); no PQ-capable release known"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "go.mod",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "8ac229d94ce948cabbbc0e0a"
+          },
+          "properties": {
+            "algorithm": "RSA/ECDSA/Ed25519",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "NONE",
+            "fixAvailability": "none-yet",
+            "params": "v5.2.1",
+            "role": "IDENTITY",
+            "status": "INFO",
+            "tier": "dependency"
+          }
+        },
+        {
+          "ruleId": "QR401",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); mlkem768x25519-sha256 available from v0.38.0 Fix (library-upgrade): Upgrade the dependency to a PQ-capable release."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "go.mod",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "d4593eaa30666b03a2467f6d"
+          },
+          "properties": {
+            "algorithm": "X25519/Ed25519/SSH-key/ECDH",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "NONE",
+            "fixAvailability": "library-upgrade",
+            "params": "v0.31.0",
+            "role": "IDENTITY",
+            "status": "VULNERABLE",
+            "tier": "dependency"
+          }
+        },
+        {
+          "ruleId": "QR200",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "JWT / JOSE classical signature algorithm (short-lived) Fix (none-yet): ML-DSA JWS algorithms are specified and appear in a few libraries (jose >= 6.1.0, jwcrypto >= 1.5.9), but most token verifiers cannot accept them yet; keep token lifetimes short and switch when your verifiers support ML-DSA."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/auth/jwt.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 25,
+                  "snippet": {
+                    "text": "t := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{\"sub\": sub})"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "e745fb0635f45a0ae7177bf0"
+          },
+          "properties": {
+            "algorithm": "RSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "FORGERY",
+            "fixAvailability": "none-yet",
+            "params": "RS256",
+            "role": "SIG",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR201",
+          "ruleIndex": 4,
+          "level": "warning",
+          "message": {
+            "text": "Classical signature (ECDSA / RSA / EdDSA / DSA) Fix (library-upgrade): crypto/mldsa (Go 1.27+) provides ML-DSA-44/65/87."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/release/sign.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12,
+                  "startColumn": 9,
+                  "snippet": {
+                    "text": "return ecdsa.SignASN1(rand.Reader, key, d[:])"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "8d4621c7d8b6a7c53a3cac8b"
+          },
+          "properties": {
+            "algorithm": "ECDSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "FORGERY",
+            "fixAvailability": "library-upgrade",
+            "role": "SIG",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR301",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "TLS key-exchange groups pinned to classical-only Fix (now): Remove CurvePreferences (nil = Go's default, hybrid since 1.24) or add tls.X25519MLKEM768."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/tlsconf/client.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9,
+                  "startColumn": 3,
+                  "snippet": {
+                    "text": "CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "b05e8b39b7f0b01893d4b281"
+          },
+          "properties": {
+            "algorithm": "TLS-groups",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "HNDL",
+            "fixAvailability": "now",
+            "params": "X25519, CurveP256",
+            "role": "KEX",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR100",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "RSA encryption / key transport Fix (now): Use crypto/mlkem (Go 1.24+) or crypto/hpke MLKEM768X25519 instead of RSA encryption."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/wrap/wrap.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11,
+                  "startColumn": 9,
+                  "snippet": {
+                    "text": "return rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, dek, nil)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "4b2b6a9d928326b4c96b5d40"
+          },
+          "properties": {
+            "algorithm": "RSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "HNDL",
+            "fixAvailability": "now",
+            "params": "OAEP",
+            "role": "ENC",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR101",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "text": "Classical key agreement (ECDH / DH / X25519 / X448) Fix (now): Combine with crypto/mlkem (Go 1.24+), or use crypto/hpke MLKEM768X25519."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/wrap/wrap.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 16,
+                  "startColumn": 9,
+                  "snippet": {
+                    "text": "return ecdh.P256().GenerateKey(rand.Reader)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "ed94e26f156543cd443b0538"
+          },
+          "suppressions": [
+            {
+              "kind": "inSource",
+              "justification": "legacy peer protocol, removed in Q2"
+            }
+          ],
+          "properties": {
+            "algorithm": "ECDH",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "HNDL",
+            "fixAvailability": "now",
+            "params": "P-256",
+            "role": "KEX",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR201",
+          "ruleIndex": 4,
+          "level": "warning",
+          "message": {
+            "text": "Classical signature (ECDSA / RSA / EdDSA / DSA) Fix (library-upgrade): Bouncy Castle (and recent JDKs) provide ML-DSA via Signature.getInstance(\"ML-DSA\")."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "java/src/main/java/com/example/Tokens.java",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 23,
+                  "snippet": {
+                    "text": "Signature s = Signature.getInstance(\"SHA256withECDSA\");"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "e0b661ba71b8701137e164aa"
+          },
+          "properties": {
+            "algorithm": "ECDSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "FORGERY",
+            "fixAvailability": "library-upgrade",
+            "params": "SHA256withECDSA",
+            "role": "SIG",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR110",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Classical key pair (RSA / EC), use not resolved Fix (library-upgrade): Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "java/src/main/java/com/example/Tokens.java",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 15,
+                  "startColumn": 30,
+                  "snippet": {
+                    "text": "KeyPairGenerator g = KeyPairGenerator.getInstance(\"RSA\");"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "d589256e02e38d29ab33144f"
+          },
+          "properties": {
+            "algorithm": "RSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "FORGERY",
+            "fixAvailability": "library-upgrade",
+            "params": "RSA",
+            "role": "IDENTITY",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR110",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Classical key pair (RSA / EC), use not resolved Fix (library-upgrade): Inventory item: decide whether this key encrypts (move to ML-KEM) or signs (plan ML-DSA)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/keygen.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 11,
+                  "snippet": {
+                    "text": "key = rsa.generate_private_key(public_exponent=65537, key_size=3072)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "e57c7f86b8fd56fc2533c193"
+          },
+          "suppressions": [
+            {
+              "kind": "inSource",
+              "justification": "dev-only key generator, keys never leave a laptop"
+            }
+          ],
+          "properties": {
+            "algorithm": "RSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "FORGERY",
+            "fixAvailability": "library-upgrade",
+            "params": "3072",
+            "role": "IDENTITY",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR400",
+          "ruleIndex": 16,
+          "level": "note",
+          "message": {
+            "text": "depends on jsonwebtoken 9.0.2 (RSA/ECDSA); no PQ-capable release known"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "777f3f5bdcd4953833f49d7c"
+          },
+          "properties": {
+            "algorithm": "RSA/ECDSA",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "NONE",
+            "fixAvailability": "none-yet",
+            "params": "9.0.2",
+            "role": "IDENTITY",
+            "status": "INFO",
+            "tier": "dependency"
+          }
+        },
+        {
+          "ruleId": "QR401",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "depends on jose 5.9.6 (RSA/ECDSA/Ed25519/ECDH/X25519); ML-DSA available from 6.1.0 Fix (library-upgrade): Upgrade the dependency to a PQ-capable release."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "10fac8c19da55fa79329b006"
+          },
+          "properties": {
+            "algorithm": "RSA/ECDSA/Ed25519/ECDH/X25519",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "NONE",
+            "fixAvailability": "library-upgrade",
+            "params": "5.9.6",
+            "role": "IDENTITY",
+            "status": "VULNERABLE",
+            "tier": "dependency"
+          }
+        },
+        {
+          "ruleId": "QR301",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "TLS key-exchange groups pinned to classical-only Fix (now): Add X25519MLKEM768 to ecdhCurve (Node with OpenSSL >= 3.5) or remove the option."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/src/server.ts",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 3,
+                  "snippet": {
+                    "text": "ecdhCurve: 'P-256:X25519',"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "3f6ef0a2b3f385f844b64ea2"
+          },
+          "properties": {
+            "algorithm": "TLS-groups",
+            "confidence": "MEDIUM",
+            "context": "prod",
+            "exposure": "HNDL",
+            "fixAvailability": "now",
+            "params": "P-256:X25519",
+            "role": "KEX",
+            "status": "VULNERABLE",
+            "tier": "lexical"
+          }
+        }
+      ],
+      "properties": {
+        "headline": "Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.",
+        "rulesAsOf": "2026-12-04",
+        "score": 55,
+        "scoringVersion": "v1"
+      }
+    }
+  ]
+}
