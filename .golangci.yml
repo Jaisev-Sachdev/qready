@@ -1,0 +1,17 @@
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      # Terminal and report text: a failed write to stdout, stderr or an
+      # in-memory buffer has no useful recovery. Writes to files are checked
+      # at Close/Flush instead, which is where a full disk shows up.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+
+issues:
+  # Show every instance, not the first three of each kind.
+  max-issues-per-linter: 0
+  max-same-issues: 0

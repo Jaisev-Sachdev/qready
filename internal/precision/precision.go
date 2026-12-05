@@ -43,7 +43,7 @@ func ReadLabels(path string) ([]Label, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	var out []Label
 	sc := bufio.NewScanner(fh)
 	sc.Buffer(make([]byte, 1<<20), 1<<24)
@@ -151,6 +151,24 @@ func Compute(labels []Label, findings []model.Finding) []Row {
 		}
 		return out[i].Tier < out[j].Tier
 	})
+	return out
+}
+
+// Unmatched returns the labels whose fingerprint matches no finding. A rule,
+// algorithm or path change alters fingerprints, and those labels would
+// otherwise vanish from the table without a trace (their findings show up
+// as unlabelled). Report them so a relabel is a decision, not an accident.
+func Unmatched(labels []Label, findings []model.Finding) []Label {
+	have := make(map[string]bool, len(findings))
+	for _, f := range findings {
+		have[f.Fingerprint] = true
+	}
+	var out []Label
+	for _, l := range labels {
+		if !have[l.Fingerprint] {
+			out = append(out, l)
+		}
+	}
 	return out
 }
 

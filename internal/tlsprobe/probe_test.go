@@ -109,7 +109,7 @@ func startTLS(t *testing.T, cfg *tls.Config) string {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 				if err := c.(*tls.Conn).Handshake(); err != nil {
 					return

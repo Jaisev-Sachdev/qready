@@ -246,7 +246,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		if err != nil {
 			return exitError, err
 		}
-		defer os.RemoveAll(dir)
+		defer func() { _ = os.RemoveAll(dir) }()
 		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", target)
 		sha, err := gitclone.Clone(ctx, target, *ref, dir)
 		if err != nil {
@@ -298,7 +298,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		if f == "text" {
 			continue
 		}
-		var w io.Writer = stdout
+		w := stdout
 		var fh *os.File
 		path := *out
 		if path == "" && *outDir != "" {
@@ -489,8 +489,10 @@ func cmdBatch(ctx context.Context, args []string, stdout, stderr io.Writer) (int
 	if err != nil {
 		return exitError, err
 	}
-	defer fh.Close()
 	err = batch.Run(ctx, l, fh, batch.Options{WorkDir: *work, CBOMDir: *cbomDir, Keep: *keep, AllowLatest: *allow, ToolVersion: toolVersion(), Log: stderr})
+	if cerr := fh.Close(); err == nil {
+		err = cerr // a failed close is a truncated dataset
+	}
 	if err != nil {
 		return exitError, err
 	}

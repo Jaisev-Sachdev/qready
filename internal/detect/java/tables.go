@@ -1,3 +1,5 @@
+//go:build cgo
+
 package java
 
 import (
@@ -106,10 +108,10 @@ func jcaSpec(class, alg string) (spec, bool) {
 			return spec{rule: "QR101", alg: "X448"}, true
 		}
 	case "Cipher":
-		switch {
-		case base == "RSA":
+		switch base {
+		case "RSA":
 			return spec{rule: "QR100", alg: "RSA"}, true
-		case base == "ECIES":
+		case "ECIES":
 			return spec{rule: "QR101", alg: "ECDH", params: "ECIES"}, true
 		}
 	case "KEM":

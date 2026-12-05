@@ -176,7 +176,6 @@ type builder struct {
 	ver    string
 	rs     *ruleset.Set
 	assets map[string]*algAsset // key alg\x1fparams
-	extra  []component          // probe certificates, protocols, key material
 	refs   map[string]bool
 }
 
@@ -271,9 +270,7 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		if f.Suppressed || f.Tier != model.TierDependency || f.Symbol == "" {
 			continue
 		}
-		for _, alg := range splitAlgs(f.Algorithm) {
-			provides[f.Symbol] = append(provides[f.Symbol], alg)
-		}
+		provides[f.Symbol] = append(provides[f.Symbol], splitAlgs(f.Algorithm)...)
 	}
 	// A library provides the algorithm in general, not a specific key or
 	// parameter set seen in code: point at the bare per-algorithm asset.
@@ -384,17 +381,6 @@ func (b *builder) uniqueRef(ref string) string {
 		out = ref + "-" + strconv.Itoa(i)
 	}
 	b.refs[out] = true
-	return out
-}
-
-func (b *builder) assetsNamed(alg string) []*algAsset {
-	var out []*algAsset
-	for _, a := range b.assets {
-		if a.alg == alg {
-			out = append(out, a)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].params < out[j].params })
 	return out
 }
 

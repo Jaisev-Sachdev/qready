@@ -36,7 +36,7 @@ func Clone(ctx context.Context, url, ref, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(hooks)
+	defer func() { _ = os.RemoveAll(hooks) }()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -151,7 +151,7 @@ func HeadSHA(dir string) string {
 	if err != nil {
 		return ""
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	sc := bufio.NewScanner(fh)
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())

@@ -22,7 +22,7 @@ func schema(t *testing.T) *jsonschema.Schema {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	doc, err := jsonschema.UnmarshalJSON(fh)
 	if err != nil {
 		t.Fatal(err)

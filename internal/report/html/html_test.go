@@ -101,7 +101,7 @@ func TestAboveTheFold(t *testing.T) {
 	score := idx("<b>71/100</b> (scoring v1)")
 	tl := idx(`class="timeline"`)
 	fixNow := idx(`id="fix-now"`)
-	if !(head < tiles && tiles < score && score < tl && tl < fixNow) {
+	if head >= tiles || tiles >= score || score >= tl || tl >= fixNow {
 		t.Error("above-the-fold order should be headline, tiles, score, timeline, then findings")
 	}
 	for _, want := range []string{"2027-01-01", "2030", "2031-12-31", "2033", "2035", "NIST IR 8547", "CNSSP 15", "OMB M-26-15"} {

@@ -1,11 +1,17 @@
 # Native per-OS builds (tree-sitter needs cgo, so no cross-compiling from
 # one host), one checksums.txt, artifact attestations, then a draft release.
 # The draft is published by hand after checking it.
+#
+# workflow_dispatch and pull requests that touch this file run the build
+# matrix only, as a dry run of every platform. The release job needs a tag.
 name: release
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/release.yml"]
 
 permissions:
   contents: read
@@ -43,6 +49,8 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # Dry runs (no tag): ref_name is a branch or "N/merge", not a version.
+          case "$GITHUB_REF" in refs/tags/v*) ;; *) VERSION="v0.0.0-dev.${GITHUB_SHA::7}" ;; esac
           [ -n "$CC_OVERRIDE" ] && export CC="$CC_OVERRIDE"
           ldflags="-s -w -X main.version=${VERSION}"
           tags=""
@@ -77,6 +85,7 @@ jobs:
 
   release:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -53,7 +53,11 @@ jobs:
           go-version-file: go.mod
       - name: Detector tiers (AST must be available with cgo)
         shell: bash
-        run: go run ./cmd/qready version | tee /dev/stderr | grep -q 'python=ast'
+        # (no `tee /dev/stderr`: it does not exist in Git Bash on Windows)
+        run: |
+          out="$(go run ./cmd/qready version)"
+          echo "$out"
+          grep -q 'python=ast' <<<"$out"
       - name: Test
         run: go test ./...
       - name: Race

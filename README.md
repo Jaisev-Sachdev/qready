@@ -1,5 +1,7 @@
 # qready
 
+[![ci](https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jaisev-Sachdev/qready/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 A post-quantum readiness scanner. It tells you where a codebase relies on classical public-key cryptography, which uses matter first (recorded traffic before signatures), and which ones your runtime already upgrades for you.
 
 ```
@@ -27,6 +29,8 @@ Most crypto scanners grep for `RSA` and stop there. qready aims to be right abou
 3. **No false positives on PQ code.** ML-KEM, ML-DSA, Kyber and Dilithium classes are recognised first, so Bouncy Castle's `MLKEMKeyPairGenerator` is a positive finding, not "a key pair generator".
 
 ## Install
+
+> **Pre-release.** v0.1.0 is not out yet, so the download links below will work once it is tagged. Until then, build from source (see the end of this section).
 
 Download a release binary and check it against `checksums.txt`:
 
@@ -168,6 +172,8 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 - [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md): pre-launch run on 8 real repositories, what broke and what changed
 - [docs/rules.md](docs/rules.md): rule catalogue
 - [SECURITY.md](SECURITY.md): reporting a vulnerability in qready
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, and reporting wrong or missed findings
+- [CHANGELOG.md](CHANGELOG.md)
 
 ## License
 

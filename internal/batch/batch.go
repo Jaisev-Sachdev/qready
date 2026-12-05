@@ -110,18 +110,27 @@ type Options struct {
 
 var unsafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-// Slug turns a repository URL into "owner__repo".
+// Slug turns a repository URL into "owner__repo". The result is used as a
+// directory and file name, so it never contains a separator and is never
+// empty, "." or "..".
 func Slug(url string) string {
 	u := strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git")
+	if !strings.Contains(u, "://") {
+		u = strings.Replace(u, ":", "/", 1) // scp-style git@host:owner/repo
+	}
 	parts := strings.Split(u, "/")
 	if len(parts) >= 2 {
 		u = parts[len(parts)-2] + "__" + parts[len(parts)-1]
 	}
-	return unsafe.ReplaceAllString(u, "_")
+	u = strings.TrimLeft(unsafe.ReplaceAllString(u, "_"), ".")
+	if u == "" {
+		u = "_"
+	}
+	return u
 }
 
 // Run scans every repository and writes JSONL to out.
-func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
+func Run(ctx context.Context, l *List, out io.Writer, o Options) (err error) {
 	if o.Log == nil {
 		o.Log = io.Discard
 	}
@@ -132,7 +141,7 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 		}
 		o.WorkDir = d
 		if !o.Keep {
-			defer os.RemoveAll(d)
+			defer func() { _ = os.RemoveAll(d) }()
 		}
 	}
 	if o.CBOMDir != "" {
@@ -141,7 +150,12 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 		}
 	}
 	bw := bufio.NewWriter(out)
-	defer bw.Flush()
+	// A failed flush (full disk) must fail the run, not truncate the dataset.
+	defer func() {
+		if ferr := bw.Flush(); err == nil {
+			err = ferr
+		}
+	}()
 	enc := json.NewEncoder(bw)
 	enc.SetEscapeHTML(false)
 	for i, repo := range l.Repos {
@@ -153,6 +167,13 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 		line := Line{Repo: slug, URL: repo.URL, SHA: repo.SHA, Category: repo.Category, Group: repo.Group, Tool: o.ToolVersion}
 		if repo.SHA == "" && !o.AllowLatest {
 			line.Error = "no frozen sha (run `qready batch freeze` first, or pass --allow-unfrozen)"
+			_ = enc.Encode(line)
+			continue
+		}
+		// Validate before touching the filesystem: the clone dir is removed
+		// first, and a bad entry must not get anywhere near RemoveAll.
+		if !gitclone.IsURL(repo.URL) || strings.HasPrefix(repo.URL, "-") {
+			line.Error = fmt.Sprintf("not a git URL: %q", repo.URL)
 			_ = enc.Encode(line)
 			continue
 		}
@@ -196,7 +217,9 @@ func Run(ctx context.Context, l *List, out io.Writer, o Options) error {
 			fh, err := os.Create(filepath.Join(o.CBOMDir, slug+".cdx.json"))
 			if err == nil {
 				err = cbom.Write(fh, res, "1.6")
-				fh.Close()
+				if cerr := fh.Close(); err == nil {
+					err = cerr
+				}
 			}
 			if err != nil {
 				fmt.Fprintf(o.Log, "  cbom: %v\n", err)

@@ -204,15 +204,15 @@ func (s *stripper) python() {
 	i := 0
 	for i < n {
 		c := s.src[i]
-		switch {
-		case c == '#':
+		switch c {
+		case '#':
 			j := i
 			for j < n && s.src[j] != '\n' {
 				j++
 			}
 			s.blank(i, j)
 			i = j
-		case c == '"' || c == '\'':
+		case '"', '\'':
 			if i+2 < n && s.src[i+1] == c && s.src[i+2] == c {
 				end := n
 				for j := i + 3; j < n; j++ {

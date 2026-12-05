@@ -282,7 +282,7 @@ func (ig *ignorer) loadFile(dirAbs, dirRel string) {
 	if err != nil {
 		return
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	sc := bufio.NewScanner(fh)
 	for sc.Scan() {
 		ig.add(dirRel, sc.Text())

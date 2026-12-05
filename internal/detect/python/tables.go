@@ -1,3 +1,5 @@
+//go:build cgo
+
 package python
 
 import "github.com/Jaisev-Sachdev/qready/internal/model"

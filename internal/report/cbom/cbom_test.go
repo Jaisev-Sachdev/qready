@@ -33,7 +33,7 @@ func compileCycloneDX(t *testing.T, version string) *jsonschema.Schema {
 			t.Fatalf("open schema %s: %v", name, err)
 		}
 		doc, err := jsonschema.UnmarshalJSON(fh)
-		fh.Close()
+		_ = fh.Close()
 		if err != nil {
 			t.Fatalf("parse schema %s: %v", name, err)
 		}

@@ -72,8 +72,6 @@ func isHybrid(c tls.CurveID) bool {
 	return c == tls.X25519MLKEM768 || c == tls.SecP256r1MLKEM768 || c == tls.SecP384r1MLKEM1024
 }
 
-func isPQ(c tls.CurveID) bool { return isHybrid(c) || c == mlkem1024 }
-
 // attemptResult carries what one handshake produced.
 type attemptResult struct {
 	pa         model.ProbeAttempt
@@ -407,7 +405,7 @@ func summarizeCert(c *x509.Certificate) model.ProbeCert {
 		pc.KeyAlgorithm, pc.KeyParams = "RSA", strconv.Itoa(pub.N.BitLen())
 	case *ecdsa.PublicKey:
 		pc.KeyAlgorithm = "ECDSA"
-		if pub.Curve != nil && pub.Curve.Params() != nil {
+		if pub.Curve != nil && pub.Params() != nil {
 			pc.KeyParams = pub.Curve.Params().Name
 		}
 	case ed25519.PublicKey:
