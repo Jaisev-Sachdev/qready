@@ -1,0 +1,4 @@
+[
+  {"rule_id": "QR600", "algorithm": "sntrup761x25519-sha512", "line": 7},
+  {"rule_id": "QR600", "algorithm": "mlkem768x25519-sha256", "line": 9}
+]

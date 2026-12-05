@@ -189,7 +189,9 @@ func Go(mods []*GoModule, files []GoFile, findings []model.Finding) []model.Find
 		case "QR302":
 			get(m).disabledAt = append(get(m).disabledAt, loc)
 		case "QR301", "QR304":
-			get(m).overriddenAt = append(get(m).overriddenAt, loc)
+			if !f.ScopedPin { // a pin next to a default config in the same function is local
+				get(m).overriddenAt = append(get(m).overriddenAt, loc)
+			}
 		}
 	}
 

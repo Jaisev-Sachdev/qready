@@ -56,6 +56,15 @@ var calls = map[string]map[string]spec{
 		"P384":   {rule: "QR101", alg: "ECDH", params: "P-384"},
 		"P521":   {rule: "QR101", alg: "ECDH", params: "P-521"},
 	},
+	// Deprecated low-level API: GenerateKey was the pre-crypto/ecdh way to
+	// make ECDH keys; Marshal/Unmarshal encode raw EC points (inventory).
+	"crypto/elliptic": {
+		"GenerateKey":         {rule: "QR101", alg: "ECDH", pfn: curveArg(0)},
+		"Marshal":             {rule: "QR110", alg: "EC", pfn: curveArg(0)},
+		"MarshalCompressed":   {rule: "QR110", alg: "EC", pfn: curveArg(0)},
+		"Unmarshal":           {rule: "QR110", alg: "EC", pfn: curveArg(0)},
+		"UnmarshalCompressed": {rule: "QR110", alg: "EC", pfn: curveArg(0)},
+	},
 	"crypto/ed25519":                sigTable("Ed25519", "GenerateKey", "Sign", "Verify", "VerifyWithOptions", "NewKeyFromSeed"),
 	"golang.org/x/crypto/ed25519":   sigTable("Ed25519", "GenerateKey", "Sign", "Verify", "NewKeyFromSeed"),
 	"crypto/dsa":                    sigTable("DSA", "GenerateKey", "GenerateParameters", "Sign", "Verify"),

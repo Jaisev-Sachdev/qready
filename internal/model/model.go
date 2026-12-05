@@ -178,6 +178,12 @@ type Finding struct {
 	// elsewhere (e.g. Go hybrid default overridden by CurvePreferences).
 	Overridden bool `json:"overridden,omitempty"`
 
+	// ScopedPin marks a classical TLS pin (QR301/QR304) that sits next to a
+	// default-groups configuration in the same function, e.g. a ClientHello
+	// size comparison. It is still reported but does not override the
+	// module's posture. Detector-to-posture signal only; not serialised.
+	ScopedPin bool `json:"-"`
+
 	Suppressed     bool   `json:"suppressed,omitempty"`
 	SuppressReason string `json:"suppress_reason,omitempty"`
 
