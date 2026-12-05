@@ -13,6 +13,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Jaisev-Sachdev/qready/internal/model"
@@ -71,6 +72,7 @@ func parseGoMod(rel string, src []byte) ([]model.Dependency, error) {
 	if err != nil {
 		return nil, err
 	}
+	reps := goReplaces(f)
 	var out []model.Dependency
 	for _, r := range f.Require {
 		if r == nil {
@@ -80,9 +82,98 @@ func parseGoMod(rel string, src []byte) ([]model.Dependency, error) {
 		if r.Syntax != nil {
 			d.Line = r.Syntax.Start.Line
 		}
+		if rp := matchReplace(reps, r.Mod.Path, r.Mod.Version); rp != nil {
+			d.Line = rp.line
+			if rp.local {
+				// Built from a directory: the required version is not what
+				// is compiled, so make no version claim.
+				d.Version = ""
+			} else {
+				d.Name, d.Version = rp.newPath, rp.newVersion
+			}
+		}
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// goReplace is one replace directive of a go.mod.
+type goReplace struct {
+	oldPath, oldVersion string // oldVersion "" replaces every version
+	newPath, newVersion string
+	local               bool // the replacement is a directory
+	line                int
+}
+
+// goReplaces reads replace directives from the syntax tree (ParseLax drops
+// them, as they only apply to the main module; each scanned go.mod is
+// treated as a main module).
+func goReplaces(f *modfile.File) []goReplace {
+	if f.Syntax == nil {
+		return nil
+	}
+	var out []goReplace
+	add := func(l *modfile.Line, args []string) {
+		arrow := -1
+		for i, a := range args {
+			if a == "=>" {
+				arrow = i
+			}
+		}
+		right := len(args) - arrow - 1
+		if arrow < 1 || arrow > 2 || right < 1 || right > 2 {
+			return
+		}
+		for i := range args {
+			if u, err := strconv.Unquote(args[i]); err == nil {
+				args[i] = u
+			}
+		}
+		r := goReplace{oldPath: args[0], newPath: args[arrow+1], line: l.Start.Line}
+		if arrow == 2 {
+			r.oldVersion = args[1]
+		}
+		if right == 2 {
+			r.newVersion = args[arrow+2]
+		} else if r.local = modfile.IsDirectoryPath(r.newPath); !r.local {
+			return // a module path without a version is invalid
+		}
+		out = append(out, r)
+	}
+	for _, st := range f.Syntax.Stmt {
+		switch x := st.(type) {
+		case *modfile.Line:
+			if len(x.Token) > 1 && x.Token[0] == "replace" {
+				add(x, append([]string(nil), x.Token[1:]...))
+			}
+		case *modfile.LineBlock:
+			if len(x.Token) == 1 && x.Token[0] == "replace" {
+				for _, l := range x.Line {
+					add(l, append([]string(nil), l.Token...))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// matchReplace returns the replace directive that applies to path@version:
+// one naming that exact version wins over one for every version.
+func matchReplace(reps []goReplace, path, version string) *goReplace {
+	var wildcard *goReplace
+	for i := range reps {
+		r := &reps[i]
+		if r.oldPath != path {
+			continue
+		}
+		if r.oldVersion == version {
+			return r
+		}
+		if r.oldVersion == "" {
+			wildcard = r
+		}
+	}
+	return wildcard
 }
 
 // ---------------------------------------------------------- package.json
@@ -98,42 +189,96 @@ func parsePackageJSON(rel string, src []byte) ([]model.Dependency, error) {
 	}
 	lines := jsonKeyLines(src)
 	var out []model.Dependency
-	add := func(m map[string]any, dev bool) {
+	add := func(section string, m map[string]any, dev bool) {
 		for name, v := range m {
 			if name == "" {
 				continue
 			}
 			ver, _ := v.(string)
 			out = append(out, model.Dependency{Ecosystem: EcoNPM, Name: name, Version: ver, Manifest: rel,
-				Line: lines[name], Direct: true, Dev: dev})
+				Line: lines[jsonPath(section, name)], Direct: true, Dev: dev})
 		}
 	}
-	add(pj.Dependencies, false)
-	add(pj.OptionalDependencies, false)
-	add(pj.DevDependencies, true)
+	add("dependencies", pj.Dependencies, false)
+	add("optionalDependencies", pj.OptionalDependencies, false)
+	add("devDependencies", pj.DevDependencies, true)
 	sortDeps(out)
 	return out, nil
 }
 
-var reJSONKey = regexp.MustCompile(`^\s*"((?:[^"\\]|\\.)*)"\s*:`)
+// jsonPath joins object keys into the key path used by jsonKeyLines.
+func jsonPath(keys ...string) string { return strings.Join(keys, "\x00") }
 
-// jsonKeyLines maps each JSON object key to the first line it appears on
-// (package-lock keys such as "node_modules/x" are looked up verbatim).
+// jsonKeyLines maps the key path of every object member (jsonPath of the
+// keys from the root, e.g. jsonPath("dependencies", "a", "dependencies",
+// "jose")) to the line its key is on, so a package is located on its own
+// entry rather than on the first line that mentions its name (often in
+// another package's "requires").
 func jsonKeyLines(src []byte) map[string]int {
+	type frame struct {
+		obj, wantKey bool
+		path, key    string
+	}
+	member := func(f *frame) string {
+		if f.path == "" {
+			return f.key
+		}
+		return f.path + "\x00" + f.key
+	}
 	m := map[string]int{}
-	sc := bufio.NewScanner(bytes.NewReader(src))
-	sc.Buffer(make([]byte, 64*1024), 16<<20)
-	n := 0
-	for sc.Scan() {
-		n++
-		if mm := reJSONKey.FindSubmatch(sc.Bytes()); mm != nil {
-			k := string(mm[1])
-			if _, seen := m[k]; !seen {
-				m[k] = n
+	line, off := 1, 0
+	lineAt := func(end int) int { // offsets only grow: count incrementally
+		if end > len(src) {
+			end = len(src)
+		}
+		if end > off {
+			line += bytes.Count(src[off:end], []byte{'\n'})
+			off = end
+		}
+		return line
+	}
+	dec := json.NewDecoder(bytes.NewReader(src))
+	var stack []frame
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return m
+		}
+		var top *frame
+		if len(stack) > 0 {
+			top = &stack[len(stack)-1]
+		}
+		switch t := tok.(type) {
+		case json.Delim:
+			if t == '{' || t == '[' {
+				p := ""
+				if top != nil {
+					p = top.path
+					if top.obj {
+						p = member(top)
+					}
+				}
+				stack = append(stack, frame{obj: t == '{', wantKey: t == '{', path: p})
+			} else {
+				stack = stack[:len(stack)-1]
+				if n := len(stack); n > 0 && stack[n-1].obj {
+					stack[n-1].wantKey = true
+				}
+			}
+			continue
+		case string:
+			if top != nil && top.obj && top.wantKey {
+				top.key, top.wantKey = t, false
+				if k := member(top); m[k] == 0 {
+					m[k] = lineAt(int(dec.InputOffset()))
+				}
+				continue
 			}
 		}
+		if top != nil && top.obj {
+			top.wantKey = true // a scalar member value
+		}
 	}
-	return m
 }
 
 // ----------------------------------------------------- package-lock.json
@@ -141,6 +286,7 @@ func jsonKeyLines(src []byte) map[string]int {
 type lockV1Dep struct {
 	Version      string               `json:"version"`
 	Dev          bool                 `json:"dev"`
+	Requires     json.RawMessage      `json:"requires"`
 	Dependencies map[string]lockV1Dep `json:"dependencies"`
 }
 
@@ -185,23 +331,44 @@ func parsePackageLock(rel string, src []byte) ([]model.Dependency, error) {
 			}
 			hoisted := !strings.Contains(key[:i], "node_modules/")
 			out = append(out, model.Dependency{Ecosystem: EcoNPM, Name: name, Version: p.Version, Manifest: rel,
-				Line: lines[key], Direct: hoisted && direct[name], Dev: p.Dev})
+				Line: lines[jsonPath("packages", key)], Direct: hoisted && direct[name], Dev: p.Dev})
 		}
 	} else {
-		var walk func(m map[string]lockV1Dep, depth int)
-		walk = func(m map[string]lockV1Dep, depth int) {
+		// lockfileVersion 1 does not list the root's own dependencies. A
+		// hoisted package that no other package requires must be one; one
+		// that others require may or may not be, so it is not called direct
+		// (a package.json next to the lockfile settles it in Findings).
+		required := map[string]bool{}
+		var collect func(m map[string]lockV1Dep, depth int)
+		collect = func(m map[string]lockV1Dep, depth int) {
+			for _, d := range m {
+				var req map[string]any
+				if json.Unmarshal(d.Requires, &req) == nil {
+					for k := range req {
+						required[k] = true
+					}
+				}
+				if depth < 64 {
+					collect(d.Dependencies, depth+1)
+				}
+			}
+		}
+		collect(pl.Dependencies, 0)
+		var walk func(m map[string]lockV1Dep, path string, depth int)
+		walk = func(m map[string]lockV1Dep, path string, depth int) {
 			for name, d := range m {
 				if name == "" {
 					continue
 				}
+				p := jsonPath(path, name)
 				out = append(out, model.Dependency{Ecosystem: EcoNPM, Name: name, Version: d.Version, Manifest: rel,
-					Line: lines[name], Direct: depth == 0, Dev: d.Dev})
+					Line: lines[p], Direct: depth == 0 && !required[name], Dev: d.Dev})
 				if depth < 64 {
-					walk(d.Dependencies, depth+1)
+					walk(d.Dependencies, jsonPath(p, "dependencies"), depth+1)
 				}
 			}
 		}
-		walk(pl.Dependencies, 0)
+		walk(pl.Dependencies, "dependencies", 0)
 	}
 	sortDeps(out)
 	return out, nil
@@ -253,7 +420,8 @@ func parseRequirements(rel string, src []byte) ([]model.Dependency, error) {
 			ver = "" // direct URL reference
 		case strings.HasPrefix(rest, "==="):
 			ver = strings.TrimSpace(rest[3:])
-		case strings.HasPrefix(rest, "==") && !strings.ContainsAny(rest[2:], ",<>!~*"):
+		case strings.HasPrefix(rest, "==") && !strings.ContainsAny(rest[2:], ",<>~*") && !strings.Contains(rest[2:], "!="):
+			// "==1!2.0" is an exact pin with a PEP 440 epoch
 			ver = strings.TrimSpace(rest[2:])
 		default:
 			ver = rest // a range such as ">=2.0,<3" (or empty)
@@ -484,6 +652,9 @@ func sortDeps(d []model.Dependency) {
 		if d[i].Name != d[j].Name {
 			return d[i].Name < d[j].Name
 		}
-		return d[i].Line < d[j].Line
+		if d[i].Line != d[j].Line {
+			return d[i].Line < d[j].Line
+		}
+		return d[i].Version < d[j].Version // lines unknown: still independent of map order
 	})
 }
