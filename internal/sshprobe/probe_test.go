@@ -127,7 +127,9 @@ func TestProbeNoPQ(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Target != "[2001:db8::1]:2222" || len(res.PQKEX) != 0 || len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "KexAlgorithms") {
+	// 9.6 knows only the @openssh.com name; the bare one would not load.
+	if res.Target != "[2001:db8::1]:2222" || len(res.PQKEX) != 0 || len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "KexAlgorithms") ||
+		!strings.Contains(res.Notes[0], "offers sntrup761x25519-sha512@openssh.com;") {
 		t.Errorf("result %+v", res)
 	}
 	if len(fs) != 1 || fs[0].RuleID != "QR312" || fs[0].Params != "curve25519-sha256" ||
@@ -233,7 +235,9 @@ func TestParseTarget(t *testing.T) {
 func TestSoftwareDefaults(t *testing.T) {
 	for ident, want := range map[string][2]string{
 		"SSH-2.0-OpenSSH_10.2":                  {"OpenSSH 10.2", "mlkem768x25519-sha256"},
-		"SSH-2.0-OpenSSH_9.0p1":                 {"OpenSSH 9.0p1", "sntrup761x25519-sha512"},
+		"SSH-2.0-OpenSSH_9.0p1":                 {"OpenSSH 9.0p1", "sntrup761x25519-sha512@openssh.com"},
+		"SSH-2.0-OpenSSH_9.8p1":                 {"OpenSSH 9.8p1", "sntrup761x25519-sha512@openssh.com"},
+		"SSH-2.0-OpenSSH_9.9p2":                 {"OpenSSH 9.9p2", "sntrup761x25519-sha512"},
 		"SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0": {"OpenSSH 8.9p1", ""},
 		"SSH-1.99-OpenSSH_3.9p1":                {"OpenSSH 3.9p1", ""},
 		"SSH-2.0-Go":                            {"Go", ""},

@@ -262,13 +262,14 @@ exchange at all.
 - Role: KEX · Exposure: HNDL · Status: VULNERABLE · Penalty class: ssh-endpoint-no-pq · Fix availability: library-upgrade
 
 The SSH server's KEXINIT lists no post-quantum hybrid key exchange
-(mlkem768x25519-sha256, sntrup761x25519-sha512, mlkem768nistp256-sha256,
+(mlkem768x25519-sha256, sntrup761x25519-sha512 or its
+sntrup761x25519-sha512@openssh.com name, mlkem768nistp256-sha256,
 mlkem1024nistp384-sha384), so every session uses classical key
 exchange and recorded sessions are exposed to harvest-now-decrypt-later.
 When the banner names an OpenSSH release whose default offers one, the
 probe notes that KexAlgorithms removed it.
 
-**Fix:** Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add mlkem768x25519-sha256 / sntrup761x25519-sha512 to KexAlgorithms.
+**Fix:** Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add a post-quantum method your sshd knows to KexAlgorithms: mlkem768x25519-sha256 or sntrup761x25519-sha512 from OpenSSH 9.9, sntrup761x25519-sha512@openssh.com before it. Check the file with `sshd -t` before restarting: sshd rejects a name it does not know.
 
 **References:**
 - OpenSSH post-quantum page. https://www.openssh.org/pq.html

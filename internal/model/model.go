@@ -384,9 +384,11 @@ type ProfileVerdict struct {
 }
 
 // ProfileAdvisory flags a PQ or hybrid finding that falls short of what the
-// profile specifies (parameter set, classical curve, non-NIST algorithm).
+// profile specifies (non-NIST algorithm, signature family the profile does
+// not allow, parameter set, classical curve, or a hybrid where the profile
+// advises against one).
 type ProfileAdvisory struct {
-	Kind     string `json:"kind"` // parameter-set | classical-curve | non-nist
+	Kind     string `json:"kind"` // non-nist | family | parameter-set | classical-curve | hybrid
 	RuleID   string `json:"rule_id"`
 	Location string `json:"location"`
 	Message  string `json:"message"`

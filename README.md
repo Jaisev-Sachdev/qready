@@ -230,7 +230,7 @@ The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scorin
 `--profile` judges the same scan against one migration policy: `us-federal` (EO 14412 and OMB M-26-15), `nist-ir8547`, `cnsa2` (NSA), `eu`, `ncsc` (UK) or `asd` (Australia). The score does not change. The profile adds:
 
 - a key-exchange and a signature verdict dated with the policy's deadlines, for example "migrate by 2030-12-31";
-- advisories for post-quantum uses that fall short of the policy: an ML-KEM or ML-DSA parameter set below the one it specifies, a classical curve it does not list in a hybrid, or a KEM NIST has not standardised;
+- advisories for post-quantum uses that fall short of the policy: an ML-KEM or ML-DSA parameter set below the one it specifies, a signature algorithm it does not allow, a classical curve it does not list in a hybrid, or a KEM NIST has not standardised;
 - the policy's timeline in the HTML report, with every date linked to its source.
 
 `qready profiles` lists them, and [docs/profiles.md](docs/profiles.md) gives each profile's dates and sources.

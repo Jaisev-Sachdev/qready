@@ -111,7 +111,7 @@ func TestEvaluateAdvisories(t *testing.T) {
 		"go.mod:3":   "parameter-set,classical-curve",
 		"ssh://h:22": "non-nist,classical-curve",
 		"sig.go:7":   "parameter-set",
-		"slh.go:2":   "parameter-set",
+		"slh.go:2":   "family", // SLH-DSA is not a CNSA 2.0 algorithm at all
 	}
 	for loc, k := range want {
 		if got := strings.Join(kinds[loc], ","); got != k {

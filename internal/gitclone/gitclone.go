@@ -43,7 +43,22 @@ func Redact(s string) string {
 	}
 	at := strings.LastIndex(rest[:end], "@")
 	if at < 0 {
-		return s
+		// A password with an unescaped '/', '?' or '#' ("user:ab/cd@host")
+		// cuts the authority short, leaving "user:ab" as host and port. A
+		// real port is digits, so anything else means the userinfo runs to
+		// the last '@' before the host that follows it.
+		c := strings.IndexByte(rest[:end], ':')
+		first := strings.IndexByte(rest, '@')
+		if c < 0 || first < 0 || strings.HasPrefix(rest, "[") || isPort(rest[c+1:end]) {
+			return s
+		}
+		hostEnd := strings.IndexAny(rest[first:], "/?#")
+		if hostEnd < 0 {
+			hostEnd = len(rest)
+		} else {
+			hostEnd += first
+		}
+		at = strings.LastIndex(rest[:hostEnd], "@")
 	}
 	user := rest[:at]
 	keep := ""
@@ -54,6 +69,16 @@ func Redact(s string) string {
 		keep = user + "@"
 	}
 	return s[:i+3] + keep + rest[at+1:]
+}
+
+// isPort reports whether s is empty or all ASCII digits.
+func isPort(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // Clone fetches url at ref (a commit SHA, branch or tag; "" = default

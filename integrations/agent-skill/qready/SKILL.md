@@ -25,7 +25,7 @@ qready scan . --format cbom --cbom-version 1.7 --out qready.cdx.json   # Cyclone
 qready scan https://github.com/OWNER/REPO          # public repo: shallow clone, no hooks
 ```
 
-Useful flags: `--profile us-federal|nist-ir8547|cnsa2|eu|ncsc|asd` judges the result against a policy (the score is unchanged); `--include-tests` shows findings in tests, docs and examples; `--baseline old.json --fail-on new` gates on regressions. `qready rules` explains every rule ID, and `qready profiles` lists the policies and their deadlines.
+Useful flags: `--profile us-federal|nist-ir8547|cnsa2|eu|ncsc|asd` judges the result against a policy (the score is unchanged); `--include-tests` shows findings in tests, docs and examples; `--baseline old.json --fail-on new` gates on regressions. `qready rules` explains every rule ID, and `qready profiles` lists the policies and their deadlines. `--profile`, `qready profiles`, `qready ssh` and `stats.language_tier` need a release newer than v0.1.0; `qready version` says which one is installed.
 
 ## Read the result
 

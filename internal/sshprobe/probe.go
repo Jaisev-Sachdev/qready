@@ -260,12 +260,16 @@ func software(ident string) (sw, defaultPQ string) {
 		return printable(rest), ""
 	}
 	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
 	sw = "OpenSSH " + m[1] + "." + m[2] + m[3]
 	switch {
 	case major >= 10:
 		defaultPQ = "mlkem768x25519-sha256"
-	case major == 9:
+	case major == 9 && minor >= 9:
 		defaultPQ = "sntrup761x25519-sha512"
+	case major == 9:
+		// 9.0-9.8 know only the vendor name; sshd rejects the bare one.
+		defaultPQ = "sntrup761x25519-sha512@openssh.com"
 	}
 	return sw, defaultPQ
 }

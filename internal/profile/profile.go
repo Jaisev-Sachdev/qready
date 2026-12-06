@@ -290,7 +290,7 @@ func (p *Profile) sigAdvisories(f model.Finding) []model.ProfileAdvisory {
 	name := p.shortTitle()
 	fam, lvl := sigFamily(f)
 	if len(p.SigFamilies) > 0 && !contains(p.SigFamilies, fam) {
-		out = append(out, model.ProfileAdvisory{Kind: "parameter-set", RuleID: f.RuleID, Location: locOf(f),
+		out = append(out, model.ProfileAdvisory{Kind: "family", RuleID: f.RuleID, Location: locOf(f),
 			Message: fmt.Sprintf("%s is not in %s (allowed: %s)", fam, name, strings.Join(p.SigFamilies, ", "))})
 	}
 	if fam == "ML-DSA" && lvl > 0 && p.SigMinMLDSA > 0 && lvl < p.SigMinMLDSA {
@@ -378,7 +378,7 @@ func (s *Set) Evaluate(p *Profile, res *model.Result) *model.ProfileResult {
 
 // kindRank orders advisories by weight: a wrong algorithm or parameter set
 // matters more than the classical half or the use of a hybrid at all.
-var kindRank = map[string]int{"non-nist": 0, "parameter-set": 1, "classical-curve": 2, "hybrid": 3}
+var kindRank = map[string]int{"non-nist": 0, "family": 0, "parameter-set": 1, "classical-curve": 2, "hybrid": 3}
 
 func sortAdv(a []model.ProfileAdvisory) {
 	sort.SliceStable(a, func(i, j int) bool {

@@ -23,7 +23,8 @@
 #   QREADY_BASELINE     a previous qready.json; with QREADY_FAIL_ON=new only
 #                       findings missing from it fail the job
 #   QREADY_PROFILE      a policy profile: us-federal | nist-ir8547 | cnsa2 |
-#                       eu | ncsc | asd. The score is unchanged.
+#                       eu | ncsc | asd. The score is unchanged. Needs a
+#                       QREADY_VERSION newer than v0.1.0.
 #   QREADY_REPO_CONFIG  auto | true | false: honour .qready.yml, .gitignore and
 #                       inline qready:ignore comments. auto ignores them in
 #                       merge requests from forks, whose authors control them.
@@ -66,6 +67,10 @@ qready:
       fi
       echo "SHA-256 verified: $asset $actual"
       tar -xzf "$bin/$asset" -C "$bin" ./qready
+      if [ -n "$QREADY_PROFILE" ] && ! "$bin/qready" scan -h 2>&1 | grep -q -e '-profile '; then
+        echo "QREADY_PROFILE needs a qready release with --profile (newer than v0.1.0); QREADY_VERSION is $QREADY_VERSION"
+        exit 2
+      fi
 
       set -- scan "$QREADY_PATH" --format text --format json --format sarif --format cbom \
         --format html --format markdown --out-dir qready-reports --fail-on "$QREADY_FAIL_ON" --no-color
