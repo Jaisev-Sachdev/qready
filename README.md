@@ -125,10 +125,10 @@ Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` usage or tool erro
 
 ### Outputs
 
-- **text**: grouped by key exchange, signatures, dependencies and TLS and SSH endpoints, with a headline and the score.
+- **text**: grouped by key exchange, signatures, dependencies, keys and certificates in the repository, and TLS and SSH endpoints, with a headline and the score.
 - **json**: the full result (`schema_version: "1"`), stable and sorted. This is the input for `--baseline`, `diff` and `precision`.
 - **sarif**: SARIF 2.1.0 for GitHub code scanning. Results have stable `partialFingerprints`, are capped per rule, and include a notice when truncated.
-- **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials. Its metadata says what the scan could see: the three verdicts, files seen and analysed per tier and per language (AST or lexical), source files no detector covers, skipped files, suppressed findings, the rules and library-database dates, and the qready version and commit. In 1.7, `citations` record which method produced each component: AST, lexical, posture, the dependency database or a live probe. Both versions are validated against the official schemas in CI.
+- **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials. Its metadata says what the scan could see: the three verdicts, files seen and analysed per tier and per language (AST or lexical), source files no detector covers, skipped files, suppressed findings, the rules and library-database dates, and the qready version and commit. Certificates, public and private keys and keystores committed to the repository become certificate and related-crypto-material components linked to their algorithms, with subject, issuer and validity for certificates. In 1.7, `citations` record which method produced each component: AST, lexical, posture, a key or certificate file, the dependency database or a live probe. Both versions are validated against the official schemas in CI.
 - **html**: one self-contained file with no external requests (see [above](#the-html-report)).
 - **markdown**: a short summary for CI step summaries and PR comments.
 - **badge**: an SVG score badge.
@@ -243,6 +243,7 @@ The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scorin
 | AST | Python, Java | tree-sitter (cgo) with import/alias binding and scoped constant propagation |
 | Lexical | C, C++, JavaScript, TypeScript (and Python/Java without cgo) | comment-stripped regex with include/import gates (following the project's own headers) and a PQ guard |
 | Manifests | go.mod, package.json, package-lock.json (v1–v3), requirements*.txt, poetry.lock, uv.lock, pom.xml, gradle.lockfile, Cargo.lock, Dockerfiles | library and base-image database (`data/`), compared with each ecosystem's version rules |
+| Material | certificates, CSRs, public and private keys, keystores, SSH key files, and PEM blocks or SSH keys in source | parsed for algorithm, size, subject and validity; private keys for their type only; keystores recognised by magic bytes and never opened. Listed as inventory, not scored |
 | Probe | TLS endpoints | ordinary client handshakes, one per group offered |
 | Probe | SSH endpoints | one connection: identification strings, then the server's cleartext KEXINIT; no key exchange, no login |
 
@@ -251,7 +252,7 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 ## What qready will not do
 
 - **Never executes scanned code.** No `go build`, `npm install`, `pip install` or git hooks. Clones are shallow, with hooks disabled, no submodules, no symlinks and `GIT_TERMINAL_PROMPT=0`.
-- **Never prints secret material.** A private key in the tree produces a notice with a path, never its contents.
+- **Never prints secret material.** A private key in the tree is listed by type and path, never its contents.
 - **No telemetry, ever.**
 - **No licence keys, no paid tier.** qready is Apache-2.0, and every feature stays in the open-source CLI and action.
 - **The TLS and SSH probes make ordinary client connections only.** No port scanning, no brute force, no malformed packets, no login attempts. Probe only hosts you own or operate.

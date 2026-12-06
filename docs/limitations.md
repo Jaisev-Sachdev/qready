@@ -22,7 +22,13 @@ qready is a static inventory and posture tool. It is useful because it is honest
 
 Repository files are read as data and never executed. Symlinks are never followed, and `.gitignore`, `.qready.yml` and the `.git` metadata are read only if they are regular files under a size cap, so a link to `/dev/zero` cannot hang a CI job. Text from the scanned tree (paths, snippets, library names) is stripped of control characters in terminal output and escaped in Markdown.
 
-## Posture
+## Keys and certificates in the repository
+
+- **Inventory, not scored.** Certificates, keys and keystores (QR700 to QR705) change neither the score nor a verdict in scoring v1, whatever their algorithm or expiry. What matters is what trusts them, which a scan cannot see.
+- **Keystores are never opened.** JKS, JCEKS and PKCS#12 files are recognised by their magic bytes (PKCS#12 only under a keystore extension) and listed as unopened: their contents need the password.
+- **Where material is looked for.** Files with a key or certificate extension (`.pem`, `.crt`, `.cer`, `.cert`, `.der`, `.pub`, `.key`, `.csr`, `.p12`, `.pfx`, `.jks`, `.jceks`, `.keystore`, `.truststore`) or an SSH key name (`id_rsa`, `id_ed25519.pub`, `authorized_keys`, `known_hosts` and similar), and PEM blocks or SSH public keys written out verbatim in source files of a covered language. A PEM block in YAML, JSON or a Helm chart, inside an escaped string (with literal `\n`), split across concatenated strings, or as bare base64 DER is not seen.
+- **Metadata only.** A private key gives its type and size, never its bytes. A passphrase-protected PKCS#8 key gives no algorithm at all. OpenPGP key blocks are listed by their armor header only: no algorithm, and whether a private one is passphrase-protected is not checked. An algorithm qready does not recognise (a composite or draft post-quantum OID) is listed as unrecognised, with no algorithm asset in the CBOM. Certificates are parsed, not validated: no chain building, no revocation check, and an expired certificate is listed like any other.
+- **Test paths.** Certificates and keys under test, example and docs paths are hidden unless `--include-tests` is set, like other findings there.
 
 - **Go default hybrid (QR500)** assumes the module's `go` directive selects the default. A binary built with a newer toolchain but an old `go` line still gets the old default, which matches Go's GODEBUG compatibility rules. `GODEBUG` set at runtime in a deployment manifest, systemd unit or Helm chart is not seen, and neither are `CurvePreferences` values that come from configuration.
 - **OpenSSL and OpenSSH posture** come from Dockerfile base images and package pins. A distro package without a visible version, or a statically linked OpenSSL inside a vendored tree, is not resolved. Debian, Ubuntu and Alpine version mapping comes from a small table in `data/images.yaml` (see its `verified` markers). Runtime images with their own TLS stack (Node.js, Java, Envoy, Caddy, Traefik) are judged by the version in the image reference: a tag with no version (`node:lts`) is not resolved, and a moving line tag (`node:22`) gets only LOW confidence. A Go binary copied onto a distro base image is still judged by the distro.
@@ -53,6 +59,7 @@ Repository files are read as data and never executed. Symlinks are never followe
 ## CBOM
 
 - SSH probe results (`--ssh-target`) are in the text, JSON and HTML reports and in the score, but not yet in the CBOM. TLS probes are.
+- Certificates and keys from repository files are in the CBOM, including those in test paths (marked `qready:contexts: test`), so the CBOM can list more of them than the text report. Suppressed ones are left out.
 - Coverage counts are per file and per tier. The CBOM does not list which individual files were scanned or skipped; the JSON report has the same counts.
 - Byte-identical output assumes the same tree, directory name and qready build. Set `SOURCE_DATE_EPOCH` to fix the timestamp.
 

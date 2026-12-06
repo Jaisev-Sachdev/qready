@@ -71,3 +71,40 @@ func TestWriteNeutralisesControlSequences(t *testing.T) {
 		}
 	}
 }
+
+// Keys and certificates get their own section, listed even without
+// --verbose and never counted as hidden informational findings.
+func TestWriteMaterialSection(t *testing.T) {
+	r := testutil.Result()
+	mat := []model.Finding{
+		{RuleID: "QR700", Title: "Certificate with a classical key", Tier: model.TierMaterial, Status: model.StatusInfo, Context: model.CtxProd,
+			Loc:      model.Location{File: "certs/api.crt", StartLine: 1, Snippet: "X.509 certificate \"api\x1b[2J\" · RSA-2048 key"},
+			Material: &model.MaterialInfo{Kind: "certificate"}},
+		{RuleID: "QR705", Title: "Post-quantum certificate or key", Tier: model.TierMaterial, Status: model.StatusInfo, Context: model.CtxProd,
+			Loc:      model.Location{File: "certs/pq.crt", StartLine: 1, Snippet: "X.509 certificate \"pq\" · ML-DSA-65 key"},
+			Material: &model.MaterialInfo{Kind: "certificate", PQ: true}},
+		{RuleID: "QR703", Title: "Private key in the repository", Tier: model.TierMaterial, Status: model.StatusInfo, Context: model.CtxProd,
+			Loc:      model.Location{File: "secrets/a.key", StartLine: 1, Snippet: "private key · Ed25519 · PEM, unencrypted"},
+			Material: &model.MaterialInfo{Kind: "private-key"}},
+	}
+	r.Findings = append(r.Findings, mat...)
+	r.Score = score.Compute(r.Findings, r.Stats, nil, ruleset.Default())
+	var b strings.Builder
+	if err := Write(&b, r, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{"KEYS AND CERTIFICATES", "2 certificates, 1 private key · inventory, not scored",
+		"✓ certs/pq.crt:1", "! secrets/a.key:1", "QR700"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "\x1b") {
+		t.Error("a certificate subject reached the terminal as a control sequence")
+	}
+	kex := out[strings.Index(out, "KEY EXCHANGE"):strings.Index(out, "KEYS AND CERTIFICATES")]
+	if strings.Contains(kex, "certs/") || strings.Contains(kex, "secrets/") {
+		t.Errorf("material listed outside its section:\n%s", kex)
+	}
+}

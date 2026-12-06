@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/Jaisev-Sachdev/qready/internal/fsutil"
+	"github.com/Jaisev-Sachdev/qready/internal/material"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 )
 
@@ -26,6 +27,8 @@ const (
 	KindSource     Kind = "source"
 	KindManifest   Kind = "manifest"
 	KindDockerfile Kind = "dockerfile"
+	// KindMaterial is a key, certificate or keystore file (by name).
+	KindMaterial Kind = "material"
 )
 
 // File is one file selected for analysis.
@@ -33,7 +36,7 @@ type File struct {
 	Abs     string
 	Rel     string // slash-separated, relative to root
 	Size    int64
-	Lang    string // go, python, java, c, cpp, javascript, typescript; "" for manifests
+	Lang    string // go, python, java, c, cpp, javascript, typescript; "" for manifests and material
 	Kind    Kind
 	Context model.Context
 }
@@ -175,6 +178,8 @@ func Walk(root string, opts Options) (*Result, error) {
 			f = File{Kind: KindManifest}
 		case IsDockerfile(base):
 			f = File{Kind: KindDockerfile}
+		case material.IsCandidate(base):
+			f = File{Kind: KindMaterial}
 		default:
 			ext := strings.ToLower(filepath.Ext(base))
 			lang, ok := sourceExt[ext]

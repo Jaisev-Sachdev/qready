@@ -26,6 +26,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/detect/python"
 	"github.com/Jaisev-Sachdev/qready/internal/gitclone"
 	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
+	"github.com/Jaisev-Sachdev/qready/internal/material"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/posture"
 	"github.com/Jaisev-Sachdev/qready/internal/profile"
@@ -350,7 +351,7 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 		r.skipped = "unreadable"
 		return r
 	}
-	if isBinary(src) {
+	if isBinary(src) && f.Kind != walk.KindMaterial {
 		r.skipped = "binary"
 		return r
 	}
@@ -362,6 +363,12 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	// keys (wallets) and keys past the start of a file have no marker.
 	defer func() { redactKeyMaterial(src, r.findings) }()
 	switch f.Kind {
+	case walk.KindMaterial:
+		r.findings = material.Findings(f.Rel, "", material.Inspect(f.Rel, src))
+		for i := range r.findings {
+			r.findings[i].Context = f.Context
+		}
+		return r
 	case walk.KindManifest:
 		ds, err := deps.Parse(f.Rel, src)
 		if err != nil {
@@ -395,6 +402,10 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	out, err := d.Detect(detect.Input{Rel: f.Rel, Lang: f.Lang, Src: src, Context: ctxt, Lines: lines, Inherited: incl.Inherited(f.Rel)})
 	if err != nil && len(out.Findings) == 0 {
 		r.notice = fmt.Sprintf("parse error in %s: %v", f.Rel, err)
+	}
+	if bytes.Contains(src, []byte("-----BEGIN ")) || bytes.Contains(src, []byte(" AAAA")) {
+		// Certificates, public keys and SSH keys embedded in source.
+		out.Findings = append(out.Findings, material.Findings(f.Rel, f.Lang, material.Inspect(f.Rel, src))...)
 	}
 	r.facts = out.Facts
 	if out.Facts.Generated && ctxt == model.CtxProd {
@@ -485,7 +496,13 @@ func redactKeyMaterial(src []byte, fs []model.Finding) {
 	for i := range fs {
 		f := &fs[i]
 		bad := keyish(f.Loc.Snippet)
+		// A material finding's snippet is built from parsed metadata, never
+		// copied from the file, so sitting inside a key block is no reason
+		// to hide it. The keyish check above still applies.
 		for _, s := range spans {
+			if f.Tier == model.TierMaterial {
+				break
+			}
 			if f.Loc.StartLine <= s.to && max(f.Loc.EndLine, f.Loc.StartLine) >= s.from {
 				bad = true
 			}
