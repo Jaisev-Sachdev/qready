@@ -88,11 +88,12 @@ func TestGoldenSample(t *testing.T) {
 	}
 	rs := ruleset.Default()
 	render := map[string]func(*bytes.Buffer) error{
-		"sample.json":     func(b *bytes.Buffer) error { return jsonrep.Write(b, res) },
-		"sample.sarif":    func(b *bytes.Buffer) error { return sarif.Write(b, res, rs, sarif.Options{Category: "qready"}) },
-		"sample.cdx.json": func(b *bytes.Buffer) error { return cbom.Write(b, res, "1.6") },
-		"sample.txt":      func(b *bytes.Buffer) error { return term.Write(b, res, term.Options{}) },
-		"sample.md":       func(b *bytes.Buffer) error { return markdown.Write(b, res, markdown.Options{}) },
+		"sample.json":         func(b *bytes.Buffer) error { return jsonrep.Write(b, res) },
+		"sample.sarif":        func(b *bytes.Buffer) error { return sarif.Write(b, res, rs, sarif.Options{Category: "qready"}) },
+		"sample.cdx.json":     func(b *bytes.Buffer) error { return cbom.Write(b, res, "1.6") },
+		"sample.cdx-1.7.json": func(b *bytes.Buffer) error { return cbom.Write(b, res, "1.7") },
+		"sample.txt":          func(b *bytes.Buffer) error { return term.Write(b, res, term.Options{}) },
+		"sample.md":           func(b *bytes.Buffer) error { return markdown.Write(b, res, markdown.Options{}) },
 	}
 	for name, fn := range render {
 		t.Run(name, func(t *testing.T) {
@@ -172,11 +173,26 @@ func TestDeterministicAcrossWorkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ab, bb bytes.Buffer
-	_ = jsonrep.Write(&ab, a)
-	_ = jsonrep.Write(&bb, b)
-	if !bytes.Equal(ab.Bytes(), bb.Bytes()) {
-		t.Fatal("output depends on worker count")
+	rs := ruleset.Default()
+	render := map[string]func(*bytes.Buffer, *model.Result) error{
+		"json": func(w *bytes.Buffer, r *model.Result) error { return jsonrep.Write(w, r) },
+		"sarif": func(w *bytes.Buffer, r *model.Result) error {
+			return sarif.Write(w, r, rs, sarif.Options{Category: "qready"})
+		},
+		"cbom-1.6": func(w *bytes.Buffer, r *model.Result) error { return cbom.Write(w, r, "1.6") },
+		"cbom-1.7": func(w *bytes.Buffer, r *model.Result) error { return cbom.Write(w, r, "1.7") },
+	}
+	for name, fn := range render {
+		var ab, bb bytes.Buffer
+		if err := fn(&ab, a); err != nil {
+			t.Fatal(err)
+		}
+		if err := fn(&bb, b); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(ab.Bytes(), bb.Bytes()) {
+			t.Errorf("%s output depends on worker count", name)
+		}
 	}
 }
 

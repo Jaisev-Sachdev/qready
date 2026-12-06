@@ -126,12 +126,14 @@ Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` usage or tool erro
 - **text**: grouped by key exchange, signatures, dependencies and TLS and SSH endpoints, with a headline and the score.
 - **json**: the full result (`schema_version: "1"`), stable and sorted. This is the input for `--baseline`, `diff` and `precision`.
 - **sarif**: SARIF 2.1.0 for GitHub code scanning. Results have stable `partialFingerprints`, are capped per rule, and include a notice when truncated.
-- **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials.
+- **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials. Its metadata says what the scan could see: the three verdicts, files seen and analysed per tier and per language (AST or lexical), source files no detector covers, skipped files, suppressed findings, the rules and library-database dates, and the qready version and commit. In 1.7, `citations` record which method produced each component: AST, lexical, posture, the dependency database or a live probe. Both versions are validated against the official schemas in CI.
 - **html**: one self-contained file with no external requests (see [above](#the-html-report)).
 - **markdown**: a short summary for CI step summaries and PR comments.
 - **badge**: an SVG score badge.
 
 Sample outputs for each format are in [`testdata/e2e/golden/`](testdata/e2e/golden).
+
+**Reproducible output.** For the same tree, directory name and qready build, the SARIF and CBOM reports are byte-identical whatever the worker count, machine or OS. CI compares the golden files on Linux, macOS and Windows. The scan timestamp is the only field that changes between runs. Set [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/specs/source-date-epoch/) (seconds since 1970) to fix it, for example to the commit time with `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`. The JSON report also records the absolute path that was scanned.
 
 ### Suppressing findings
 

@@ -110,3 +110,14 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 **Why.** BF-CBOM's decoy findings show that scanners lose precision on mentions that aren't uses. qready already ignored comments and strings, but code in `#if 0` was scanned as live, and a regex containing `//` (`/^https?:\/\//`) hid the rest of its line. The new fixtures fail on the old stripper and pass on the new one.
 
 **Bounds.** Both passes stay linear on hostile input. The regex search stops at the end of the line or after 1 KiB, and the preprocessor pass keeps a running count of dead frames instead of rescanning its stack. A test feeds a 1 MiB line of `/[` and 128 Ki nested `#ifdef`s.
+
+## 2026-12-06: The CBOM describes its own coverage; output is reproducible
+
+**Decision.** CBOM metadata carries the scan's verdicts and coverage (files per tier and language, uncovered and skipped files, suppressed findings), both data dates and the qready build commit, as `qready:` properties in 1.6 and 1.7. In 1.7, `citations` (new in that version) attribute each component, `/dependencies` and `/metadata/properties` to `tool/qready`, one citation per detection method, with a note saying how that method works. The CLI takes the scan timestamp from `SOURCE_DATE_EPOCH` when it is set and rejects a malformed value.
+
+**Why.** A CBOM handed to an auditor is usually read without the qready JSON next to it. An inventory with nothing in it is only meaningful if the reader can see that the scan covered the code: "no RSA found" from 9 AST-scanned Go files and 400 uncovered Rust files is not the same as from 409 AST-scanned files. Citations let a reader weigh a lexical match differently from an AST finding or a live handshake. Byte-identical output lets a team diff CBOMs between releases and verify a published CBOM by re-running the scan.
+
+**Edges.**
+- Citations need a timestamp, so they are omitted when the scan time is unknown.
+- The CBOM names the target by its directory name, so two checkouts must share it to compare byte for byte.
+- CISA's CBOM minimum elements (due under EO 14412) are not published as of 2026-12-06. A `cisa-min` check waits for the published list, and nothing here claims conformance to it.

@@ -621,6 +621,12 @@
       "ast": 9,
       "lexical": 1
     },
+    "language_tier": {
+      "go": "ast",
+      "java": "ast",
+      "python": "ast",
+      "typescript": "lexical"
+    },
     "uncovered": {},
     "omitted": {
       "test": 2,

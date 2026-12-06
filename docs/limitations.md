@@ -50,6 +50,12 @@ Repository files are read as data and never executed. Symlinks are never followe
 - A repo whose main language is not covered (libsignal's Rust) can score 100 with little analysed. Read the Visibility verdict first. PQ libraries found in its lockfile are named in the KEX verdict but earn no credit.
 - Missing PQ key exchange is a configuration state, not a vulnerability. Nothing qready reports is a vulnerability disclosure.
 
+## CBOM
+
+- SSH probe results (`--ssh-target`) are in the text, JSON and HTML reports and in the score, but not yet in the CBOM. TLS probes are.
+- Coverage counts are per file and per tier. The CBOM does not list which individual files were scanned or skipped; the JSON report has the same counts.
+- Byte-identical output assumes the same tree, directory name and qready build. Set `SOURCE_DATE_EPOCH` to fix the timestamp.
+
 ## Data freshness
 
 Rule data, library versions and the Go/OpenSSL/OpenSSH facts are dated (`as_of` in `rules/rules.yaml` and `data/libs.yaml`, also printed in every report). Library PQ support moves monthly, so check the date.

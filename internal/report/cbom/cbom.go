@@ -10,10 +10,16 @@
 //     dependencies entry that "provides" the algorithms their QR40x
 //     findings name;
 //   - each TLS probe adds a protocol asset, certificate assets for the
-//     presented chain, and the related key/signature algorithms.
+//     presented chain, and the related key/signature algorithms;
+//   - metadata.properties describe the scan itself: verdicts, files seen,
+//     analysed per tier and language, uncovered and skipped, data dates,
+//     and the scanner build;
+//   - 1.7 only: citations record which detection method (AST, lexical,
+//     posture, dependency database, live probe) produced each component.
 //
 // Output is deterministic: assets are sorted, the serial number is a UUID
-// derived from the content, and the only timestamp is r.ScanTime.
+// derived from the content, and the only timestamp is r.ScanTime (which
+// the CLI takes from SOURCE_DATE_EPOCH when set).
 package cbom
 
 import (
@@ -54,6 +60,21 @@ type bom struct {
 	Metadata     metadata     `json:"metadata"`
 	Components   []component  `json:"components,omitempty"`
 	Dependencies []dependency `json:"dependencies,omitempty"`
+	Citations    []citation   `json:"citations,omitempty"` // 1.7 only
+}
+
+// citation (CycloneDX 1.7) attributes BOM fields to the process that
+// produced them.
+type citation struct {
+	Pointers     []string `json:"pointers"`
+	Timestamp    string   `json:"timestamp"`
+	AttributedTo string   `json:"attributedTo"`
+	Note         string   `json:"note,omitempty"`
+}
+
+type externalReference struct {
+	URL  string `json:"url"`
+	Type string `json:"type"`
 }
 
 type metadata struct {
@@ -68,17 +89,18 @@ type tools struct {
 }
 
 type component struct {
-	Type             string            `json:"type"`
-	BOMRef           string            `json:"bom-ref,omitempty"`
-	Group            string            `json:"group,omitempty"`
-	Name             string            `json:"name"`
-	Version          string            `json:"version,omitempty"`
-	Description      string            `json:"description,omitempty"`
-	Scope            string            `json:"scope,omitempty"`
-	Purl             string            `json:"purl,omitempty"`
-	CryptoProperties *cryptoProperties `json:"cryptoProperties,omitempty"`
-	Evidence         *evidence         `json:"evidence,omitempty"`
-	Properties       []property        `json:"properties,omitempty"`
+	Type               string              `json:"type"`
+	BOMRef             string              `json:"bom-ref,omitempty"`
+	Group              string              `json:"group,omitempty"`
+	Name               string              `json:"name"`
+	Version            string              `json:"version,omitempty"`
+	Description        string              `json:"description,omitempty"`
+	Scope              string              `json:"scope,omitempty"`
+	Purl               string              `json:"purl,omitempty"`
+	CryptoProperties   *cryptoProperties   `json:"cryptoProperties,omitempty"`
+	Evidence           *evidence           `json:"evidence,omitempty"`
+	ExternalReferences []externalReference `json:"externalReferences,omitempty"`
+	Properties         []property          `json:"properties,omitempty"`
 }
 
 type property struct {
@@ -168,6 +190,7 @@ type algAsset struct {
 	contexts    map[string]bool
 	symbols     map[string]bool
 	statuses    map[model.Status]bool
+	tiers       map[model.Tier]bool   // detection methods that reported it
 	occ         map[string]occurrence // key file\x1fline\x1fsymbol
 	cert        bool                  // render as certificate asset (code-level X.509)
 	ref         string
@@ -189,7 +212,8 @@ func (b *builder) asset(alg, params string) *algAsset {
 		a = &algAsset{
 			alg: alg, params: params,
 			roles: map[model.Role]bool{}, rules: map[string]bool{}, contexts: map[string]bool{},
-			symbols: map[string]bool{}, statuses: map[model.Status]bool{}, occ: map[string]occurrence{},
+			symbols: map[string]bool{}, statuses: map[model.Status]bool{}, tiers: map[model.Tier]bool{},
+			occ: map[string]occurrence{},
 		}
 		b.assets[k] = a
 	}
@@ -249,6 +273,7 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		a.rules[f.RuleID] = true
 		a.contexts[string(f.Context)] = true
 		a.statuses[f.Status] = true
+		a.tiers[f.Tier] = true
 		if f.Symbol != "" {
 			a.symbols[f.Symbol] = true
 		}
@@ -281,6 +306,7 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 	for _, algs := range provides {
 		for _, alg := range algs {
 			a := b.asset(alg, "")
+			a.tiers[model.TierDependency] = true
 			if len(a.roles) == 0 {
 				a.roles[roleForAlg(b.rs, alg)] = true
 			}
@@ -308,17 +334,27 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		a.ref = b.uniqueRef(prefix + slug(assetName(a.alg, a.params)))
 	}
 
+	// sources[i] lists the detection methods behind components[i] (citations).
 	components := make([]component, 0, len(keys)+len(r.Dependencies)+4)
+	var sources [][]model.Tier
 	for _, k := range keys {
 		components = append(components, b.renderAsset(b.assets[k]))
+		sources = append(sources, tierList(b.assets[k].tiers))
 	}
 	for i, p := range r.Probes {
-		components = append(components, b.renderProbe(p, probeAlgs[i])...)
+		pc := b.renderProbe(p, probeAlgs[i])
+		components = append(components, pc...)
+		for range pc {
+			sources = append(sources, []model.Tier{model.TierProbe})
+		}
 	}
 
 	// 4. Libraries.
 	libs, libDeps := b.libraries(r.Dependencies, provides)
 	components = append(components, libs...)
+	for range libs {
+		sources = append(sources, []model.Tier{model.TierDependency})
+	}
 
 	appRef := "app/" + slug(targetName(r))
 	doc := bom{
@@ -326,11 +362,7 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		SpecVersion: specVersion,
 		Version:     1,
 		Metadata: metadata{
-			Tools: &tools{Components: []component{{
-				Type:    "application",
-				Name:    nonEmpty(r.Tool.Name, "qready"),
-				Version: r.Tool.Version,
-			}}},
+			Tools:     &tools{Components: []component{toolComponent(r)}},
 			Component: &component{Type: "application", BOMRef: appRef, Name: targetName(r), Version: r.Target.GitSHA},
 		},
 		Components: components,
@@ -346,7 +378,14 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 	if r.RulesAsOf != "" {
 		mprops = append(mprops, property{Name: "qready:rules_as_of", Value: r.RulesAsOf})
 	}
+	if r.LibsAsOf != "" {
+		mprops = append(mprops, property{Name: "qready:libs_as_of", Value: r.LibsAsOf})
+	}
+	mprops = append(mprops, coverageProps(r)...)
 	doc.Metadata.Properties = mprops
+	if u := vcsURL(r.Target.GitURL); u != "" {
+		doc.Metadata.Component.ExternalReferences = []externalReference{{URL: u, Type: "vcs"}}
+	}
 
 	// dependencies: app depends on every library; libraries provide algorithms.
 	if len(libDeps) > 0 {
@@ -360,6 +399,10 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 				doc.Dependencies = append(doc.Dependencies, d)
 			}
 		}
+	}
+
+	if specVersion == Spec17 && !r.ScanTime.IsZero() {
+		doc.Citations = citations(r, sources, len(doc.Dependencies) > 0, len(mprops) > 0)
 	}
 
 	// Deterministic serial number: hash of the document without serial.
@@ -377,6 +420,150 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// toolRef is the bom-ref of the qready tool component; citations point at it.
+const toolRef = "tool/qready"
+
+func toolComponent(r *model.Result) component {
+	c := component{
+		Type:    "application",
+		BOMRef:  toolRef,
+		Name:    nonEmpty(r.Tool.Name, "qready"),
+		Version: r.Tool.Version,
+	}
+	if r.Tool.Commit != "" {
+		c.Properties = []property{{Name: "qready:commit", Value: r.Tool.Commit}}
+	}
+	return c
+}
+
+// coverageProps describe what the scan could and could not see, so the CBOM
+// can be judged on its own: verdicts, files per tier and language, source
+// files no detector covers, and files skipped (binary, too large, ...).
+func coverageProps(r *model.Result) []property {
+	var out []property
+	add := func(name, value string) { out = append(out, property{Name: "qready:" + name, Value: value}) }
+	sc := r.Score
+	if sc.KEX.State != "" {
+		add("verdict:kex", sc.KEX.State)
+	}
+	if sc.SIG.State != "" {
+		add("verdict:signatures", sc.SIG.State)
+	}
+	if sc.Visibility.State != "" {
+		add("verdict:visibility", sc.Visibility.State)
+		if sc.Visibility.Reason != "" {
+			add("verdict:visibility_reason", sc.Visibility.Reason)
+		}
+	}
+	st := r.Stats
+	if st.FilesSeen > 0 || st.FilesAnalysed > 0 {
+		add("files_seen", strconv.Itoa(st.FilesSeen))
+		add("files_analysed", strconv.Itoa(st.FilesAnalysed))
+	}
+	counts := func(prefix string, m map[string]int) {
+		for _, k := range sortedIntKeys(m) {
+			add(prefix+k, strconv.Itoa(m[k]))
+		}
+	}
+	counts("files_by_tier:", st.TierFiles)
+	counts("files_by_language:", st.ByLanguage)
+	langs := make([]string, 0, len(st.LanguageTier))
+	for k := range st.LanguageTier {
+		langs = append(langs, k)
+	}
+	sort.Strings(langs)
+	for _, k := range langs {
+		add("language_tier:"+k, st.LanguageTier[k])
+	}
+	counts("files_uncovered:", st.Uncovered)
+	counts("files_skipped:", st.Skipped)
+	if st.Suppressed > 0 {
+		add("findings_suppressed", strconv.Itoa(st.Suppressed))
+	}
+	return out
+}
+
+func sortedIntKeys(m map[string]int) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// vcsURL returns the target repository URL in a form valid as a CycloneDX
+// externalReference (scp-style git@host:path becomes ssh://git@host/path).
+func vcsURL(u string) string {
+	if u == "" || strings.Contains(u, "://") {
+		return u
+	}
+	at, colon := strings.IndexByte(u, '@'), strings.IndexByte(u, ':')
+	if at > 0 && colon > at {
+		return "ssh://" + u[:colon] + "/" + strings.TrimPrefix(u[colon+1:], "/")
+	}
+	return ""
+}
+
+// Citation order and wording, one per detection method.
+var tierOrder = []model.Tier{model.TierAST, model.TierLexical, model.TierPosture, model.TierDependency, model.TierProbe}
+
+func tierNote(t model.Tier, libsAsOf string) string {
+	switch t {
+	case model.TierAST:
+		return "Found by syntax-tree (AST) analysis of the source code."
+	case model.TierLexical:
+		return "Found by lexical matching of the source code with comments, strings and disabled preprocessor branches removed; less precise than AST analysis."
+	case model.TierPosture:
+		return "Inferred from build and runtime configuration (go.mod, Dockerfile, Cargo.lock) against the qready posture tables."
+	case model.TierDependency:
+		n := "Dependency manifests and lockfiles matched against the qready library database"
+		if libsAsOf != "" {
+			n += " (as of " + libsAsOf + ")"
+		}
+		return n + "."
+	case model.TierProbe:
+		return "Observed in a live TLS handshake with the endpoint."
+	}
+	return "Reported by qready."
+}
+
+func tierList(m map[model.Tier]bool) []model.Tier {
+	var out []model.Tier
+	for _, t := range tierOrder {
+		if m[t] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// citations attributes every component, the dependency graph and the scan
+// metadata to qready, grouped by the detection method that produced them.
+func citations(r *model.Result, sources [][]model.Tier, deps, meta bool) []citation {
+	ts := r.ScanTime.UTC().Format(time.RFC3339)
+	ptrs := map[model.Tier][]string{}
+	for i, src := range sources {
+		for _, t := range src {
+			ptrs[t] = append(ptrs[t], "/components/"+strconv.Itoa(i))
+		}
+	}
+	if deps {
+		ptrs[model.TierDependency] = append(ptrs[model.TierDependency], "/dependencies")
+	}
+	var out []citation
+	if meta {
+		out = append(out, citation{Pointers: []string{"/metadata/properties"}, Timestamp: ts, AttributedTo: toolRef,
+			Note: "Scan coverage, verdicts and data dates reported by qready."})
+	}
+	for _, t := range tierOrder {
+		if len(ptrs[t]) > 0 {
+			out = append(out, citation{Pointers: ptrs[t], Timestamp: ts, AttributedTo: toolRef, Note: tierNote(t, r.LibsAsOf)})
+		}
+	}
+	return out
 }
 
 func (b *builder) uniqueRef(ref string) string {
@@ -656,6 +843,10 @@ func family17(reg ruleset.Algorithm, a *algAsset) string {
 		return "ML-DSA"
 	case "SLH-DSA":
 		return "SLH-DSA"
+	case "FN-DSA":
+		return "Falcon" // the 1.7 enum still uses the submission name
+	case "FrodoKEM", "HQC", "Classic-McEliece":
+		return reg.Family
 	}
 	return ""
 }
@@ -817,6 +1008,7 @@ func (b *builder) preparePlaceholders(p model.ProbeResult) []probeRefs {
 	for _, at := range p.Attempts {
 		if at.OK && at.Group != "" {
 			a := b.asset(at.Group, "")
+			a.tiers[model.TierProbe] = true
 			a.roles[model.RoleKEX] = true
 			if isPQGroup(at.Group) {
 				a.statuses[model.StatusHybrid] = true
@@ -828,6 +1020,7 @@ func (b *builder) preparePlaceholders(p model.ProbeResult) []probeRefs {
 	for i, c := range p.Chain {
 		if c.KeyAlgorithm != "" {
 			ka := b.asset(c.KeyAlgorithm, c.KeyParams)
+			ka.tiers[model.TierProbe] = true
 			ka.roles[model.RoleCert] = true
 			ka.addOcc(occurrence{Location: loc, Symbol: "certificate public key"})
 			refs[i].keyAlg = ka
@@ -837,6 +1030,7 @@ func (b *builder) preparePlaceholders(p model.ProbeResult) []probeRefs {
 		}
 		if c.SigAlgorithm != "" {
 			sa := b.asset(c.SigAlgorithm, "")
+			sa.tiers[model.TierProbe] = true
 			sa.roles[model.RoleSIG] = true
 			sa.addOcc(occurrence{Location: loc, Symbol: "certificate signature"})
 			refs[i].sigAlg = sa

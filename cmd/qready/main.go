@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +81,43 @@ func toolVersion() string {
 		return bi.Main.Version
 	}
 	return version
+}
+
+// toolCommit is the VCS revision the binary was built from ("" when the
+// build carries no VCS stamp), with "-dirty" for uncommitted changes.
+func toolCommit() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, modified string
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			modified = s.Value
+		}
+	}
+	if rev != "" && modified == "true" {
+		rev += "-dirty"
+	}
+	return rev
+}
+
+// scanTime is the timestamp written into reports: SOURCE_DATE_EPOCH when
+// set (https://reproducible-builds.org/specs/source-date-epoch/), so the
+// same inputs give byte-identical output; otherwise the current time.
+func scanTime() (time.Time, error) {
+	v, ok := os.LookupEnv("SOURCE_DATE_EPOCH")
+	if !ok || v == "" {
+		return time.Now().UTC(), nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 || n > 253402300799 { // 9999-12-31T23:59:59Z
+		return time.Time{}, usageError{"SOURCE_DATE_EPOCH must be whole seconds since 1970-01-01 UTC, got " + strconv.Quote(textsafe.Line(v))}
+	}
+	return time.Unix(n, 0).UTC(), nil
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -246,7 +284,11 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		return exitError, usageError{"--out needs exactly one non-text --format"}
 	}
 
-	opts := scan.Options{IncludeTests: *includeTests, MinConfidence: mc, NoRepoConfig: *noRepoConfig, Workers: *workers, ToolVersion: toolVersion()}
+	now, err := scanTime()
+	if err != nil {
+		return exitError, err
+	}
+	opts := scan.Options{IncludeTests: *includeTests, MinConfidence: mc, NoRepoConfig: *noRepoConfig, Workers: *workers, ToolVersion: toolVersion(), ToolCommit: toolCommit(), Now: now}
 	if gitclone.IsURL(target) {
 		if *offline {
 			return exitError, usageError{"--offline cannot scan a git URL"}
@@ -256,7 +298,8 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 			return exitError, err
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
-		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", target)
+		shown := gitclone.Redact(target) // never echo credentials embedded in the URL
+		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", shown)
 		// A stalled server must not hold a CI job until the runner's own limit.
 		cctx, cancel := context.WithTimeout(ctx, cloneTimeout)
 		sha, err := gitclone.Clone(cctx, target, *ref, dir)
@@ -265,7 +308,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 			return exitError, err
 		}
 		opts.Root = dir
-		opts.Target = model.Target{Name: batch.Slug(target), GitURL: target, GitSHA: sha, Path: target}
+		opts.Target = model.Target{Name: batch.Slug(shown), GitURL: shown, GitSHA: sha, Path: shown}
 	} else {
 		opts.Root = target
 	}
@@ -435,8 +478,12 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 	if tlsprobe.FirstUse() {
 		fmt.Fprintln(stderr, tlsprobe.Notice())
 	}
+	now, err := scanTime()
+	if err != nil {
+		return exitError, err
+	}
 	rs := ruleset.Default()
-	res := probeResult(rs, pos)
+	res := probeResult(rs, pos, now)
 	failed := 0
 	for _, t := range pos {
 		pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{Timeout: *timeout, ServerName: *sni})
@@ -478,8 +525,12 @@ func cmdSSH(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 	if sshprobe.FirstUse() {
 		fmt.Fprintln(stderr, sshprobe.Notice())
 	}
+	now, err := scanTime()
+	if err != nil {
+		return exitError, err
+	}
 	rs := ruleset.Default()
-	res := probeResult(rs, pos)
+	res := probeResult(rs, pos, now)
 	failed := 0
 	for _, t := range pos {
 		pr, pf, err := sshprobe.Probe(ctx, t, sshprobe.Options{Timeout: *timeout})
@@ -503,10 +554,10 @@ func cmdSSH(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 }
 
 // probeResult is the empty result the tls and ssh commands fill in.
-func probeResult(rs *ruleset.Set, targets []string) *model.Result {
+func probeResult(rs *ruleset.Set, targets []string, now time.Time) *model.Result {
 	return &model.Result{
-		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion()},
-		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: time.Now().UTC(),
+		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion(), Commit: toolCommit()},
+		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: now,
 		Target: model.Target{Name: strings.Join(targets, ", ")}, Findings: []model.Finding{}, Dependencies: []model.Dependency{},
 	}
 }

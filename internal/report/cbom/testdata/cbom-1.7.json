@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:3d0d8449-1d94-57a7-8c79-639f6c167313",
+  "serialNumber": "urn:uuid:3d7ca68b-4f64-5eeb-976a-9156ec0979a1",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T10:00:00Z",
@@ -9,8 +9,15 @@
       "components": [
         {
           "type": "application",
+          "bom-ref": "tool/qready",
           "name": "qready",
-          "version": "0.1.0-test"
+          "version": "0.1.0-test",
+          "properties": [
+            {
+              "name": "qready:commit",
+              "value": "fedcba9876543210fedcba9876543210fedcba98"
+            }
+          ]
         }
       ]
     },
@@ -18,7 +25,13 @@
       "type": "application",
       "bom-ref": "app/myservice",
       "name": "myservice",
-      "version": "0123456789abcdef0123456789abcdef01234567"
+      "version": "0123456789abcdef0123456789abcdef01234567",
+      "externalReferences": [
+        {
+          "url": "ssh://git@github.com/example/myservice.git",
+          "type": "vcs"
+        }
+      ]
     },
     "properties": [
       {
@@ -32,6 +45,70 @@
       {
         "name": "qready:rules_as_of",
         "value": "2026-12-04"
+      },
+      {
+        "name": "qready:libs_as_of",
+        "value": "2026-12-04"
+      },
+      {
+        "name": "qready:verdict:kex",
+        "value": "at risk"
+      },
+      {
+        "name": "qready:verdict:signatures",
+        "value": "plan"
+      },
+      {
+        "name": "qready:verdict:visibility",
+        "value": "AST 90%"
+      },
+      {
+        "name": "qready:verdict:visibility_reason",
+        "value": "Go AST (9 files), C lexical (1 file); Rust via deps only"
+      },
+      {
+        "name": "qready:files_seen",
+        "value": "120"
+      },
+      {
+        "name": "qready:files_analysed",
+        "value": "10"
+      },
+      {
+        "name": "qready:files_by_tier:ast",
+        "value": "9"
+      },
+      {
+        "name": "qready:files_by_tier:lexical",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:c",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:go",
+        "value": "9"
+      },
+      {
+        "name": "qready:language_tier:c",
+        "value": "lexical"
+      },
+      {
+        "name": "qready:language_tier:go",
+        "value": "ast"
+      },
+      {
+        "name": "qready:files_uncovered:rust",
+        "value": "4"
+      },
+      {
+        "name": "qready:files_skipped:binary",
+        "value": "2"
+      },
+      {
+        "name": "qready:findings_suppressed",
+        "value": "1"
       }
     ]
   },
@@ -890,6 +967,81 @@
         "crypto/algorithm/ed25519",
         "crypto/algorithm/rsa"
       ]
+    }
+  ],
+  "citations": [
+    {
+      "pointers": [
+        "/metadata/properties"
+      ],
+      "timestamp": "2026-12-04T10:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Scan coverage, verdicts and data dates reported by qready."
+    },
+    {
+      "pointers": [
+        "/components/2",
+        "/components/4",
+        "/components/5",
+        "/components/7",
+        "/components/10",
+        "/components/11",
+        "/components/12"
+      ],
+      "timestamp": "2026-12-04T10:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Found by syntax-tree (AST) analysis of the source code."
+    },
+    {
+      "pointers": [
+        "/components/6"
+      ],
+      "timestamp": "2026-12-04T10:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Found by lexical matching of the source code with comments, strings and disabled preprocessor branches removed; less precise than AST analysis."
+    },
+    {
+      "pointers": [
+        "/components/13"
+      ],
+      "timestamp": "2026-12-04T10:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Inferred from build and runtime configuration (go.mod, Dockerfile, Cargo.lock) against the qready posture tables."
+    },
+    {
+      "pointers": [
+        "/components/1",
+        "/components/3",
+        "/components/5",
+        "/components/19",
+        "/components/20",
+        "/components/21",
+        "/components/22",
+        "/components/23",
+        "/dependencies"
+      ],
+      "timestamp": "2026-12-04T10:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Dependency manifests and lockfiles matched against the qready library database (as of 2026-12-04)."
+    },
+    {
+      "pointers": [
+        "/components/0",
+        "/components/2",
+        "/components/6",
+        "/components/8",
+        "/components/9",
+        "/components/12",
+        "/components/13",
+        "/components/14",
+        "/components/15",
+        "/components/16",
+        "/components/17",
+        "/components/18"
+      ],
+      "timestamp": "2026-12-04T10:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Observed in a live TLS handshake with the endpoint."
     }
   ]
 }

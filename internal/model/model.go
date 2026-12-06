@@ -364,15 +364,16 @@ type ScoreResult struct {
 
 // Stats summarises what was scanned.
 type Stats struct {
-	FilesSeen       int            `json:"files_seen"`
-	FilesAnalysed   int            `json:"files_analysed"`
-	ByLanguage      map[string]int `json:"by_language"` // analysed files per language
-	TierFiles       map[string]int `json:"tier_files"`  // analysed files per tier (ast/lexical)
-	Uncovered       map[string]int `json:"uncovered"`   // source files in languages without a source tier
-	Omitted         map[string]int `json:"omitted"`     // findings hidden by context (test/vendor/...)
-	Suppressed      int            `json:"suppressed"`
-	BelowConfidence int            `json:"below_confidence"`
-	Skipped         map[string]int `json:"skipped"` // reason -> count (binary, too-large, symlink...)
+	FilesSeen       int               `json:"files_seen"`
+	FilesAnalysed   int               `json:"files_analysed"`
+	ByLanguage      map[string]int    `json:"by_language"`             // analysed files per language
+	TierFiles       map[string]int    `json:"tier_files"`              // analysed files per tier (ast/lexical)
+	LanguageTier    map[string]string `json:"language_tier,omitempty"` // tier used for each analysed language
+	Uncovered       map[string]int    `json:"uncovered"`               // source files in languages without a source tier
+	Omitted         map[string]int    `json:"omitted"`                 // findings hidden by context (test/vendor/...)
+	Suppressed      int               `json:"suppressed"`
+	BelowConfidence int               `json:"below_confidence"`
+	Skipped         map[string]int    `json:"skipped"` // reason -> count (binary, too-large, symlink...)
 }
 
 // Target describes what was scanned.
@@ -387,6 +388,7 @@ type Target struct {
 type ToolInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"` // VCS revision the binary was built from, when known
 }
 
 // SchemaVersion of the JSON output.

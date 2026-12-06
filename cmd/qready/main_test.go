@@ -175,3 +175,31 @@ func TestPrecisionReportsUnmatchedLabels(t *testing.T) {
 		t.Errorf("unmatched-label warning belongs on stderr; stdout %q stderr %q", out, errb)
 	}
 }
+
+// With SOURCE_DATE_EPOCH set, two scans of the same tree give byte-identical
+// CBOMs (the timestamp is the only run-dependent field).
+func TestSourceDateEpochMakesOutputReproducible(t *testing.T) {
+	t.Setenv("SOURCE_DATE_EPOCH", "1764849600") // 2025-12-04T12:00:00Z
+	var outs [2]string
+	for i := range outs {
+		code, stdout, stderr := cli(t, "scan", sample, "--format", "cbom", "--cbom-version", "1.7", "--workers", []string{"1", "8"}[i])
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		outs[i] = stdout
+	}
+	if outs[0] != outs[1] {
+		t.Fatal("CBOM differs between runs with the same SOURCE_DATE_EPOCH")
+	}
+	if !strings.Contains(outs[0], `"timestamp": "2025-12-04T12:00:00Z"`) {
+		t.Error("CBOM timestamp should come from SOURCE_DATE_EPOCH")
+	}
+
+	for _, bad := range []string{"yesterday", "-1", "1.5"} {
+		t.Setenv("SOURCE_DATE_EPOCH", bad)
+		code, _, stderr := cli(t, "scan", sample, "--format", "json")
+		if code != 2 || !strings.Contains(stderr, "SOURCE_DATE_EPOCH") {
+			t.Errorf("SOURCE_DATE_EPOCH=%q: exit %d, stderr %q; want a usage error", bad, code, stderr)
+		}
+	}
+}

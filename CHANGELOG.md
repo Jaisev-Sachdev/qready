@@ -12,6 +12,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Decoy fixtures in the style of the BF-CBOM benchmark (algorithm names in logs, errors, strings, regexes, doc comments and dead preprocessor branches), and a test that every `go.mod` in a monorepo is read.
 - Base images: Ubuntu 26.10 (OpenSSL 4.0) and Alpine 3.24 and 3.25.
 - OpenSSF Scorecard workflow and README badge.
+- Self-describing CBOM. Metadata properties now carry the key-exchange, signature and visibility verdicts, files seen and analysed per tier and per language, uncovered and skipped files, suppressed findings, `libs_as_of`, and the qready build commit. The scanned repository's URL becomes a `vcs` external reference. In CycloneDX 1.7, `citations` attribute every component, the dependency graph and the metadata to the detection method behind them. 1.7 output also names the FrodoKEM, HQC, Classic McEliece and Falcon families.
+- `SOURCE_DATE_EPOCH` sets the scan timestamp, so repeated scans give byte-identical SARIF and CBOM output. The JSON report gains `stats.language_tier` and `tool.commit`.
 
 ### Changed
 
@@ -22,6 +24,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - `node:20-trixie` and similar runtime images no longer get credit, or a QR503, for the distro's OpenSSL. Node.js bundles its own OpenSSL, and Java, Go and Envoy don't use libssl.
 - QR506 help no longer says rustls's first release with the default was unverified.
 - The JavaScript and TypeScript lexical tier recognises regex literals, so a regex such as `/^https?:\/\//` no longer hides the code after it on the same line.
+- A git URL with credentials in it (`https://user:token@host/…`) is no longer copied into the reports, the "cloning" message or git error text. Only the clone itself sees the credentials.
 - C and C++ `#if 0` groups and the `#else` of `#if 1` are no longer scanned. Includes inside them, or inside comments, no longer open a library gate (directly or through project headers).
 
 ## [0.1.0] - 2026-12-05

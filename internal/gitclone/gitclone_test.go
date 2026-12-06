@@ -179,6 +179,25 @@ func TestIsURL(t *testing.T) {
 	}
 }
 
+func TestRedact(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://github.com/o/r":                         "https://github.com/o/r",
+		"https://user:tok3n@github.com/o/r":              "https://github.com/o/r",
+		"https://ghp_secret@github.com/o/r.git":          "https://github.com/o/r.git",
+		"http://a:b@example.com:8080/r?x=1":              "http://example.com:8080/r?x=1",
+		"https://example.com/path@with-at":               "https://example.com/path@with-at",
+		"ssh://git@github.com/o/r":                       "ssh://git@github.com/o/r",
+		"ssh://git:pw@github.com/o/r":                    "ssh://git@github.com/o/r",
+		"git://user@example.com/r":                       "git://example.com/r",
+		"git@github.com:o/r.git":                         "git@github.com:o/r.git",
+		"https://x-access-token:abc@github.com/o/r#frag": "https://github.com/o/r#frag",
+	} {
+		if got := Redact(in); got != want {
+			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 const sha1 = "0123456789abcdef0123456789abcdef01234567"
 const sha2 = "89abcdef0123456789abcdef0123456789abcdef"
 

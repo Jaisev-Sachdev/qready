@@ -97,12 +97,12 @@ func fixtureResult() *model.Result {
 
 	return &model.Result{
 		SchemaVersion:  model.SchemaVersion,
-		Tool:           model.ToolInfo{Name: "qready", Version: "0.1.0-test"},
+		Tool:           model.ToolInfo{Name: "qready", Version: "0.1.0-test", Commit: "fedcba9876543210fedcba9876543210fedcba98"},
 		ScoringVersion: "v1",
 		RulesAsOf:      "2026-12-04",
 		LibsAsOf:       "2026-12-04",
 		ScanTime:       ts,
-		Target:         model.Target{Path: "./myservice", Name: "myservice", GitSHA: "0123456789abcdef0123456789abcdef01234567"},
+		Target:         model.Target{Path: "./myservice", Name: "myservice", GitURL: "git@github.com:example/myservice.git", GitSHA: "0123456789abcdef0123456789abcdef01234567"},
 		Score: model.ScoreResult{
 			Version:    "v1",
 			Score:      71,
@@ -152,12 +152,13 @@ func fixtureResult() *model.Result {
 		}},
 		Stats: model.Stats{
 			FilesSeen: 120, FilesAnalysed: 10,
-			ByLanguage: map[string]int{"go": 9, "c": 1},
-			TierFiles:  map[string]int{"ast": 9, "lexical": 1},
-			Uncovered:  map[string]int{"rust": 4},
-			Omitted:    map[string]int{"test": 1},
-			Suppressed: 1,
-			Skipped:    map[string]int{"binary": 2},
+			ByLanguage:   map[string]int{"go": 9, "c": 1},
+			TierFiles:    map[string]int{"ast": 9, "lexical": 1},
+			LanguageTier: map[string]string{"go": "ast", "c": "lexical"},
+			Uncovered:    map[string]int{"rust": 4},
+			Omitted:      map[string]int{"test": 1},
+			Suppressed:   1,
+			Skipped:      map[string]int{"binary": 2},
 		},
 		Notices: []string{"Rust sources are covered through Cargo.lock only in v0.1."},
 	}

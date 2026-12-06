@@ -44,6 +44,7 @@ type Options struct {
 	MaxFileSize   int64
 	Now           time.Time // scan timestamp (fixed in tests)
 	ToolVersion   string
+	ToolCommit    string
 	Target        model.Target // optional overrides (name, git url/sha)
 	Probes        []model.ProbeResult
 	SSHProbes     []model.SSHProbeResult
@@ -107,7 +108,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	}
 	res := &model.Result{
 		SchemaVersion:  model.SchemaVersion,
-		Tool:           model.ToolInfo{Name: "qready", Version: opts.ToolVersion},
+		Tool:           model.ToolInfo{Name: "qready", Version: opts.ToolVersion, Commit: opts.ToolCommit},
 		ScoringVersion: rs.Scoring.Version,
 		RulesAsOf:      rs.AsOf,
 		LibsAsOf:       deps.DefaultDB().AsOf(),
@@ -185,12 +186,13 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	go func() { wg.Wait(); close(results) }()
 
 	stats := model.Stats{
-		FilesSeen:  w.Seen,
-		ByLanguage: map[string]int{},
-		TierFiles:  map[string]int{},
-		Uncovered:  w.Uncovered,
-		Omitted:    map[string]int{},
-		Skipped:    w.Skipped,
+		FilesSeen:    w.Seen,
+		ByLanguage:   map[string]int{},
+		TierFiles:    map[string]int{},
+		LanguageTier: map[string]string{},
+		Uncovered:    w.Uncovered,
+		Omitted:      map[string]int{},
+		Skipped:      w.Skipped,
 	}
 	var all []fileResult
 	for r := range results {
@@ -216,6 +218,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 			stats.FilesAnalysed++
 			stats.ByLanguage[r.file.Lang]++
 			stats.TierFiles[string(dets.tier[r.file.Lang])]++
+			stats.LanguageTier[r.file.Lang] = string(dets.tier[r.file.Lang])
 		}
 		findings = append(findings, r.findings...)
 		res.Dependencies = append(res.Dependencies, r.deps...)
