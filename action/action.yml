@@ -7,9 +7,9 @@
 #     security-events: write   # only if upload-sarif is true
 #   steps:
 #     - uses: actions/checkout@<sha>
-#     - uses: Jaisev-Sachdev/qready/action@<sha>   # pin to a commit SHA
+#     - uses: Jaisev-Sachdev/qready/action@<full commit sha> # vX.Y.Z
 #       with:
-#         version: v0.1.0
+#         version: vX.Y.Z
 #
 # No telemetry. The binary never executes the code it scans.
 name: qready

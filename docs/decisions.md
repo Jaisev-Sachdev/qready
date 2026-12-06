@@ -2,6 +2,14 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-06: Immutable releases, SHA-pinned action docs, OpenSSF Scorecard
+
+**Decision.** GitHub immutable releases are on for the repository, so a published release's tag and assets can't change (from v0.1.1; v0.1.0 was published before the switch). The README's action example pins `actions/checkout` and the qready action to full commit SHAs. A Scorecard workflow publishes results for the README badge, and Dependabot also watches `action/`, so the composite action's own pinned `upload-sarif` gets updates.
+
+**Why.** A security scanner's release channel is part of what it secures. In March 2026 attackers force-pushed malicious commits to 76 of 77 tags of a popular scanner's GitHub Action; the one tag protected by an immutable release survived. A SHA pin is the only reference a moved tag can't redirect.
+
+**Revisit if** GitHub adds signed, verifiable tag protection that makes tag pins as safe as SHA pins.
+
 ## 2026-12-05: Classical KEX next to an in-code hybrid costs half (scoring v1, before the freeze)
 
 **Decision.** If a project's own code (AST or lexical tier) ships a hybrid or PQ key exchange, its `kex-classical` penalty is multiplied by `kex_hybrid_available_factor` (0.5, in `rules/scoring.yaml`). The penalty line in every report carries a note naming the hybrid site. Positives that come only from posture, such as Go's TLS default, do not qualify. They cover TLS, not a NaCl box or a custom protocol elsewhere in the code. The KEX verdict stays "at risk", because those classical sites are still exposed to harvest-now-decrypt-later (HNDL).

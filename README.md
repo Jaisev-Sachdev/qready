@@ -14,6 +14,7 @@
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Jaisev-Sachdev/qready" alt="Go version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
   <a href="https://github.com/Jaisev-Sachdev/qready/releases/latest"><img src="https://img.shields.io/github/v/release/Jaisev-Sachdev/qready" alt="Latest release"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Jaisev-Sachdev/qready"><img src="https://api.scorecard.dev/projects/github.com/Jaisev-Sachdev/qready/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 <p align="center">
@@ -161,13 +162,17 @@ permissions:
   security-events: write   # for SARIF upload
 
 steps:
-  - uses: actions/checkout@<sha>
-  - uses: Jaisev-Sachdev/qready/action@<sha>   # pin to a commit SHA
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      persist-credentials: false
+  - uses: Jaisev-Sachdev/qready/action@92f3c20499a947c352ced8666bda4a6ceb0f52d0 # v0.1.0
     with:
       version: v0.1.0
       fail-on: new
       baseline: .qready/baseline.json
 ```
+
+Pin the action to a full commit SHA, as above, not a tag: a SHA can't be moved to point at different code. Releases from v0.1.1 on are also immutable on GitHub, so their tags and assets can't be changed after publication.
 
 The action downloads the release binary for the runner, verifies its SHA-256 against the release `checksums.txt` and, when `gh` is available, the GitHub artifact attestation (signed by this repository's release workflow for that tag). It then runs the scan, writes a step summary, and uploads SARIF. Outputs: `score`, `sarif-path`, `new-findings`. For pull requests from forks, `repo-config: auto` (the default) ignores `.qready.yml`, `.gitignore` and inline `qready:ignore`, so a PR can't suppress its own findings. Generate the baseline from the base branch, not from the PR's tree.
 
@@ -200,6 +205,7 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 - **Never executes scanned code.** No `go build`, `npm install`, `pip install` or git hooks. Clones are shallow, with hooks disabled, no submodules, no symlinks and `GIT_TERMINAL_PROMPT=0`.
 - **Never prints secret material.** A private key in the tree produces a notice with a path, never its contents.
 - **No telemetry, ever.**
+- **No licence keys, no paid tier.** qready is Apache-2.0, and every feature stays in the open-source CLI and action.
 - **The TLS probe makes ordinary handshakes only.** No port scanning, no brute force, no malformed packets. Probe only hosts you own or operate.
 
 ## Documentation
