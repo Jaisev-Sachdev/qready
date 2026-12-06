@@ -28,8 +28,19 @@ func TestRustFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Rust(all)
-	if len(got) != 1 {
-		t.Fatalf("got %d findings, want 1: %+v", len(got), got)
+	if len(got) != 2 {
+		t.Fatalf("got %d findings, want 2: %+v", len(got), got)
+	}
+	// 0.23.27 predates the GHSA-w44r-93j7-qv28 fix (0.23.46)
+	g := got[1]
+	if g.RuleID != "QR509" || g.Params != "rustls 0.23.27" || g.Loc.StartLine != 19 || !strings.Contains(g.Message, "GHSA-w44r-93j7-qv28") {
+		t.Errorf("unexpected downgrade finding %+v", g)
+	}
+	if err := ruleset.Default().Apply(&g); err != nil {
+		t.Fatal(err)
+	}
+	if g.Penalisable() || g.IsPositive() {
+		t.Errorf("QR509 must be informational: %+v", g)
 	}
 	f := got[0]
 	if f.RuleID != "QR506" || f.Algorithm != "X25519MLKEM768" || f.Params != "rustls 0.23.27" ||
@@ -55,9 +66,11 @@ func TestRustCases(t *testing.T) {
 		want int
 		msg  string
 	}{
-		{"low-priority", rustCargo("Cargo.lock", "aws-lc-rs", "1.12.0", "rustls", "0.23.25"), 1, "low priority"},
-		{"exact-threshold", rustCargo("Cargo.lock", "rustls", "0.23.22", "aws-lc-rs", "1.10.0"), 1, "low priority"},
-		{"highest-rustls-wins", rustCargo("Cargo.lock", "aws-lc-rs", "1.13.0", "rustls", "0.21.12", "rustls", "0.23.31"), 1, "rustls 0.23.31"},
+		{"low-priority", rustCargo("Cargo.lock", "aws-lc-rs", "1.12.0", "rustls", "0.23.25"), 2, "low priority"},
+		{"exact-threshold", rustCargo("Cargo.lock", "rustls", "0.23.22", "aws-lc-rs", "1.10.0"), 2, "low priority"},
+		{"highest-rustls-wins", rustCargo("Cargo.lock", "aws-lc-rs", "1.13.0", "rustls", "0.21.12", "rustls", "0.23.31"), 2, "rustls 0.23.31"},
+		{"downgrade-fixed", rustCargo("Cargo.lock", "aws-lc-rs", "1.14.0", "rustls", "0.23.46"), 1, "preferred key exchange"},
+		{"newer-line", rustCargo("Cargo.lock", "aws-lc-rs", "1.14.0", "rustls", "0.24.1"), 1, "rustls 0.24.1"},
 		{"ring-only", rustCargo("Cargo.lock", "ring", "0.17.8", "rustls", "0.23.27"), 0, ""},
 		{"old-rustls", rustCargo("Cargo.lock", "aws-lc-rs", "1.13.0", "rustls", "0.22.4"), 0, ""},
 		{"different-lockfiles", append(rustCargo("a/Cargo.lock", "aws-lc-rs", "1.13.0"), rustCargo("b/Cargo.lock", "rustls", "0.23.27")...), 0, ""},
@@ -70,7 +83,7 @@ func TestRustCases(t *testing.T) {
 			t.Errorf("%s: got %d findings, want %d: %+v", c.name, len(got), c.want, got)
 			continue
 		}
-		if c.want == 1 && !strings.Contains(got[0].Message, c.msg) {
+		if c.want >= 1 && !strings.Contains(got[0].Message, c.msg) {
 			t.Errorf("%s: message %q lacks %q", c.name, got[0].Message, c.msg)
 		}
 	}

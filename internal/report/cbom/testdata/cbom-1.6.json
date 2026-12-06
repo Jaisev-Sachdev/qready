@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d09c758b-0dae-5547-aa7a-66cf393b357b",
+  "serialNumber": "urn:uuid:7607aa88-41c9-5ea4-8845-1a642320fcc5",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T10:00:00Z",
@@ -9,8 +9,15 @@
       "components": [
         {
           "type": "application",
+          "bom-ref": "tool/qready",
           "name": "qready",
-          "version": "0.1.0-test"
+          "version": "0.1.0-test",
+          "properties": [
+            {
+              "name": "qready:commit",
+              "value": "fedcba9876543210fedcba9876543210fedcba98"
+            }
+          ]
         }
       ]
     },
@@ -18,7 +25,13 @@
       "type": "application",
       "bom-ref": "app/myservice",
       "name": "myservice",
-      "version": "0123456789abcdef0123456789abcdef01234567"
+      "version": "0123456789abcdef0123456789abcdef01234567",
+      "externalReferences": [
+        {
+          "url": "ssh://git@github.com/example/myservice.git",
+          "type": "vcs"
+        }
+      ]
     },
     "properties": [
       {
@@ -32,6 +45,70 @@
       {
         "name": "qready:rules_as_of",
         "value": "2026-12-04"
+      },
+      {
+        "name": "qready:libs_as_of",
+        "value": "2026-12-04"
+      },
+      {
+        "name": "qready:verdict:kex",
+        "value": "at risk"
+      },
+      {
+        "name": "qready:verdict:signatures",
+        "value": "plan"
+      },
+      {
+        "name": "qready:verdict:visibility",
+        "value": "AST 90%"
+      },
+      {
+        "name": "qready:verdict:visibility_reason",
+        "value": "Go AST (9 files), C lexical (1 file); Rust via deps only"
+      },
+      {
+        "name": "qready:files_seen",
+        "value": "120"
+      },
+      {
+        "name": "qready:files_analysed",
+        "value": "10"
+      },
+      {
+        "name": "qready:files_by_tier:ast",
+        "value": "9"
+      },
+      {
+        "name": "qready:files_by_tier:lexical",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:c",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:go",
+        "value": "9"
+      },
+      {
+        "name": "qready:language_tier:c",
+        "value": "lexical"
+      },
+      {
+        "name": "qready:language_tier:go",
+        "value": "ast"
+      },
+      {
+        "name": "qready:files_uncovered:rust",
+        "value": "4"
+      },
+      {
+        "name": "qready:files_skipped:binary",
+        "value": "2"
+      },
+      {
+        "name": "qready:findings_suppressed",
+        "value": "1"
       }
     ]
   },

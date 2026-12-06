@@ -63,6 +63,16 @@ Most detection is data, not code:
 
 Every detection change needs a fixture: a directory under `testdata/fixtures/<lang>/<case>/` with the source and an `expected.json` that lists rule ID, algorithm and line. Add a **negative** case when you fix a false positive, so it stays fixed. PQ code that must not be flagged as classical belongs in the negatives too.
 
+Detection changes in Go, Python or Java also run against BF-CBOM's bar exam in CI (the `accuracy` workflow). To run it locally, build with cgo and point the scorer at a BF-CBOM checkout outside this repository:
+
+```sh
+git clone https://github.com/SEG-UNIBE/BF-CBOM ../BF-CBOM
+git -C ../BF-CBOM checkout 60a8eee604fbd4870949c6aeb2bdb207d3f3c363
+go run ./tools/bfcbom -bfcbom ../BF-CBOM -check
+```
+
+If the score changes on purpose, run it with `-update` and update the numbers in `docs/accuracy.md` in the same pull request.
+
 After changing `rules/rules.yaml`, regenerate the catalogue:
 
 ```sh

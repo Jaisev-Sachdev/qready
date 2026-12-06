@@ -27,6 +27,8 @@ h1.headline{font-size:1.65em;line-height:1.3;margin:0 0 22px;font-weight:650;max
 h2{font-size:1.15em;margin:40px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 h3{font-size:1em;margin:22px 0 8px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.tiles.profile{grid-template-columns:repeat(2,1fr)}
+.advisories{margin:0 0 14px;padding-left:20px;font-size:.9em}
 .tile{border-radius:10px;padding:14px 16px;border:1px solid var(--line);background:var(--card);border-left-width:6px}
 .tile .name{font-size:.78em;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .tile .state{font-size:1.25em;font-weight:650;margin:2px 0}
@@ -37,7 +39,7 @@ h3{font-size:1em;margin:22px 0 8px}
 .lvl-neutral{border-left-color:var(--neutral)}.lvl-neutral .state{color:var(--neutral)}
 .score{color:var(--muted);font-size:.9em;margin:0 0 20px}
 .score b{color:var(--fg);font-size:1.1em}
-.timeline{display:grid;grid-template-columns:repeat(6,1fr);gap:0;margin:8px 0 6px;border-top:3px solid var(--line);padding-top:0}
+.timeline{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:8px 0 6px;border-top:3px solid var(--line);padding-top:0}
 .tl{position:relative;padding:12px 10px 4px 0;font-size:.82em}
 .tl::before{content:"";position:absolute;top:-8px;left:0;width:13px;height:13px;border-radius:50%;background:var(--card);border:3px solid var(--line)}
 .tl .when{font-weight:700;display:block}
@@ -74,7 +76,7 @@ td.ok{color:var(--good);font-weight:600}td.no{color:var(--bad);font-weight:600}
 .facts{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:.85em;color:var(--muted);margin:0 0 6px}
 .breakdown{font-size:.85em}
 footer{margin-top:40px;color:var(--muted);font-size:.8em}
-@media (max-width:760px){.tiles{grid-template-columns:1fr}.timeline{grid-template-columns:repeat(2,1fr);border-top:none}.tl::before{display:none}}
+@media (max-width:760px){.tiles{grid-template-columns:1fr}.timeline{grid-auto-flow:row;grid-template-columns:repeat(2,1fr);border-top:none}.tiles.profile{grid-template-columns:1fr}.tl::before{display:none}}
 @media print{:root{--bg:#fff;--card:#fff;--code:#f4f4f4}body{font-size:11pt}main{max-width:none;padding:0}
 h2{break-after:avoid}.tile,.finding,tr{break-inside:avoid}.tiles{grid-template-columns:repeat(3,1fr)}}
 </style>
@@ -92,6 +94,24 @@ h2{break-after:avoid}.tile,.finding,tr{break-inside:avoid}.tiles{grid-template-c
 <p class="score">Score <b>{{.Score}}/100</b> (scoring {{.ScoringVersion}}). The verdicts above are the primary output; the number is only comparable within one scoring version.</p>
 {{- if .Facts}}
 <div class="facts">{{range .Facts}}<span>{{.K}}: {{.V}}</span>{{end}}</div>
+{{- end}}
+{{- with .Profile}}
+
+<section aria-label="Policy profile">
+<h2>Profile: {{.Title}} <span class="count">({{.ID}}; score unchanged)</span></h2>
+<div class="tiles profile">
+{{- range .Tiles}}
+<div class="tile lvl-{{.Level}}"><div class="name">{{.Name}}</div><div class="state">{{.State}}</div>{{if .Reason}}<div class="why">{{.Reason}}</div>{{end}}</div>
+{{- end}}
+</div>
+{{- if .Advisories}}
+<ul class="advisories">
+{{- range .Advisories}}
+<li><b>{{.Kind}} advisory:</b> {{.Message}} <span class="mono">({{.Location}})</span></li>
+{{- end}}
+</ul>
+{{- end}}
+</section>
 {{- end}}
 
 <section aria-label="Deadlines">
@@ -203,6 +223,29 @@ h2{break-after:avoid}.tile,.finding,tr{break-inside:avoid}.tiles{grid-template-c
 {{- end}}
 {{- if .Trust}}
 <p class="count">{{.Trust}}. Classical certificates are informational: PQ certificates are not deployable on the public web yet.</p>
+{{- end}}
+{{- range .Notes}}
+<p class="count">{{.}}</p>
+{{- end}}
+{{- end}}
+</section>
+{{- end}}
+
+{{- if .SSHProbes}}
+<section aria-label="SSH probes">
+<h2>SSH probes</h2>
+{{- range .SSHProbes}}
+<h3 class="mono">{{.Target}}{{if .Address}} <span class="count">({{.Address}})</span>{{end}}</h3>
+<p class="facts">{{if .Software}}<span>Software: {{.Software}}</span>{{end}}<span>Post-quantum key exchange: {{if .PQ}}{{.PQ}}{{else}}none offered{{end}}</span></p>
+<table>
+<thead><tr><th>Offered by the server</th><th>Methods, in the server's order</th></tr></thead>
+<tbody>
+<tr><td>Key exchange</td><td class="mono">{{.KEX}}</td></tr>
+<tr><td>Host keys</td><td class="mono">{{.HostKeys}}</td></tr>
+</tbody>
+</table>
+{{- if .Banner}}
+<p class="count">Banner: <span class="mono">{{.Banner}}</span> (self-reported by the server)</p>
 {{- end}}
 {{- range .Notes}}
 <p class="count">{{.}}</p>

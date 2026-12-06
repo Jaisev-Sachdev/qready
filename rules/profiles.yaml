@@ -1,0 +1,202 @@
+# Policy profiles for `qready scan --profile ID`.
+#
+# A profile never changes the score. It dates the key-exchange and signature
+# verdicts with the policy's deadlines, flags PQ uses that fall short of what
+# the policy specifies, and supplies the HTML timeline.
+#
+# Every date and requirement below was read in the primary text on
+# 2026-12-06 (see docs/decisions.md, "Policy profiles"). Where a policy's
+# documents disagree, the profile follows the newest primary text and the
+# summary says so.
+#
+# Fields:
+#   kex / sig        due date (YYYY or YYYY-MM-DD) and label for each side
+#   hybrid           accepted | advisory (allowed, but every hybrid is flagged)
+#   kem_min          minimum ML-KEM parameter set; 0 = any
+#   classical_curves classical halves a hybrid may use; empty = any
+#   nist_only        non-NIST KEMs (sntrup761) get an advisory
+#   sig_families     allowed PQ signature families; empty = any
+#   sig_min_mldsa    minimum ML-DSA parameter set; 0 = any
+#   milestones       timeline; applies: kex/sig marks them for the worst finding
+
+as_of: 2026-12-06
+
+sources:
+  eo14412:
+    title: "Executive Order 14412, Securing the Nation Against Advanced Cryptographic Attacks (June 2026), Sec. 4(b)"
+    url: https://www.whitehouse.gov/presidential-actions/2026/06/securing-the-nation-against-advanced-cryptographic-attacks/
+    primary: true
+  m2615:
+    title: "OMB M-26-15, Execution of the Migration to Post-Quantum Cryptography (June 2026)"
+    url: https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf
+    primary: true
+  ir8547:
+    title: "NIST IR 8547 (final, October 2026), Transition to Post-Quantum Cryptography Standards, Sec. 4"
+    url: https://csrc.nist.gov/pubs/ir/8547/final
+    primary: true
+  cnsa2-csa:
+    title: "NSA, Announcing the Commercial National Security Algorithm Suite 2.0 (CSA PP-22-1338, 2022)"
+    url: https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF
+    primary: true
+  cnsa2-faq:
+    title: "NSA, CNSA 2.0 and Quantum Computing FAQ v2.2 (PP-26-3194, October 2026), citing CNSSP 15"
+    url: https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF
+    primary: true
+  nsa-2026:
+    title: "NSA, Immediate Actions to Push Toward Post-Quantum (CSA PP-26-4956, December 2026)"
+    url: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+    primary: true
+  eu-roadmap:
+    title: "NIS Cooperation Group, A Coordinated Implementation Roadmap for the Transition to Post-Quantum Cryptography, Part 1 v1.1 (June 2025)"
+    url: https://ec.europa.eu/newsroom/dae/redirection/document/117507
+    primary: true
+  ncsc-timelines:
+    title: "NCSC, Timelines for migration to post-quantum cryptography (March 2025)"
+    url: https://www.ncsc.gov.uk/guidance/pqc-migration-timelines
+    primary: true
+  ncsc-nextsteps:
+    title: "NCSC, Next steps in preparing for post-quantum cryptography v2.0 (August 2024)"
+    url: https://www.ncsc.gov.uk/whitepaper/next-steps-preparing-for-post-quantum-cryptography
+    primary: true
+  asd-ism:
+    title: "ASD, Information Security Manual (December 2026), Guidelines for cryptography"
+    url: https://www.cyber.gov.au/ism/2026-12/guidelines-for-cryptography
+    primary: true
+  asd-planning:
+    title: "ASD, Planning for post-quantum cryptography"
+    url: https://www.cyber.gov.au/business-government/secure-design/planning-for-post-quantum-cryptography
+    primary: true
+
+profiles:
+  - id: us-federal
+    title: "US federal (EO 14412, OMB M-26-15)"
+    summary: >
+      Federal civilian agencies. EO 14412 directs OMB to require PQC key
+      establishment by 2030-12-31 and PQC digital signatures by 2031-12-31
+      for high-value assets and high-impact systems; national security
+      systems are excluded (use cnsa2). M-26-15 lets agencies choose hybrid
+      architectures and asks for the rest of the migration by 2035. Plans
+      must align with NIST IR 8547, so non-NIST KEMs get an advisory.
+    kex: {due: "2030-12-31", label: "EO 14412: PQC key establishment for high-value assets and high-impact systems", sources: [eo14412, m2615]}
+    sig: {due: "2031-12-31", label: "EO 14412: PQC digital signatures for high-value assets and high-impact systems", sources: [eo14412, m2615]}
+    hybrid: accepted
+    kem_min: 0
+    nist_only: true
+    milestones:
+      - {when: "Now", label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists", applies: [kex]}
+      - {when: "2030-01-02", label: "TLS 1.3 or a successor required on federal systems", sources: [m2615]}
+      - {when: "2030-12-31", label: "PQC key establishment for high-value assets and high-impact systems", applies: [kex], sources: [eo14412, m2615]}
+      - {when: "2031-12-31", label: "PQC digital signatures for high-value assets and high-impact systems", applies: [sig], sources: [eo14412, m2615]}
+      - {when: "2035", label: "Migration of remaining systems complete", sources: [m2615]}
+
+  - id: nist-ir8547
+    title: "NIST IR 8547 (final)"
+    summary: >
+      NIST deprecates quantum-vulnerable public-key cryptography after 2030
+      and disallows it after 2035, whatever the key size: RSA, ECDSA, EdDSA,
+      ECDH and finite-field DH alike. Hybrid key establishment is allowed
+      when one input comes from an approved scheme, and hybrid signatures
+      when one component is NIST-approved. All ML-KEM parameter sets are
+      approved; ML-KEM-768 is NIST's recommended default.
+    kex: {due: "2030-12-31", label: "NIST IR 8547: quantum-vulnerable key establishment deprecated after 2030, disallowed after 2035", sources: [ir8547]}
+    sig: {due: "2030-12-31", label: "NIST IR 8547: quantum-vulnerable signatures deprecated after 2030, disallowed after 2035", sources: [ir8547]}
+    hybrid: accepted
+    kem_min: 0
+    nist_only: true
+    milestones:
+      - {when: "Now", label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists", applies: [kex]}
+      - {when: "2030", label: "Quantum-vulnerable public-key algorithms deprecated after 2030, any key size", applies: [kex, sig], sources: [ir8547]}
+      - {when: "2035", label: "Quantum-vulnerable public-key algorithms disallowed after 2035", applies: [kex, sig], sources: [ir8547]}
+
+  - id: cnsa2
+    title: "CNSA 2.0 (NSA, national security systems)"
+    summary: >
+      National security systems. CNSA 2.0 specifies ML-KEM-1024 and
+      ML-DSA-87, plus LMS and XMSS for software and firmware signing;
+      SLH-DSA is not approved. NSA does not require hybrids and counts only
+      the hybrid it identifies as compliant; its December 2026 advisory
+      points to RFC 10024 and flags classical curves other than P-384 and
+      P-521. Of the RFC 10024 groups only SecP384r1MLKEM1024 is built from
+      CNSA components, so X25519MLKEM768 gets a parameter-set and a
+      classical-curve advisory. The FAQ v2.2 (CNSSP 15) mandates CNSA 2.0 by
+      2031-12-31, earlier than the 2022 advisory's 2033 "exclusively use"
+      years; the timeline shows both.
+    kex: {due: "2031-12-31", label: "CNSSP 15: CNSA 2.0 algorithms mandated for national security systems", sources: [cnsa2-faq]}
+    sig: {due: "2031-12-31", label: "CNSSP 15: CNSA 2.0 algorithms mandated for national security systems", sources: [cnsa2-faq]}
+    hybrid: accepted
+    kem_min: 1024
+    classical_curves: [P-384, P-521]
+    nist_only: true
+    sig_families: [ML-DSA, LMS, XMSS]
+    sig_min_mldsa: 87
+    milestones:
+      - {when: "Now", label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists", applies: [kex]}
+      - {when: "2027-01-01", label: "CNSA 2.0 algorithms required in all new NSS acquisitions", sources: [cnsa2-faq]}
+      - {when: "2030", label: "Exclusively CNSA 2.0 for software/firmware signing and traditional networking equipment (VPNs, routers)", applies: [sig], sources: [cnsa2-csa]}
+      - {when: "2030-12-31", label: "NSS equipment and services that cannot support CNSA 2.0 phased out", sources: [cnsa2-faq]}
+      - {when: "2031-12-31", label: "CNSA 2.0 algorithms mandated for national security systems", applies: [kex, sig], sources: [cnsa2-faq]}
+      - {when: "2033", label: "Exclusively CNSA 2.0 for web browsers/servers, cloud services, operating systems and niche equipment", sources: [cnsa2-csa]}
+
+  - id: eu
+    title: "EU coordinated PQC roadmap (NIS Cooperation Group)"
+    summary: >
+      EU Member States. High-risk use cases complete the transition by the
+      end of 2030, when quantum-vulnerable public-key mechanisms may no
+      longer be used stand-alone; medium-risk use cases by the end of 2035.
+      The roadmap recommends standardised, tested hybrid solutions where
+      feasible and names no algorithms or parameter sets, so this profile
+      only re-dates the verdicts (high-risk deadlines).
+    kex: {due: "2030-12-31", label: "EU roadmap: high-risk use cases complete; no stand-alone quantum-vulnerable mechanisms", sources: [eu-roadmap]}
+    sig: {due: "2030-12-31", label: "EU roadmap: high-risk use cases complete; no stand-alone quantum-vulnerable mechanisms", sources: [eu-roadmap]}
+    hybrid: accepted
+    kem_min: 0
+    nist_only: false
+    milestones:
+      - {when: "Now", label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists", applies: [kex]}
+      - {when: "2026-12-31", label: "Initial national PQC transition roadmaps in all Member States", sources: [eu-roadmap]}
+      - {when: "2030-12-31", label: "High-risk use cases migrated; quantum-safe software and firmware upgrades enabled by default", applies: [kex, sig], sources: [eu-roadmap]}
+      - {when: "2035-12-31", label: "Medium-risk use cases migrated; low-risk as far as feasible", sources: [eu-roadmap]}
+
+  - id: ncsc
+    title: "UK NCSC migration timelines"
+    summary: >
+      UK organisations. Discovery and an initial plan by 2028, the
+      highest-priority migration by 2031, migration complete by 2035. The
+      NCSC recommends ML-KEM-768 and ML-DSA-65 (all parameter sets are
+      acceptable for OFFICIAL-tier information) and treats PQ/T hybrids as
+      an interim step towards PQC-only.
+    kex: {due: "2031", label: "NCSC: highest-priority migration complete", sources: [ncsc-timelines]}
+    sig: {due: "2031", label: "NCSC: highest-priority migration complete", sources: [ncsc-timelines]}
+    hybrid: accepted
+    kem_min: 0
+    nist_only: true
+    milestones:
+      - {when: "Now", label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists", applies: [kex]}
+      - {when: "2028", label: "Discovery and assessment complete; initial migration plan", sources: [ncsc-timelines]}
+      - {when: "2031", label: "Highest-priority migration activities complete", applies: [kex, sig], sources: [ncsc-timelines]}
+      - {when: "2035", label: "Migration to PQC complete", sources: [ncsc-timelines]}
+
+  - id: asd
+    title: "Australia ASD (ISM)"
+    summary: >
+      Australian government systems. The ISM does not approve ECDH, DH,
+      ECDSA or RSA beyond 2030, and ASD recommends ceasing traditional
+      asymmetric cryptography by the end of 2030. ML-KEM-768 and ML-DSA-65
+      are approved only until 2030; ML-KEM-1024 and ML-DSA-87 are preferred.
+      SLH-DSA, LMS and XMSS are not on the approved list. Post-quantum
+      traditional hybrids are not recommended, though not prohibited.
+    kex: {due: "2030-12-31", label: "ISM: ECDH, DH and RSA not approved beyond 2030", sources: [asd-ism, asd-planning]}
+    sig: {due: "2030-12-31", label: "ISM: ECDSA and RSA not approved beyond 2030", sources: [asd-ism, asd-planning]}
+    hybrid: advisory
+    hybrid_note: "ASD does not recommend post-quantum traditional hybrid schemes (they are not prohibited)"
+    kem_min: 1024
+    kem_note: "the ISM (ISM-1995) approves ML-KEM-768 only until 2030 and prefers ML-KEM-1024"
+    nist_only: true
+    sig_families: [ML-DSA]
+    sig_min_mldsa: 87
+    sig_note: "the ISM (ISM-1991) approves ML-DSA-65 only until 2030 and prefers ML-DSA-87"
+    milestones:
+      - {when: "Now", label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists", applies: [kex]}
+      - {when: "2026", label: "Refined PQC transition plan", sources: [asd-planning]}
+      - {when: "2028", label: "PQC transition under way", sources: [asd-planning]}
+      - {when: "2030-12-31", label: "Traditional asymmetric cryptography ceased; ML-KEM-768 and ML-DSA-65 no longer approved", applies: [kex, sig], sources: [asd-ism, asd-planning]}

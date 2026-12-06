@@ -14,12 +14,14 @@
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Jaisev-Sachdev/qready" alt="Go version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
   <a href="https://github.com/Jaisev-Sachdev/qready/releases/latest"><img src="https://img.shields.io/github/v/release/Jaisev-Sachdev/qready" alt="Latest release"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Jaisev-Sachdev/qready"><img src="https://api.scorecard.dev/projects/github.com/Jaisev-Sachdev/qready/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#install">Install</a> ·
   <a href="#github-action">GitHub Action</a> ·
+  <a href="#other-integrations">GitLab, pre-commit, Docker</a> ·
   <a href="#how-detection-works">How detection works</a> ·
   <a href="docs/limitations.md">Limitations</a>
 </p>
@@ -51,7 +53,7 @@ Findings never fail a first run: `--fail-on` defaults to `none`. Use `--fail-on 
 
 Most crypto scanners grep for `RSA` and stop there. qready aims to be right about three things they usually get wrong:
 
-1. **Effective posture, not just call sites.** A Go 1.24+ service that uses `crypto/tls` already negotiates hybrid ML-KEM by default, unless something pins `CurvePreferences`, sets `GODEBUG=tlsmlkem=0`, or caps TLS at 1.2. qready resolves this from `go.mod`, `godebug` lines, `//go:debug` directives and the code itself. It applies the same idea to OpenSSL ≥ 3.5 and OpenSSH ≥ 10 base images, and to rustls with aws-lc-rs.
+1. **Effective posture, not just call sites.** A Go 1.24+ service that uses `crypto/tls` already negotiates hybrid ML-KEM by default, unless something pins `CurvePreferences`, sets `GODEBUG=tlsmlkem=0`, or caps TLS at 1.2. qready resolves this from `go.mod`, `godebug` lines, `//go:debug` directives and the code itself. It applies the same idea to OpenSSL ≥ 3.5 and OpenSSH ≥ 10 base images, to runtime images that bring their own TLS (Node.js, Java, Envoy, Caddy and Traefik, judged by their version rather than the distro), and to rustls with aws-lc-rs.
 2. **Exposure before inventory.** Harvest-now-decrypt-later (HNDL) key exchange is urgent today. Signatures only matter once a quantum computer exists, and only for keys that live long. Findings carry an `exposure` (HNDL / FORGERY) and the score weights them that way.
 3. **No false positives on PQ code.** ML-KEM, ML-DSA, Kyber and Dilithium classes are recognised first, so Bouncy Castle's `MLKEMKeyPairGenerator` is a positive finding, not "a key pair generator".
 
@@ -92,6 +94,7 @@ Without cgo (`CGO_ENABLED=0`) the build still works, but Python and Java drop to
 ```sh
 qready scan [path | git-url] [flags]     # scan a directory or a public git URL (shallow clone, hooks disabled)
 qready tls host[:port]...                 # probe a TLS endpoint you operate
+qready ssh host[:port]...                 # read the key-exchange methods an SSH server you operate offers
 qready diff old.json new.json             # what changed between two scans
 qready rules [--format markdown]          # the rule catalogue
 qready batch list.yaml --out data.jsonl   # scan a frozen list of public repos
@@ -115,20 +118,24 @@ Main `scan` flags:
 | `--offline` | Refuse anything that touches the network. |
 | `--badge FILE.svg` | Write a score badge. |
 | `--tls-target HOST[:PORT]` | Also probe an endpoint you operate and fold it into the score. |
+| `--ssh-target HOST[:PORT]` | Also read an SSH server's key-exchange methods (port 22 by default) and fold them into the score. |
+| `--profile ID` | Judge the result against a policy profile (see [Policy profiles](#policy-profiles)). The score is unchanged. |
 
 Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` usage or tool error.
 
 ### Outputs
 
-- **text**: grouped by key exchange, signatures, dependencies and TLS endpoints, with a headline and the score.
+- **text**: grouped by key exchange, signatures, dependencies and TLS and SSH endpoints, with a headline and the score.
 - **json**: the full result (`schema_version: "1"`), stable and sorted. This is the input for `--baseline`, `diff` and `precision`.
 - **sarif**: SARIF 2.1.0 for GitHub code scanning. Results have stable `partialFingerprints`, are capped per rule, and include a notice when truncated.
-- **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials.
+- **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials. Its metadata says what the scan could see: the three verdicts, files seen and analysed per tier and per language (AST or lexical), source files no detector covers, skipped files, suppressed findings, the rules and library-database dates, and the qready version and commit. In 1.7, `citations` record which method produced each component: AST, lexical, posture, the dependency database or a live probe. Both versions are validated against the official schemas in CI.
 - **html**: one self-contained file with no external requests (see [above](#the-html-report)).
 - **markdown**: a short summary for CI step summaries and PR comments.
 - **badge**: an SVG score badge.
 
 Sample outputs for each format are in [`testdata/e2e/golden/`](testdata/e2e/golden).
+
+**Reproducible output.** For the same tree, directory name and qready build, the SARIF and CBOM reports are byte-identical whatever the worker count, machine or OS. CI compares the golden files on Linux, macOS and Windows. The scan timestamp is the only field that changes between runs. Set [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/specs/source-date-epoch/) (seconds since 1970) to fix it, for example to the commit time with `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`. The JSON report also records the absolute path that was scanned.
 
 ### Suppressing findings
 
@@ -161,15 +168,50 @@ permissions:
   security-events: write   # for SARIF upload
 
 steps:
-  - uses: actions/checkout@<sha>
-  - uses: Jaisev-Sachdev/qready/action@<sha>   # pin to a commit SHA
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      persist-credentials: false
+  - uses: Jaisev-Sachdev/qready/action@92f3c20499a947c352ced8666bda4a6ceb0f52d0 # v0.1.0
     with:
       version: v0.1.0
       fail-on: new
       baseline: .qready/baseline.json
 ```
 
+Pin the action to a full commit SHA, as above, not a tag: a SHA can't be moved to point at different code. Releases from v0.1.1 on are also immutable on GitHub, so their tags and assets can't be changed after publication.
+
 The action downloads the release binary for the runner, verifies its SHA-256 against the release `checksums.txt` and, when `gh` is available, the GitHub artifact attestation (signed by this repository's release workflow for that tag). It then runs the scan, writes a step summary, and uploads SARIF. Outputs: `score`, `sarif-path`, `new-findings`. For pull requests from forks, `repo-config: auto` (the default) ignores `.qready.yml`, `.gitignore` and inline `qready:ignore`, so a PR can't suppress its own findings. Generate the baseline from the base branch, not from the PR's tree.
+
+## Other integrations
+
+**GitLab CI.** Include the template, pinned to a full commit SHA. It downloads the release binary, checks its SHA-256 against the release `checksums.txt`, scans, and keeps the HTML, JSON, SARIF, CBOM and markdown reports as artifacts linked from merge requests. Variables (`QREADY_FAIL_ON`, `QREADY_BASELINE`, `QREADY_PROFILE`, …) are listed in [the template](integrations/gitlab/qready.gitlab-ci.yml).
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/Jaisev-Sachdev/qready/<full commit sha>/integrations/gitlab/qready.gitlab-ci.yml
+
+qready:
+  variables:
+    QREADY_VERSION: v0.1.0
+```
+
+**pre-commit.** pre-commit builds qready from source with Go. By default the hook fails on key exchange exposed to recorded traffic (`--fail-on hndl`); see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) to gate on a baseline instead.
+
+```yaml
+repos:
+  - repo: https://github.com/Jaisev-Sachdev/qready
+    rev: <full commit sha>
+    hooks:
+      - id: qready
+```
+
+**Container image.** From the next release on, each published release is also an image for linux/amd64 and linux/arm64, built from that release's attested binaries and attested in turn:
+
+```sh
+docker run --rm -v "$PWD:/src" ghcr.io/jaisev-sachdev/qready:<version> scan /src
+```
+
+**AI coding agents.** [`integrations/agent-skill/qready/SKILL.md`](integrations/agent-skill/qready/SKILL.md) is an agent skill that tells an agent how to install qready, run it, read the JSON, and report findings in priority order. Copy the `qready` folder into your agent's skills directory (for Claude Code, `.claude/skills/`).
 
 ## Score
 
@@ -183,6 +225,16 @@ The number comes with three sub-verdicts, which matter more than the number:
 
 The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scoring.yaml) and versioned (`scoring_version` is in every report).
 
+### Policy profiles
+
+`--profile` judges the same scan against one migration policy: `us-federal` (EO 14412 and OMB M-26-15), `nist-ir8547`, `cnsa2` (NSA), `eu`, `ncsc` (UK) or `asd` (Australia). The score does not change. The profile adds:
+
+- a key-exchange and a signature verdict dated with the policy's deadlines, for example "migrate by 2030-12-31";
+- advisories for post-quantum uses that fall short of the policy: an ML-KEM or ML-DSA parameter set below the one it specifies, a signature algorithm it does not allow, a classical curve it does not list in a hybrid, or a KEM NIST has not standardised;
+- the policy's timeline in the HTML report, with every date linked to its source.
+
+`qready profiles` lists them, and [docs/profiles.md](docs/profiles.md) gives each profile's dates and sources.
+
 ## How detection works
 
 | Tier | Languages | How |
@@ -192,6 +244,7 @@ The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scorin
 | Lexical | C, C++, JavaScript, TypeScript (and Python/Java without cgo) | comment-stripped regex with include/import gates (following the project's own headers) and a PQ guard |
 | Manifests | go.mod, package.json, package-lock.json (v1–v3), requirements*.txt, poetry.lock, uv.lock, pom.xml, gradle.lockfile, Cargo.lock, Dockerfiles | library and base-image database (`data/`), compared with each ecosystem's version rules |
 | Probe | TLS endpoints | ordinary client handshakes, one per group offered |
+| Probe | SSH endpoints | one connection: identification strings, then the server's cleartext KEXINIT; no key exchange, no login |
 
 Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or run `qready rules`.
 
@@ -200,15 +253,17 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 - **Never executes scanned code.** No `go build`, `npm install`, `pip install` or git hooks. Clones are shallow, with hooks disabled, no submodules, no symlinks and `GIT_TERMINAL_PROMPT=0`.
 - **Never prints secret material.** A private key in the tree produces a notice with a path, never its contents.
 - **No telemetry, ever.**
-- **The TLS probe makes ordinary handshakes only.** No port scanning, no brute force, no malformed packets. Probe only hosts you own or operate.
+- **No licence keys, no paid tier.** qready is Apache-2.0, and every feature stays in the open-source CLI and action.
+- **The TLS and SSH probes make ordinary client connections only.** No port scanning, no brute force, no malformed packets, no login attempts. Probe only hosts you own or operate.
 
 ## Documentation
 
 - [docs/limitations.md](docs/limitations.md): what it misses, and why
-- [docs/accuracy.md](docs/accuracy.md): how precision is measured (and the current numbers once labelled)
+- [docs/accuracy.md](docs/accuracy.md): measured accuracy on BF-CBOM's bar exam, and how precision on real repositories will be measured
 - [docs/decisions.md](docs/decisions.md): design decisions and their reasons
 - [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md): pre-launch run on 8 real repositories, what broke and what changed
 - [docs/rules.md](docs/rules.md): rule catalogue
+- [docs/profiles.md](docs/profiles.md): policy profiles, their deadlines and sources
 - [SECURITY.md](SECURITY.md): reporting a vulnerability in qready
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, and reporting wrong or missed findings
 - [CHANGELOG.md](CHANGELOG.md)

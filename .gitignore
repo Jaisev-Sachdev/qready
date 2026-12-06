@@ -13,6 +13,9 @@
 /qready-summary.md
 /dataset.jsonl
 
+# a BF-CBOM checkout for tools/bfcbom (GPL-3.0: never committed)
+/bfcbom/
+
 # secrets never belong here
 .env
 .env.*

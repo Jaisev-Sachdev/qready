@@ -4,7 +4,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # "/" covers .github/workflows; the composite action pins its own.
+    directories: ["/", "/action"]
     schedule:
       interval: weekly
     groups:
@@ -20,5 +21,13 @@ updates:
     groups:
       go-modules:
         patterns: ["*"]
+    commit-message:
+      prefix: build
+
+  # The container image's base, pinned by digest in /Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
     commit-message:
       prefix: build

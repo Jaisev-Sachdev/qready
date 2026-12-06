@@ -2,6 +2,39 @@
 
 All notable changes are listed here. Versions follow [semantic versioning](https://semver.org/). Scores are comparable only within one `scoring_version`.
 
+## [Unreleased]
+
+### Added
+
+- Runtime-aware Dockerfile posture. For an image whose runtime brings its own TLS stack (Node.js, Java, Envoy, Caddy, Traefik), the version in the image reference decides the default key exchange: QR507 when it offers hybrid X25519MLKEM768 by default, QR508 when it doesn't. Moving line tags (`node:22`, `caddy:2`) are credited at low confidence. Go images are left to the go.mod resolver.
+- `qready ssh host[:port]` and `scan --ssh-target` (Action input `ssh-targets`): one ordinary connection reads the SSH server's cleartext KEXINIT. QR603 when it offers a post-quantum hybrid (mlkem768x25519, sntrup761x25519, the NIST-curve ML-KEM hybrids), QR312 when it offers none. It never performs a key exchange or logs in. Results appear in text, JSON (`ssh_probes`) and HTML, and in the Key exchange and Visibility verdicts.
+- QR509: rustls below 0.23.46 with aws-lc-rs (GHSA-w44r-93j7-qv28, key-share downgrade). Informational; QR506 credit is unchanged.
+- Decoy fixtures in the style of the BF-CBOM benchmark (algorithm names in logs, errors, strings, regexes, doc comments and dead preprocessor branches), and a test that every `go.mod` in a monorepo is read.
+- Base images: Ubuntu 26.10 (OpenSSL 4.0) and Alpine 3.24 and 3.25.
+- OpenSSF Scorecard workflow and README badge.
+- Self-describing CBOM. Metadata properties now carry the key-exchange, signature and visibility verdicts, files seen and analysed per tier and per language, uncovered and skipped files, suppressed findings, `libs_as_of`, and the qready build commit. The scanned repository's URL becomes a `vcs` external reference. In CycloneDX 1.7, `citations` attribute every component, the dependency graph and the metadata to the detection method behind them. 1.7 output also names the FrodoKEM, HQC, Classic McEliece and Falcon families.
+- Policy profiles: `scan --profile us-federal|nist-ir8547|cnsa2|eu|ncsc|asd` (Action input `profile`) and `qready profiles`. A profile leaves the score alone. It adds key-exchange and signature verdicts dated with the policy's deadlines, plus advisories for PQ uses that fall short of it, such as an ML-KEM or ML-DSA parameter set below the one it specifies, a classical curve it does not list in a hybrid, or a non-NIST KEM. It also redraws the HTML timeline with the policy's milestones. Results appear in text, JSON (`profile`), markdown, HTML and CBOM metadata. Every date cites its primary source in `rules/profiles.yaml` and [docs/profiles.md](docs/profiles.md).
+- Measured accuracy on BF-CBOM's bar exam, published in [docs/accuracy.md](docs/accuracy.md). qready finds all 5 public-key calls in each of the Java, Python and Go projects, with every reported place correct and no decoy hit. It finds 5 of the 14 calls overall, below the benchmark's bar of 7, because the other 9 are symmetric ciphers, hashes, MACs and key derivation, which qready does not report. `tools/bfcbom` scores a BF-CBOM checkout without copying its GPL data, and the `accuracy` workflow fails on any change from `tools/bfcbom/baseline.json`.
+- Integrations beyond the GitHub Action:
+  - a GitLab CI template (`integrations/gitlab/qready.gitlab-ci.yml`) that checks the release binary's SHA-256 and keeps every report as a merge-request artifact;
+  - a pre-commit hook (`.pre-commit-hooks.yaml`) that builds from source and fails on recorded-traffic exposure by default;
+  - a container image, `ghcr.io/jaisev-sachdev/qready`, for linux/amd64 and linux/arm64. It is built when a release is published, from that release's checksummed and attested binaries, and gets its own provenance attestation;
+  - an agent skill (`integrations/agent-skill/qready/SKILL.md`) for AI coding agents.
+- `SOURCE_DATE_EPOCH` sets the scan timestamp, so repeated scans give byte-identical SARIF and CBOM output. The JSON report gains `stats.language_tier` and `tool.commit`.
+
+### Changed
+
+- The HTML timeline's EO 14412 and CNSSP 15 footnotes now cite the primary texts (the executive order and NSA's CNSA 2.0 FAQ v2.2) instead of secondary summaries. The NIST IR 8547 footnote now says it covers every quantum-vulnerable algorithm whatever the key size.
+- The README's Action example pins the action and `actions/checkout` to full commit SHAs. Dependabot also updates `action/action.yml`.
+
+### Fixed
+
+- `node:20-trixie` and similar runtime images no longer get credit, or a QR503, for the distro's OpenSSL. Node.js bundles its own OpenSSL, and Java, Go and Envoy don't use libssl.
+- QR506 help no longer says rustls's first release with the default was unverified.
+- The JavaScript and TypeScript lexical tier recognises regex literals, so a regex such as `/^https?:\/\//` no longer hides the code after it on the same line.
+- A git URL with credentials in it (`https://user:token@host/…`) is no longer copied into the reports, the "cloning" message or git error text. Only the clone itself sees the credentials.
+- C and C++ `#if 0` groups and the `#else` of `#if 1` are no longer scanned. Includes inside them, or inside comments, no longer open a library gate (directly or through project headers).
+
 ## [0.1.0] - 2026-12-05
 
 First public release.
@@ -61,4 +94,5 @@ First public release.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
 
+[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.1.0

@@ -26,9 +26,9 @@ type incNode struct {
 	quoted     []string // raw quoted include paths, for resolution
 }
 
-// Include lines at the start of a line. Commented-out `// #include` lines
-// never match; ones inside /* */ blocks or #if 0 can, which only widens a
-// gate (patterns still have to match in the file itself).
+// Include lines at the start of a line. Add reads them from the
+// comment-stripped source with dead #if 0 groups blanked, so commented-out
+// and disabled includes never open a gate.
 var includeRe = regexp.MustCompile(`(?m)^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\r\n]+)[>"]`)
 
 // Limits for pathological trees: nodes visited per file, and resolution
@@ -46,6 +46,7 @@ func NewIncludeGraph() *IncludeGraph {
 // Add records the include directives of one C/C++ file.
 func (g *IncludeGraph) Add(rel string, src []byte) {
 	n := &incNode{}
+	src, _ = Strip(src, "c")
 	for _, m := range includeRe.FindAllSubmatch(src, -1) {
 		p := strings.TrimSpace(string(m[2]))
 		if p == "" {

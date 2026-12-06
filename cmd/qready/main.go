@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/gitclone"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/precision"
+	"github.com/Jaisev-Sachdev/qready/internal/profile"
 	"github.com/Jaisev-Sachdev/qready/internal/report/badge"
 	"github.com/Jaisev-Sachdev/qready/internal/report/cbom"
 	"github.com/Jaisev-Sachdev/qready/internal/report/html"
@@ -35,6 +37,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 	"github.com/Jaisev-Sachdev/qready/internal/scan"
 	"github.com/Jaisev-Sachdev/qready/internal/score"
+	"github.com/Jaisev-Sachdev/qready/internal/sshprobe"
 	"github.com/Jaisev-Sachdev/qready/internal/tlsprobe"
 )
 
@@ -53,10 +56,12 @@ const usage = `qready: post-quantum readiness scanner
 Usage:
   qready scan [path|git-url]    scan code + deps (default: .)
   qready tls <host[:port]>...   probe TLS PQ support and certificate chain
+  qready ssh <host[:port]>...   probe SSH post-quantum key exchange (KEXINIT only)
   qready batch <list.yaml>      clone + scan a frozen list, write dataset.jsonl
   qready batch freeze <list.yaml> -o launch-list.yaml
   qready diff <old.json> <new.json>
   qready rules                  list rules, standards refs, data as_of dates
+  qready profiles               list policy profiles for scan --profile
   qready precision --labels labels.jsonl <scan.json|dataset.jsonl>...
   qready version
 
@@ -80,6 +85,43 @@ func toolVersion() string {
 	return version
 }
 
+// toolCommit is the VCS revision the binary was built from ("" when the
+// build carries no VCS stamp), with "-dirty" for uncommitted changes.
+func toolCommit() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, modified string
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			modified = s.Value
+		}
+	}
+	if rev != "" && modified == "true" {
+		rev += "-dirty"
+	}
+	return rev
+}
+
+// scanTime is the timestamp written into reports: SOURCE_DATE_EPOCH when
+// set (https://reproducible-builds.org/specs/source-date-epoch/), so the
+// same inputs give byte-identical output; otherwise the current time.
+func scanTime() (time.Time, error) {
+	v, ok := os.LookupEnv("SOURCE_DATE_EPOCH")
+	if !ok || v == "" {
+		return time.Now().UTC(), nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 || n > 253402300799 { // 9999-12-31T23:59:59Z
+		return time.Time{}, usageError{"SOURCE_DATE_EPOCH must be whole seconds since 1970-01-01 UTC, got " + strconv.Quote(textsafe.Line(v))}
+	}
+	return time.Unix(n, 0).UTC(), nil
+}
+
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
@@ -92,12 +134,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		code, err = cmdScan(ctx, args[1:], stdout, stderr)
 	case "tls":
 		code, err = cmdTLS(ctx, args[1:], stdout, stderr)
+	case "ssh":
+		code, err = cmdSSH(ctx, args[1:], stdout, stderr)
 	case "batch":
 		code, err = cmdBatch(ctx, args[1:], stdout, stderr)
 	case "diff":
 		code, err = cmdDiff(args[1:], stdout)
 	case "rules":
 		code, err = cmdRules(args[1:], stdout)
+	case "profiles":
+		code, err = cmdProfiles(args[1:], stdout)
 	case "precision":
 		code, err = cmdPrecision(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
@@ -168,7 +214,7 @@ const cloneTimeout = 15 * time.Minute
 func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var formats, tlsTargets multi
+	var formats, tlsTargets, sshTargets multi
 	fs.Var(&formats, "format", "output format: text|json|sarif|cbom|html|markdown (repeatable; >1 needs --out-dir)")
 	outDir := fs.String("out-dir", "", "directory for output files (qready.json, qready.sarif, qready.cdx.json, qready-report.html)")
 	out := fs.String("out", "", "write the single selected format to this file instead of stdout")
@@ -178,7 +224,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	includeTests := fs.Bool("include-tests", false, "show findings in tests and docs/examples")
 	minConf := fs.String("min-confidence", "", "hide findings below this confidence: high|medium|low")
 	noRepoConfig := fs.Bool("no-repo-config", false, "ignore .qready.yml and inline qready:ignore (use for untrusted PRs)")
-	offline := fs.Bool("offline", false, "never touch the network (refuses git URLs and --tls-target)")
+	offline := fs.Bool("offline", false, "never touch the network (refuses git URLs, --tls-target and --ssh-target)")
 	badgePath := fs.String("badge", "", "write an SVG badge to this file")
 	category := fs.String("sarif-category", "qready", "SARIF automationDetails category (keeps separate runs apart)")
 	ref := fs.String("ref", "", "git ref/commit to scan when the target is a git URL")
@@ -186,6 +232,8 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	verbose := fs.Bool("verbose", false, "include informational inventory items in text output")
 	noColor := fs.Bool("no-color", false, "disable ANSI colour")
 	fs.Var(&tlsTargets, "tls-target", "also probe this host[:port] (only hosts you control; repeatable)")
+	fs.Var(&sshTargets, "ssh-target", "also probe this SSH host[:port] (only hosts you control; repeatable)")
+	profileID := fs.String("profile", "", "judge the result against a policy profile: "+strings.Join(profile.Default().IDs(), "|")+" (score unchanged)")
 	ghOut := fs.String("github-output", "", "append score=, new-findings=, sarif-path= lines to this file (GitHub Actions $GITHUB_OUTPUT)")
 	pos, err := parseInterleaved(fs, args)
 	if err != nil {
@@ -220,6 +268,9 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	if *cbomVersion != "1.6" && *cbomVersion != "1.7" {
 		return exitError, usageError{"--cbom-version must be 1.6 or 1.7"}
 	}
+	if *profileID != "" && profile.Default().Get(*profileID) == nil {
+		return exitError, usageError{"unknown --profile " + *profileID + " (" + strings.Join(profile.Default().IDs(), "|") + "; see `qready profiles`)"}
+	}
 	var mc model.Confidence
 	if *minConf != "" {
 		c, ok := model.ParseConfidence(*minConf)
@@ -241,7 +292,11 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 		return exitError, usageError{"--out needs exactly one non-text --format"}
 	}
 
-	opts := scan.Options{IncludeTests: *includeTests, MinConfidence: mc, NoRepoConfig: *noRepoConfig, Workers: *workers, ToolVersion: toolVersion()}
+	now, err := scanTime()
+	if err != nil {
+		return exitError, err
+	}
+	opts := scan.Options{IncludeTests: *includeTests, MinConfidence: mc, NoRepoConfig: *noRepoConfig, Workers: *workers, ToolVersion: toolVersion(), ToolCommit: toolCommit(), Now: now, Profile: *profileID}
 	if gitclone.IsURL(target) {
 		if *offline {
 			return exitError, usageError{"--offline cannot scan a git URL"}
@@ -251,7 +306,8 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 			return exitError, err
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
-		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", target)
+		shown := gitclone.Redact(target) // never echo credentials embedded in the URL
+		fmt.Fprintf(stderr, "cloning %s (shallow, no hooks, no submodules)…\n", shown)
 		// A stalled server must not hold a CI job until the runner's own limit.
 		cctx, cancel := context.WithTimeout(ctx, cloneTimeout)
 		sha, err := gitclone.Clone(cctx, target, *ref, dir)
@@ -260,7 +316,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 			return exitError, err
 		}
 		opts.Root = dir
-		opts.Target = model.Target{Name: batch.Slug(target), GitURL: target, GitSHA: sha, Path: target}
+		opts.Target = model.Target{Name: batch.Slug(shown), GitURL: shown, GitSHA: sha, Path: shown}
 	} else {
 		opts.Root = target
 	}
@@ -284,6 +340,26 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 				opts.Probes = append(opts.Probes, pr)
 				opts.ProbeFindings = append(opts.ProbeFindings, pf...)
 			}
+		}
+	}
+
+	if len(sshTargets) > 0 {
+		if *offline {
+			return exitError, usageError{"--offline cannot be combined with --ssh-target"}
+		}
+		if sshprobe.FirstUse() {
+			fmt.Fprintln(stderr, sshprobe.Notice())
+		}
+		for _, t := range sshTargets {
+			pr, pf, err := sshprobe.Probe(ctx, t, sshprobe.Options{})
+			if err != nil {
+				msg := fmt.Sprintf("ssh %s: %s", textsafe.Line(t), textsafe.Line(err.Error()))
+				fmt.Fprintln(stderr, msg)
+				probeErrs = append(probeErrs, msg+" (endpoint not measured)")
+				continue
+			}
+			opts.SSHProbes = append(opts.SSHProbes, pr)
+			opts.ProbeFindings = append(opts.ProbeFindings, pf...)
 		}
 	}
 
@@ -386,7 +462,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	// a tool error, not a pass: the reports are written, but CI must not go
 	// green on a check that did not run.
 	if len(probeErrs) > 0 {
-		return exitError, fmt.Errorf("%d of %d --tls-target probes failed; see the notes in the report", len(probeErrs), len(tlsTargets))
+		return exitError, fmt.Errorf("%d of %d endpoint probes failed; see the notes in the report", len(probeErrs), len(tlsTargets)+len(sshTargets))
 	}
 	if mode != "none" && baseline.FailOn(res, mode) {
 		return exitFindings, nil
@@ -410,12 +486,12 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 	if tlsprobe.FirstUse() {
 		fmt.Fprintln(stderr, tlsprobe.Notice())
 	}
-	rs := ruleset.Default()
-	res := &model.Result{
-		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion()},
-		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: time.Now().UTC(),
-		Target: model.Target{Name: strings.Join(pos, ", ")}, Findings: []model.Finding{}, Dependencies: []model.Dependency{},
+	now, err := scanTime()
+	if err != nil {
+		return exitError, err
 	}
+	rs := ruleset.Default()
+	res := probeResult(rs, pos, now)
 	failed := 0
 	for _, t := range pos {
 		pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{Timeout: *timeout, ServerName: *sni})
@@ -426,33 +502,96 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 		if len(pr.Attempts) > 0 {
 			res.Probes = append(res.Probes, pr)
 		}
-		for i := range pf {
-			pf[i].Context = model.CtxProd
-			if err := rs.Apply(&pf[i]); err != nil {
-				return exitError, err
-			}
-			pf[i].Fingerprint = pf[i].ComputeFingerprint()
+		if err := addProbeFindings(rs, res, pf); err != nil {
+			return exitError, err
 		}
-		res.Findings = append(res.Findings, pf...)
 	}
-	scan.SortFindings(res.Findings)
-	res.Score = scoreOnly(res)
-	switch *format {
-	case "json":
-		if err := jsonrep.Write(stdout, res); err != nil {
-			return exitError, err
-		}
-	case "text":
-		if err := term.Write(stdout, res, term.Options{Color: term.ColorDefault(), Verbose: true}); err != nil {
-			return exitError, err
-		}
-	default:
-		return exitError, usageError{"bad --format " + *format}
+	if err := writeProbeReport(stdout, *format, res); err != nil {
+		return exitError, err
 	}
 	if failed > 0 {
 		return exitError, fmt.Errorf("%d of %d endpoints could not be probed", failed, len(pos))
 	}
 	return exitOK, nil
+}
+
+func cmdSSH(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
+	fs := flag.NewFlagSet("ssh", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "text", "text|json")
+	timeout := fs.Duration("timeout", 10*time.Second, "per-endpoint timeout")
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		return exitError, err
+	}
+	if len(pos) == 0 {
+		return exitError, usageError{"ssh needs at least one host[:port]"}
+	}
+	if *format != "text" && *format != "json" {
+		return exitError, usageError{"bad --format " + *format}
+	}
+	if sshprobe.FirstUse() {
+		fmt.Fprintln(stderr, sshprobe.Notice())
+	}
+	now, err := scanTime()
+	if err != nil {
+		return exitError, err
+	}
+	rs := ruleset.Default()
+	res := probeResult(rs, pos, now)
+	failed := 0
+	for _, t := range pos {
+		pr, pf, err := sshprobe.Probe(ctx, t, sshprobe.Options{Timeout: *timeout})
+		if err != nil {
+			fmt.Fprintf(stderr, "ssh %s: %s\n", textsafe.Line(t), textsafe.Line(err.Error()))
+			failed++
+			continue
+		}
+		res.SSHProbes = append(res.SSHProbes, pr)
+		if err := addProbeFindings(rs, res, pf); err != nil {
+			return exitError, err
+		}
+	}
+	if err := writeProbeReport(stdout, *format, res); err != nil {
+		return exitError, err
+	}
+	if failed > 0 {
+		return exitError, fmt.Errorf("%d of %d endpoints could not be probed", failed, len(pos))
+	}
+	return exitOK, nil
+}
+
+// probeResult is the empty result the tls and ssh commands fill in.
+func probeResult(rs *ruleset.Set, targets []string, now time.Time) *model.Result {
+	return &model.Result{
+		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion(), Commit: toolCommit()},
+		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: now,
+		Target: model.Target{Name: strings.Join(targets, ", ")}, Findings: []model.Finding{}, Dependencies: []model.Dependency{},
+	}
+}
+
+func addProbeFindings(rs *ruleset.Set, res *model.Result, pf []model.Finding) error {
+	for i := range pf {
+		pf[i].Context = model.CtxProd
+		if err := rs.Apply(&pf[i]); err != nil {
+			return err
+		}
+		pf[i].Fingerprint = pf[i].ComputeFingerprint()
+	}
+	res.Findings = append(res.Findings, pf...)
+	return nil
+}
+
+func writeProbeReport(w io.Writer, format string, res *model.Result) error {
+	scan.SortFindings(res.Findings)
+	res.Score = scoreOnly(res)
+	switch format {
+	case "json":
+		return jsonrep.Write(w, res)
+	case "text":
+		return term.Write(w, res, term.Options{Color: term.ColorDefault(), Verbose: true})
+	}
+	return usageError{"bad --format " + format}
 }
 
 func cmdBatch(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
@@ -586,6 +725,79 @@ func cmdRules(args []string, stdout io.Writer) (int, error) {
 		sort.Strings(cs)
 		for _, c := range cs {
 			fmt.Fprintf(stdout, "  %-24s %g\n", c, rs.Scoring.Classes[c])
+		}
+		return exitOK, nil
+	}
+	return exitError, usageError{"bad --format " + *format}
+}
+
+func cmdProfiles(args []string, stdout io.Writer) (int, error) {
+	fs := flag.NewFlagSet("profiles", flag.ContinueOnError)
+	format := fs.String("format", "text", "text|json|markdown")
+	if _, err := parseInterleaved(fs, args); err != nil {
+		return exitError, err
+	}
+	ps := profile.Default()
+	due := func(d profile.Deadline) string {
+		if d.Due == "" {
+			return "-"
+		}
+		return d.Due
+	}
+	switch *format {
+	case "json":
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return exitOK, enc.Encode(map[string]any{"as_of": ps.AsOf, "sources": ps.Sources, "profiles": ps.Profiles})
+	case "markdown":
+		fmt.Fprintf(stdout, "# qready policy profiles\n\nProfile data as of %s. Generated by `qready profiles --format markdown`.\n\n", ps.AsOf)
+		fmt.Fprintln(stdout, "`qready scan --profile ID` judges a scan against one of these. A profile never changes the score: it adds dated verdicts, advisories for PQ uses that fall short of the policy, and the policy's timeline.")
+		fmt.Fprintln(stdout)
+		for _, p := range ps.Profiles {
+			fmt.Fprintf(stdout, "## %s\n\n**%s**\n\n%s\n\n", p.ID, p.Title, strings.TrimSpace(p.Summary))
+			fmt.Fprintf(stdout, "- Key exchange: %s, due %s\n- Signatures: %s, due %s\n", p.KEX.Label, due(p.KEX), p.SIG.Label, due(p.SIG))
+			fmt.Fprintf(stdout, "- Hybrid key exchange: %s\n", p.Hybrid)
+			if p.KEMMin > 0 {
+				fmt.Fprintf(stdout, "- Minimum ML-KEM parameter set: ML-KEM-%d\n", p.KEMMin)
+			}
+			if len(p.ClassicalCurves) > 0 {
+				fmt.Fprintf(stdout, "- Classical half of a hybrid: %s (others get a classical-curve advisory)\n", strings.Join(p.ClassicalCurves, ", "))
+			}
+			if len(p.SigFamilies) > 0 {
+				fmt.Fprintf(stdout, "- PQ signature families: %s\n", strings.Join(p.SigFamilies, ", "))
+			}
+			if p.SigMinMLDSA > 0 {
+				fmt.Fprintf(stdout, "- Minimum ML-DSA parameter set: ML-DSA-%d\n", p.SigMinMLDSA)
+			}
+			fmt.Fprintln(stdout, "\n| When | Milestone |\n|---|---|")
+			for _, m := range p.Milestones {
+				fmt.Fprintf(stdout, "| %s | %s |\n", m.When, m.Label)
+			}
+			fmt.Fprintln(stdout, "\n**Sources:**")
+			seen := map[string]bool{}
+			refs := append(append([]string{}, p.KEX.Sources...), p.SIG.Sources...)
+			for _, m := range p.Milestones {
+				refs = append(refs, m.Sources...)
+			}
+			for _, k := range refs {
+				if seen[k] {
+					continue
+				}
+				seen[k] = true
+				src := ps.Sources[k]
+				kind := ""
+				if !src.Primary {
+					kind = " (secondary source)"
+				}
+				fmt.Fprintf(stdout, "- [%s](%s)%s\n", src.Title, src.URL, kind)
+			}
+			fmt.Fprintln(stdout)
+		}
+		return exitOK, nil
+	case "text":
+		fmt.Fprintf(stdout, "profiles as of %s (use with: qready scan --profile ID)\n\n", ps.AsOf)
+		for _, p := range ps.Profiles {
+			fmt.Fprintf(stdout, "%-12s %s\n%-12s key exchange due %s · signatures due %s · hybrid %s\n\n", p.ID, p.Title, "", due(p.KEX), due(p.SIG), p.Hybrid)
 		}
 		return exitOK, nil
 	}

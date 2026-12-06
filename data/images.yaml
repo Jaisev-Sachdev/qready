@@ -1,18 +1,26 @@
 # Container base image -> distro -> OpenSSL / OpenSSH major.minor.
-# Used by the posture resolver for Dockerfiles (rules QR502-QR505).
+# Used by the posture resolver for Dockerfiles (rules QR502-QR505, QR507/QR508).
 #
 # Versions are the distro's own packages (Release/main pockets), queried on
 # as_of. "none" means the image ships no OpenSSL (e.g. distroless static).
 # Moving tags with no distro in the tag (golang:1.24, node:22, alpine,
-# python:latest) are deliberately NOT mapped: their base changes over time.
+# python:latest) are deliberately NOT mapped to a distro: their base changes
+# over time. Runtimes with their own TLS (runtimes: below) are judged by the
+# runtime version instead.
 # verified: false entries produce LOW-confidence findings.
-as_of: "2026-12-04"
+as_of: "2026-12-06"
 
 sources:
   debian: "https://sources.debian.org/api/src/openssl and /api/src/openssh (queried 2026-12-04)"
-  ubuntu: "Launchpad getPublishedSources for openssl/openssh, Release pocket (queried 2026-12-04)"
-  alpine: "https://pkgs.alpinelinux.org/packages?name=openssl|openssh, branch vX.Y, main, x86_64 (queried 2026-12-04)"
+  ubuntu: "Launchpad getPublishedSources for openssl/openssh, Release pocket (queried 2026-12-04; 26.10 on 2026-12-06)"
+  alpine: "https://pkgs.alpinelinux.org/packages?name=openssl|openssh, branch vX.Y, main, x86_64 (queried 2026-12-04); 3.24/3.25 from aports main/*/APKBUILD on the X.Y-stable branches (2026-12-06)"
   derived: "Derived from the underlying distro, not checked against the image itself"
+  nodejs: "Node.js release notes v24.5.0 (OpenSSL 3.5.1) and v22.20.0 (OpenSSL 3.5.2); deps/openssl VERSION.dat per branch (v20.x stays on 3.0); lib/tls.js DEFAULT_ECDH_CURVE 'auto'. Official images unpack nodejs.org builds (bundled OpenSSL) (checked 2026-12-06)"
+  jdk: "JEP 527 (delivered in JDK 27, GA 2026-09-15); Oracle 25.0.5 release notes: X25519MLKEM768 enabled by default and most preferred (backport JDK-8387671). 21.0.14 / 17.0.22 backports are scheduled, not shipped (checked 2026-12-06)"
+  go: "Go 1.24 crypto/tls default X25519MLKEM768; see QR500 (go.mod resolver)"
+  envoy: "Envoy changelogs/1.40.0.yaml: X25519MLKEM768 added to the default ECDH curves; context_config_impl.cc DEFAULT_CURVES (checked 2026-12-06)"
+  caddy: "Caddy v2.10.0 release notes: x25519mlkem768 by default; modules/caddytls/values.go defaultCurves (checked 2026-12-06)"
+  traefik: "Traefik go.mod at v3.4.2 / v2.11.26: go 1.24.0 (v3.4.1 / v2.11.25: go 1.23.0); Go's tlsmlkem default follows the module's go line; pkg/tls sets curves only when configured (checked 2026-12-06)"
 
 distros:
   - {id: debian-10,    label: "Debian 10 buster",     openssl: "1.1.1", openssh: "7.9",  source: debian,  verified: true}
@@ -26,6 +34,7 @@ distros:
   - {id: ubuntu-25.04, label: "Ubuntu 25.04 plucky",  openssl: "3.4",   openssh: "9.9",  source: ubuntu,  verified: true}
   - {id: ubuntu-25.10, label: "Ubuntu 25.10 questing", openssl: "3.5",  openssh: "10.0", source: ubuntu,  verified: true}
   - {id: ubuntu-26.04, label: "Ubuntu 26.04 resolute", openssl: "3.5",  openssh: "10.2", source: ubuntu,  verified: true}
+  - {id: ubuntu-26.10, label: "Ubuntu 26.10 stonking", openssl: "4.0",  openssh: "10.5", source: ubuntu,  verified: true}
   - {id: alpine-3.17,  label: "Alpine 3.17",          openssl: "3.0",   openssh: "9.1",  source: alpine,  verified: true}
   - {id: alpine-3.18,  label: "Alpine 3.18",          openssl: "3.1",   openssh: "9.3",  source: alpine,  verified: true}
   - {id: alpine-3.19,  label: "Alpine 3.19",          openssl: "3.1",   openssh: "9.6",  source: alpine,  verified: true}
@@ -33,6 +42,8 @@ distros:
   - {id: alpine-3.21,  label: "Alpine 3.21",          openssl: "3.3",   openssh: "9.9",  source: alpine,  verified: true}
   - {id: alpine-3.22,  label: "Alpine 3.22",          openssl: "3.5",   openssh: "10.0", source: alpine,  verified: true}
   - {id: alpine-3.23,  label: "Alpine 3.23",          openssl: "3.5",   openssh: "10.2", source: alpine,  verified: true}
+  - {id: alpine-3.24,  label: "Alpine 3.24",          openssl: "3.5",   openssh: "10.3", source: alpine,  verified: true}
+  - {id: alpine-3.25,  label: "Alpine 3.25",          openssl: "3.5",   openssh: "10.6", source: alpine,  verified: true}
   - {id: distroless-static, label: "distroless static (no OpenSSL)", openssl: "none", openssh: "", source: derived, verified: false}
   - {id: distroless-debian12, label: "distroless on Debian 12", openssl: "3.0", openssh: "", source: derived, verified: false}
   - {id: distroless-debian13, label: "distroless on Debian 13", openssl: "3.5", openssh: "", source: derived, verified: false}
@@ -65,6 +76,8 @@ images:
   - {match: "ubuntu:questing*",  distro: ubuntu-25.10}
   - {match: "ubuntu:26.04*",     distro: ubuntu-26.04}
   - {match: "ubuntu:resolute*",  distro: ubuntu-26.04}
+  - {match: "ubuntu:26.10*",     distro: ubuntu-26.10}
+  - {match: "ubuntu:stonking*",  distro: ubuntu-26.10}
   - {match: "alpine:3.17*",      distro: alpine-3.17}
   - {match: "alpine:3.18*",      distro: alpine-3.18}
   - {match: "alpine:3.19*",      distro: alpine-3.19}
@@ -72,6 +85,8 @@ images:
   - {match: "alpine:3.21*",      distro: alpine-3.21}
   - {match: "alpine:3.22*",      distro: alpine-3.22}
   - {match: "alpine:3.23*",      distro: alpine-3.23}
+  - {match: "alpine:3.24*",      distro: alpine-3.24}
+  - {match: "alpine:3.25*",      distro: alpine-3.25}
   # distroless (static has no libssl; base-nossl neither)
   - {match: "gcr.io/distroless/static*",            distro: distroless-static}
   - {match: "gcr.io/distroless/base-nossl*",        distro: distroless-static}
@@ -94,6 +109,7 @@ images:
   - {match: "*:*plucky*",        distro: ubuntu-25.04}
   - {match: "*:*questing*",      distro: ubuntu-25.10}
   - {match: "*:*resolute*",      distro: ubuntu-26.04}
+  - {match: "*:*stonking*",      distro: ubuntu-26.10}
   - {match: "*:*alpine3.17*",    distro: alpine-3.17}
   - {match: "*:*alpine3.18*",    distro: alpine-3.18}
   - {match: "*:*alpine3.19*",    distro: alpine-3.19}
@@ -101,3 +117,74 @@ images:
   - {match: "*:*alpine3.21*",    distro: alpine-3.21}
   - {match: "*:*alpine3.22*",    distro: alpine-3.22}
   - {match: "*:*alpine3.23*",    distro: alpine-3.23}
+  - {match: "*:*alpine3.24*",    distro: alpine-3.24}
+  - {match: "*:*alpine3.25*",    distro: alpine-3.25}
+
+# Runtimes that bring their own TLS stack instead of the distro's libssl.
+# For a runtime image the version in the reference decides the default key
+# exchange (QR507 / QR508) and the distro's OpenSSL is not reported. The
+# version comes from "{v}" in the pattern or else the start of the tag;
+# since = first version from which every release has the hybrid default;
+# lines = older release lines that gained it mid-line (line -> first
+# version). A tag less precise than the threshold (node:22, caddy:2) is a
+# moving tag: credited at LOW confidence. Go images defer to the go.mod
+# resolver (QR500/QR501), which knows the module's go line and GODEBUG.
+runtimes:
+  - id: node
+    label: Node.js
+    stack: bundled OpenSSL
+    images: ["node:*", "gcr.io/distroless/nodejs{v}-*"]
+    since: "25"
+    lines: {"22": "22.20.0", "24": "24.5.0"}
+    override: "the ecdhCurve option or tls.DEFAULT_ECDH_CURVE"
+    source: nodejs
+    verified: true
+  - id: java
+    label: Java
+    stack: JSSE
+    images:
+      - "eclipse-temurin:*"
+      - "openjdk:*"
+      - "amazoncorretto:*"
+      - "sapmachine:*"
+      - "azul/zulu-openjdk*:*"
+      - "bellsoft/liberica-openj*:*"
+      - "mcr.microsoft.com/openjdk/jdk:*"
+      - "gcr.io/distroless/java{v}-*"
+    since: "27"
+    lines: {"25": "25.0.5"}
+    override: "jdk.tls.namedGroups or SSLParameters.setNamedGroups()"
+    source: jdk
+    verified: true
+  - id: go
+    label: Go
+    stack: Go crypto/tls
+    images: ["golang:*"]
+    defer: go
+    source: go
+    verified: true
+  - id: envoy
+    label: Envoy
+    stack: BoringSSL
+    images: ["envoyproxy/envoy:*-v{v}", "envoyproxy/envoy:*"]
+    since: "1.40"
+    override: "ecdh_curves or the envoy.reloadable_features.pqc_default_ecdh_curves runtime flag"
+    source: envoy
+    verified: true
+  - id: caddy
+    label: Caddy
+    stack: Go crypto/tls
+    images: ["caddy:*"]
+    since: "2.10"
+    override: "the tls curves setting or GODEBUG=tlsmlkem=0"
+    source: caddy
+    verified: true
+  - id: traefik
+    label: Traefik
+    stack: Go crypto/tls
+    images: ["traefik:*"]
+    since: "3.4.2"
+    lines: {"2": "2.11.26"}
+    override: "curvePreferences (any list replaces Go's defaults) or GODEBUG=tlsmlkem=0"
+    source: traefik
+    verified: true

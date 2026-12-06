@@ -2,6 +2,14 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-06: Immutable releases, SHA-pinned action docs, OpenSSF Scorecard
+
+**Decision.** GitHub immutable releases are on for the repository, so a published release's tag and assets can't change (from v0.1.1; v0.1.0 was published before the switch). The README's action example pins `actions/checkout` and the qready action to full commit SHAs. A Scorecard workflow publishes results for the README badge, and Dependabot also watches `action/`, so the composite action's own pinned `upload-sarif` gets updates.
+
+**Why.** A security scanner's release channel is part of what it secures. In March 2026 attackers force-pushed malicious commits to 76 of 77 tags of a popular scanner's GitHub Action; the one tag protected by an immutable release survived. A SHA pin is the only reference a moved tag can't redirect.
+
+**Revisit if** GitHub adds signed, verifiable tag protection that makes tag pins as safe as SHA pins.
+
 ## 2026-12-05: Classical KEX next to an in-code hybrid costs half (scoring v1, before the freeze)
 
 **Decision.** If a project's own code (AST or lexical tier) ships a hybrid or PQ key exchange, its `kex-classical` penalty is multiplied by `kex_hybrid_available_factor` (0.5, in `rules/scoring.yaml`). The penalty line in every report carries a note naming the hybrid site. Positives that come only from posture, such as Go's TLS default, do not qualify. They cover TLS, not a NaCl box or a custom protocol elsewhere in the code. The KEX verdict stays "at risk", because those classical sites are still exposed to harvest-now-decrypt-later (HNDL).
@@ -74,3 +82,66 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 **Why.** The seed run found oqs-provider with no PQ credit and libssh2 with no classical findings at all: both include their crypto library only from a private header, so the per-file gate never opened. A compiler sees those includes, so the gate should too.
 
 **Cost.** A gate can now open on a file that doesn't call the library. That costs nothing by itself, because a finding still needs a library-specific pattern (`RSA_generate_key_ex(`, `OQS_KEM_new(`) to match in the file. Include lines inside `/* */` or `#if 0` count, which only widens gates further in the same way.
+
+## 2026-12-06: Runtime images are judged by the runtime's TLS, not the distro's
+
+**Decision.** `data/images.yaml` has a `runtimes:` table. When a Dockerfile's runtime image is Node.js, Java, Envoy, Caddy or Traefik, the version in the image reference decides the posture: QR507 (hybrid by default) or QR508 (not). The distro's OpenSSL, and any OpenSSL package pin, is then not reported. OpenSSH still comes from the distro. Go images (`golang:*`) only suppress the distro finding and leave the verdict to the go.mod resolver, which knows the `go` line and GODEBUG settings.
+
+**Why.** The resolver credited `node:20-trixie` with Debian 13's OpenSSL 3.5, but Node.js 20 bundles OpenSSL 3.0. Java uses JSSE and Envoy uses BoringSSL, so neither uses the distro's libssl at all. Every threshold was checked against a primary source on 2026-12-06 (release notes, JEP 527, the Oracle 25.0.5 notes, Envoy's changelog, Traefik's go.mod at each tag). `sources:` in images.yaml records each one.
+
+**Edges.**
+- A moving line tag (`node:22`, `eclipse-temurin:25`, `caddy:2`) is credited at LOW confidence. The line's current releases have the default, but a cached or mirrored older release doesn't. With a digest (`node:22@sha256:…`) nothing is claimed.
+- A tag with no version (`node:lts`, `node:latest`) gets no runtime finding.
+- A Go binary copied into `distroless/base` or `debian:*` still gets the distro's OpenSSL finding. Telling that the binary is Go would mean following `COPY --from` back to a `golang` build stage, which is not done yet.
+- The Java 21 and 17 backports are scheduled for 2027-01-19 and not shipped, so they are not in the table. Add them when they ship.
+
+## 2026-12-06: SSH endpoints get a penalty class within scoring v1
+
+**Decision.** QR312 (an SSH server that offers no post-quantum key exchange) has its own class, `ssh-endpoint-no-pq`, weighted 20 like `tls-endpoint-no-pq`. `scoring_version` stays v1.
+
+**Why.** A server the user asked qready to measure that offers only classical key exchange exposes every recorded session, the same exposure as a TLS endpoint without hybrid ML-KEM. Leaving it unscored would let the Key exchange verdict read "protected" for a classical SSH fleet. The change is additive. The class can only come from `--ssh-target` or `qready ssh`, which did not exist before, so no earlier scan's score changes, and v1 scores stay comparable.
+
+**How it measures.** One TCP connection: qready sends `SSH-2.0-qready_probe`, reads the server's identification line and its SSH_MSG_KEXINIT (sent in the clear before any key exchange), and closes. It sends nothing else: no KEXINIT of its own, no key exchange, no authentication. The banner is self-reported, so it only feeds a note ("OpenSSH 9.6 offers sntrup761x25519 by default; KexAlgorithms removed it"), never the finding.
+
+## 2026-12-06: Dead preprocessor branches and JS regex literals are stripped
+
+**Decision.** The lexical stripper blanks C and C++ `#if 0` groups, the `#else` of `#if 1`, and `#elif 0`/`#elif 1` chains. Every other condition keeps all branches scanned. The include graph reads includes from the stripped source, so includes in comments or dead branches no longer open a gate. This replaces the 2026-12-05 note that such includes only widen a gate. The JavaScript and TypeScript stripper recognises regex literals by the token before the `/`.
+
+**Why.** BF-CBOM's decoy findings show that scanners lose precision on mentions that aren't uses. qready already ignored comments and strings, but code in `#if 0` was scanned as live, and a regex containing `//` (`/^https?:\/\//`) hid the rest of its line. The new fixtures fail on the old stripper and pass on the new one.
+
+**Bounds.** Both passes stay linear on hostile input. The regex search stops at the end of the line or after 1 KiB, and a `/` inside the stretch a failed search already covered does not start another, so no byte is searched twice. The preprocessor pass keeps a running count of dead frames instead of rescanning its stack. A test feeds a 1 MiB line of `/[` and 128 Ki nested `#ifdef`s.
+
+## 2026-12-06: The CBOM describes its own coverage; output is reproducible
+
+**Decision.** CBOM metadata carries the scan's verdicts and coverage (files per tier and language, uncovered and skipped files, suppressed findings), both data dates and the qready build commit, as `qready:` properties in 1.6 and 1.7. In 1.7, `citations` (new in that version) attribute each component, `/dependencies` and `/metadata/properties` to `tool/qready`, one citation per detection method, with a note saying how that method works. The CLI takes the scan timestamp from `SOURCE_DATE_EPOCH` when it is set and rejects a malformed value.
+
+**Why.** A CBOM handed to an auditor is usually read without the qready JSON next to it. An inventory with nothing in it is only meaningful if the reader can see that the scan covered the code: "no RSA found" from 9 AST-scanned Go files and 400 uncovered Rust files is not the same as from 409 AST-scanned files. Citations let a reader weigh a lexical match differently from an AST finding or a live handshake. Byte-identical output lets a team diff CBOMs between releases and verify a published CBOM by re-running the scan.
+
+**Edges.**
+- Citations need a timestamp, so they are omitted when the scan time is unknown.
+- The CBOM names the target by its directory name, so two checkouts must share it to compare byte for byte.
+- CISA's CBOM minimum elements (due under EO 14412) are not published as of 2026-12-06. A `cisa-min` check waits for the published list, and nothing here claims conformance to it.
+
+## 2026-12-06: Policy profiles judge the scan; they never score it
+
+**Decision.** `--profile` evaluates a finished, scored result against one policy in `rules/profiles.yaml`: US federal (EO 14412 and M-26-15), NIST IR 8547, CNSA 2.0, the EU roadmap, UK NCSC or Australia's ISM. It adds a profile section with dated key-exchange and signature verdicts (migrate, review, meets or not observed), advisories, and the policy's timeline. The score, the three sub-verdicts and `scoring_version` are unchanged.
+
+**Why.** The frameworks disagree on exactly the points a single verdict hides. X25519MLKEM768 is NIST's recommended default parameter set, accepted under the US federal profile, short of CNSA 2.0 on both its parameter set and its classical curve, and acceptable but not recommended in Australia, where ML-KEM-768 is approved only until 2030. One global verdict would be wrong for at least one audience. Keeping profiles out of the score keeps v1 scores comparable across users.
+
+**Sources.** Every date and requirement was read in the primary text on 2026-12-06: EO 14412 Sec. 4(b), OMB M-26-15 (sections 3 and 4), NIST IR 8547 final Sec. 4, NSA's 2022 CNSA 2.0 advisory, the CNSA 2.0 FAQ v2.2 (October 2026), NSA's December 2026 advisory, the NIS Cooperation Group roadmap, NCSC's timelines and next-steps whitepaper, and the December 2026 ISM. media.defense.gov and cyber.gov.au refused or timed out on direct fetches, so the NSA and ASD texts were read from crawled copies of those same URLs. The December 2026 NSA advisory was checked word for word against a second copy. CNSSP 15 itself was not read; its dates come from NSA's FAQ.
+
+**Judgement calls.**
+- **CNSA 2.0 and hybrids.** NSA does not require hybrids, counts only "the hybrid solution identified by NSA" as compliant, and its December 2026 advisory says to follow RFC 10024 if a hybrid is needed, without naming a group. The same advisory flags curves other than P-384 and P-521. No NSA text names X25519MLKEM768. The profile infers that only SecP384r1MLKEM1024 meets CNSA 2.0, so X25519MLKEM768 gets a parameter-set and a classical-curve advisory, not a failure.
+- **CNSA 2.0 dates.** The FAQ v2.2 (citing CNSSP 15) mandates CNSA 2.0 by 2031-12-31, earlier than the 2022 advisory's 2033 "exclusively use" years. Due dates follow the newer FAQ, and the timeline shows both.
+- **EU.** The roadmap names no algorithms, so the profile only re-dates the verdicts, using the high-risk deadline (end of 2030).
+- **A parameter set the finding does not state** (`ML-KEM` with no size) gets no advisory. The profile only flags what it can see.
+
+## 2026-12-06: Accuracy is measured on an independent benchmark, on its terms
+
+**Decision.** qready's first published accuracy numbers come from BF-CBOM's bar exam, scored by the benchmark's own rules on qready's CycloneDX 1.7 CBOM, and reported with BF-CBOM's verdict: bar failed, 5 of 14 calls in each language. The public-key subset (5 of 5, precision 1.00, no decoy hit) is reported beside it, not instead of it. CI pins the benchmark's commit and fails on any change from a committed baseline, better or worse, so the page and the code cannot drift apart.
+
+**Why.** No maintainer of a comparable tool publishes accuracy. A number measured on someone else's ground truth, with someone else's rules, is worth more than one on fixtures written to pass. Reporting only the public-key subset would read as a pass, and it is not one on the benchmark's terms. Readers can weigh the scope difference themselves.
+
+**Edges.**
+- BF-CBOM is GPL-3.0. `tools/bfcbom` reimplements its scoring rules and reads a checkout; nothing of BF-CBOM is copied in. The name-to-group mapping is qready's, and an unknown name counts as a wrong group, never as an unknown family.
+- The bar exam is 15 public-key calls in three small files. It is a regression test, not a recall estimate. The corpus and mutation runs need BF-CBOM's own harness and have not been run.

@@ -128,6 +128,7 @@ const (
 const (
 	ClassKEXClassical      = "kex-classical"
 	ClassTLSEndpointNoPQ   = "tls-endpoint-no-pq"
+	ClassSSHEndpointNoPQ   = "ssh-endpoint-no-pq"
 	ClassTLSConfigDisables = "tls-config-disables-pq"
 	ClassSIGLongLived      = "sig-longlived"
 	ClassSIGShortLived     = "sig-shortlived"
@@ -312,6 +313,20 @@ type ProbeResult struct {
 	Notes        []string       `json:"notes,omitempty"`
 }
 
+// SSHProbeResult is one SSH key-exchange probe (qready ssh, --ssh-target):
+// the server's identification and the methods its KEXINIT offers.
+type SSHProbeResult struct {
+	Target   string   `json:"target"` // host:port
+	Address  string   `json:"address,omitempty"`
+	Banner   string   `json:"banner,omitempty"`   // identification line, printable ASCII only
+	Software string   `json:"software,omitempty"` // e.g. "OpenSSH 9.6p1"
+	KEX      []string `json:"kex,omitempty"`      // kex_algorithms, in the server's order
+	HostKeys []string `json:"host_key_algorithms,omitempty"`
+	PQKEX    []string `json:"pq_kex,omitempty"` // the post-quantum methods among KEX
+	Millis   int64    `json:"millis"`
+	Notes    []string `json:"notes,omitempty"`
+}
+
 // Verdict is one of the three sub-verdicts.
 type Verdict struct {
 	State  string `json:"state"`  // e.g. "protected", "at risk", "plan", "ok"
@@ -347,17 +362,65 @@ type ScoreResult struct {
 	Credits    []CreditLine  `json:"credits"`
 }
 
+// ProfileResult is the scan judged against a named policy profile
+// (--profile). It never changes the score: scoring v1 is profile-neutral.
+type ProfileResult struct {
+	ID         string             `json:"id"`
+	Title      string             `json:"title"`
+	AsOf       string             `json:"as_of"`
+	KEX        ProfileVerdict     `json:"kex"`
+	SIG        ProfileVerdict     `json:"signatures"`
+	Advisories []ProfileAdvisory  `json:"advisories,omitempty"`
+	Milestones []ProfileMilestone `json:"milestones"`
+	Sources    []ProfileSource    `json:"sources"`
+}
+
+// ProfileVerdict is one side (key exchange or signatures) under a profile.
+type ProfileVerdict struct {
+	State  string `json:"state"`         // migrate | review | meets | not observed
+	Due    string `json:"due,omitempty"` // the profile's deadline for this side
+	Reason string `json:"reason"`
+	Level  string `json:"level"` // good | warn | bad | neutral
+}
+
+// ProfileAdvisory flags a PQ or hybrid finding that falls short of what the
+// profile specifies (non-NIST algorithm, signature family the profile does
+// not allow, parameter set, classical curve, or a hybrid where the profile
+// advises against one).
+type ProfileAdvisory struct {
+	Kind     string `json:"kind"` // non-nist | family | parameter-set | classical-curve | hybrid
+	RuleID   string `json:"rule_id"`
+	Location string `json:"location"`
+	Message  string `json:"message"`
+}
+
+// ProfileMilestone is one dated step on the profile's timeline.
+type ProfileMilestone struct {
+	When    string   `json:"when"`
+	Label   string   `json:"label"`
+	Applies []string `json:"applies,omitempty"` // kex | sig
+	Sources []int    `json:"sources,omitempty"` // 1-based indexes into Sources
+}
+
+// ProfileSource is a document a profile's dates come from.
+type ProfileSource struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Primary bool   `json:"primary"`
+}
+
 // Stats summarises what was scanned.
 type Stats struct {
-	FilesSeen       int            `json:"files_seen"`
-	FilesAnalysed   int            `json:"files_analysed"`
-	ByLanguage      map[string]int `json:"by_language"` // analysed files per language
-	TierFiles       map[string]int `json:"tier_files"`  // analysed files per tier (ast/lexical)
-	Uncovered       map[string]int `json:"uncovered"`   // source files in languages without a source tier
-	Omitted         map[string]int `json:"omitted"`     // findings hidden by context (test/vendor/...)
-	Suppressed      int            `json:"suppressed"`
-	BelowConfidence int            `json:"below_confidence"`
-	Skipped         map[string]int `json:"skipped"` // reason -> count (binary, too-large, symlink...)
+	FilesSeen       int               `json:"files_seen"`
+	FilesAnalysed   int               `json:"files_analysed"`
+	ByLanguage      map[string]int    `json:"by_language"`             // analysed files per language
+	TierFiles       map[string]int    `json:"tier_files"`              // analysed files per tier (ast/lexical)
+	LanguageTier    map[string]string `json:"language_tier,omitempty"` // tier used for each analysed language
+	Uncovered       map[string]int    `json:"uncovered"`               // source files in languages without a source tier
+	Omitted         map[string]int    `json:"omitted"`                 // findings hidden by context (test/vendor/...)
+	Suppressed      int               `json:"suppressed"`
+	BelowConfidence int               `json:"below_confidence"`
+	Skipped         map[string]int    `json:"skipped"` // reason -> count (binary, too-large, symlink...)
 }
 
 // Target describes what was scanned.
@@ -372,6 +435,7 @@ type Target struct {
 type ToolInfo struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"` // VCS revision the binary was built from, when known
 }
 
 // SchemaVersion of the JSON output.
@@ -379,19 +443,21 @@ const SchemaVersion = "1"
 
 // Result is the full output of a scan.
 type Result struct {
-	SchemaVersion  string        `json:"schema_version"`
-	Tool           ToolInfo      `json:"tool"`
-	ScoringVersion string        `json:"scoring_version"`
-	RulesAsOf      string        `json:"rules_as_of"`
-	LibsAsOf       string        `json:"libs_as_of"`
-	ScanTime       time.Time     `json:"scan_time"`
-	Target         Target        `json:"target"`
-	Score          ScoreResult   `json:"score"`
-	Findings       []Finding     `json:"findings"`
-	Dependencies   []Dependency  `json:"dependencies"`
-	Probes         []ProbeResult `json:"probes,omitempty"`
-	Stats          Stats         `json:"stats"`
-	Notices        []string      `json:"notices,omitempty"`
+	SchemaVersion  string           `json:"schema_version"`
+	Tool           ToolInfo         `json:"tool"`
+	ScoringVersion string           `json:"scoring_version"`
+	RulesAsOf      string           `json:"rules_as_of"`
+	LibsAsOf       string           `json:"libs_as_of"`
+	ScanTime       time.Time        `json:"scan_time"`
+	Target         Target           `json:"target"`
+	Score          ScoreResult      `json:"score"`
+	Findings       []Finding        `json:"findings"`
+	Dependencies   []Dependency     `json:"dependencies"`
+	Probes         []ProbeResult    `json:"probes,omitempty"`
+	SSHProbes      []SSHProbeResult `json:"ssh_probes,omitempty"`
+	Profile        *ProfileResult   `json:"profile,omitempty"`
+	Stats          Stats            `json:"stats"`
+	Notices        []string         `json:"notices,omitempty"`
 }
 
 // Visible returns the findings in the default view: not hidden, not suppressed.

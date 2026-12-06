@@ -507,6 +507,37 @@
               }
             },
             {
+              "id": "QR312",
+              "name": "SshEndpointNoPq",
+              "shortDescription": {
+                "text": "SSH endpoint does not offer post-quantum key exchange"
+              },
+              "fullDescription": {
+                "text": "The SSH server's KEXINIT lists no post-quantum hybrid key exchange\n(mlkem768x25519-sha256, sntrup761x25519-sha512 or its\nsntrup761x25519-sha512@openssh.com name, mlkem768nistp256-sha256,\nmlkem1024nistp384-sha384), so every session uses classical key\nexchange and recorded sessions are exposed to harvest-now-decrypt-later.\nWhen the banner names an OpenSSH release whose default offers one, the\nprobe notes that KexAlgorithms removed it."
+              },
+              "help": {
+                "text": "The SSH server's KEXINIT lists no post-quantum hybrid key exchange\n(mlkem768x25519-sha256, sntrup761x25519-sha512 or its\nsntrup761x25519-sha512@openssh.com name, mlkem768nistp256-sha256,\nmlkem1024nistp384-sha384), so every session uses classical key\nexchange and recorded sessions are exposed to harvest-now-decrypt-later.\nWhen the banner names an OpenSSH release whose default offers one, the\nprobe notes that KexAlgorithms removed it.\n\nFix: Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add a post-quantum method your sshd knows to KexAlgorithms: mlkem768x25519-sha256 or sntrup761x25519-sha512 from OpenSSH 9.9, sntrup761x25519-sha512@openssh.com before it. Check the file with `sshd -t` before restarting: sshd rejects a name it does not know.",
+                "markdown": "The SSH server's KEXINIT lists no post-quantum hybrid key exchange\n(mlkem768x25519-sha256, sntrup761x25519-sha512 or its\nsntrup761x25519-sha512@openssh.com name, mlkem768nistp256-sha256,\nmlkem1024nistp384-sha384), so every session uses classical key\nexchange and recorded sessions are exposed to harvest-now-decrypt-later.\nWhen the banner names an OpenSSH release whose default offers one, the\nprobe notes that KexAlgorithms removed it.\n\n**Fix:** Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add a post-quantum method your sshd knows to KexAlgorithms: mlkem768x25519-sha256 or sntrup761x25519-sha512 from OpenSSH 9.9, sntrup761x25519-sha512@openssh.com before it. Check the file with `sshd -t` before restarting: sshd rejects a name it does not know.\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr312",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "ssh-endpoint-no-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "ssh"
+                ]
+              }
+            },
+            {
               "id": "QR400",
               "name": "DependencyClassicalNoPath",
               "shortDescription": {
@@ -817,11 +848,11 @@
                 "text": "rustls with aws-lc-rs: hybrid ML-KEM by default"
               },
               "fullDescription": {
-                "text": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified)."
+                "text": "rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by\ndefault, at low priority until 0.23.27, which prefers it. The ring\nprovider has no post-quantum key exchange. Cargo.lock does not show\nenabled features, so confidence is MEDIUM."
               },
               "help": {
-                "text": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified).",
-                "markdown": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified)."
+                "text": "rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by\ndefault, at low priority until 0.23.27, which prefers it. The ring\nprovider has no post-quantum key exchange. Cargo.lock does not show\nenabled features, so confidence is MEDIUM.",
+                "markdown": "rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by\ndefault, at low priority until 0.23.27, which prefers it. The ring\nprovider has no post-quantum key exchange. Cargo.lock does not show\nenabled features, so confidence is MEDIUM.\n\n**References:**\n- rustls release notes: 0.23.22 X25519MLKEM768 on by default with aws-lc-rs (low priority), 0.23.27 preferred. https://github.com/rustls/rustls/releases\n"
               },
               "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr506",
               "defaultConfiguration": {
@@ -838,6 +869,99 @@
                   "posture",
                   "rust",
                   "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR507",
+              "name": "RuntimeDefaultHybridOn",
+              "shortDescription": {
+                "text": "Runtime image with hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,\nEnvoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version\nin its image reference offers hybrid X25519MLKEM768 by default. A\nmoving line tag (node:22) is credited at low confidence: its current\nreleases have the default, but a cached or mirrored older release of\nthe line does not. The base image's OpenSSL is not used by such\nruntimes, so it is not reported for them. Go images are left to the\ngo.mod resolver (QR500/QR501)."
+              },
+              "help": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,\nEnvoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version\nin its image reference offers hybrid X25519MLKEM768 by default. A\nmoving line tag (node:22) is credited at low confidence: its current\nreleases have the default, but a cached or mirrored older release of\nthe line does not. The base image's OpenSSL is not used by such\nruntimes, so it is not reported for them. Go images are left to the\ngo.mod resolver (QR500/QR501).",
+                "markdown": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,\nEnvoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version\nin its image reference offers hybrid X25519MLKEM768 by default. A\nmoving line tag (node:22) is credited at low confidence: its current\nreleases have the default, but a cached or mirrored older release of\nthe line does not. The base image's OpenSSL is not used by such\nruntimes, so it is not reported for them. Go images are left to the\ngo.mod resolver (QR500/QR501).\n\n**References:**\n- Node.js 24.5.0 and 22.20.0 bundle OpenSSL 3.5. https://nodejs.org/en/blog/release/v24.5.0 https://nodejs.org/en/blog/release/v22.20.0\n- JEP 527: hybrid X25519MLKEM768 first in JSSE's default groups (JDK 27; backported to 25.0.5). https://openjdk.org/jeps/527\n- Envoy 1.40.0: X25519MLKEM768 added to the default ECDH curves. https://github.com/envoyproxy/envoy/blob/main/changelogs/1.40.0.yaml\n- Caddy 2.10.0: x25519mlkem768 by default. https://github.com/caddyserver/caddy/releases/tag/v2.10.0\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr507",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "docker",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR508",
+              "name": "RuntimeDefaultHybridOff",
+              "shortDescription": {
+                "text": "Runtime image without hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack, and the version in its image reference does\nnot offer hybrid ML-KEM by default (for example Node.js 20, which\nbundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'\nlist; not penalised because qready cannot see whether the image\nterminates TLS."
+              },
+              "help": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack, and the version in its image reference does\nnot offer hybrid ML-KEM by default (for example Node.js 20, which\nbundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'\nlist; not penalised because qready cannot see whether the image\nterminates TLS.\n\nFix: Move the runtime image to a version that offers hybrid ML-KEM by default (the message names the versions).",
+                "markdown": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack, and the version in its image reference does\nnot offer hybrid ML-KEM by default (for example Node.js 20, which\nbundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'\nlist; not penalised because qready cannot see whether the image\nterminates TLS.\n\n**Fix:** Move the runtime image to a version that offers hybrid ML-KEM by default (the message names the versions).\n\n**References:**\n- Node.js 24.5.0 and 22.20.0 bundle OpenSSL 3.5. https://nodejs.org/en/blog/release/v24.5.0 https://nodejs.org/en/blog/release/v22.20.0\n- JEP 527: hybrid X25519MLKEM768 first in JSSE's default groups (JDK 27; backported to 25.0.5). https://openjdk.org/jeps/527\n- Envoy 1.40.0: X25519MLKEM768 added to the default ECDH curves. https://github.com/envoyproxy/envoy/blob/main/changelogs/1.40.0.yaml\n- Caddy 2.10.0: x25519mlkem768 by default. https://github.com/caddyserver/caddy/releases/tag/v2.10.0\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr508",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "docker"
+                ]
+              }
+            },
+            {
+              "id": "QR509",
+              "name": "RustlsPqDowngrade",
+              "shortDescription": {
+                "text": "rustls < 0.23.46: hybrid key share can be downgraded"
+              },
+              "fullDescription": {
+                "text": "GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client\nbefore 0.23.46 still offers X25519MLKEM768, but an unauthenticated\nServerHello can make its later handshakes to that server name send\nonly a classical X25519 key share. Reported next to QR506 when the\nCargo.lock resolves an affected rustls with aws-lc-rs; not penalised."
+              },
+              "help": {
+                "text": "GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client\nbefore 0.23.46 still offers X25519MLKEM768, but an unauthenticated\nServerHello can make its later handshakes to that server name send\nonly a classical X25519 key share. Reported next to QR506 when the\nCargo.lock resolves an affected rustls with aws-lc-rs; not penalised.\n\nFix: Upgrade rustls to 0.23.46 or later.",
+                "markdown": "GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client\nbefore 0.23.46 still offers X25519MLKEM768, but an unauthenticated\nServerHello can make its later handshakes to that server name send\nonly a classical X25519 key share. Reported next to QR506 when the\nCargo.lock resolves an affected rustls with aws-lc-rs; not penalised.\n\n**Fix:** Upgrade rustls to 0.23.46 or later.\n\n**References:**\n- GHSA-w44r-93j7-qv28 / RUSTSEC-2026-0349: rustls < 0.23.46 clients can be pushed to a classical-only key share. https://github.com/advisories/GHSA-w44r-93j7-qv28\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr509",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "rust"
                 ]
               }
             },
@@ -928,6 +1052,36 @@
                   "positive"
                 ]
               }
+            },
+            {
+              "id": "QR603",
+              "name": "PqSshEndpoint",
+              "shortDescription": {
+                "text": "SSH endpoint offers post-quantum hybrid key exchange"
+              },
+              "fullDescription": {
+                "text": "The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a\nclient that offers one negotiates it (OpenSSH clients do by default\nfrom 9.0)."
+              },
+              "help": {
+                "text": "The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a\nclient that offers one negotiates it (OpenSSH clients do by default\nfrom 9.0).",
+                "markdown": "The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a\nclient that offers one negotiates it (OpenSSH clients do by default\nfrom 9.0).\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr603",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "ssh",
+                  "positive"
+                ]
+              }
             }
           ]
         }
@@ -943,7 +1097,7 @@
       "results": [
         {
           "ruleId": "QR503",
-          "ruleIndex": 23,
+          "ruleIndex": 24,
           "level": "warning",
           "message": {
             "text": "runtime base image debian:bookworm-slim, Debian 12 bookworm ships OpenSSL 3.0: no hybrid ML-KEM by default; a base with OpenSSL >= 3.5 (e.g. Debian 13, Ubuntu 25.10+, Alpine 3.22+) gets it for free Fix (library-upgrade): Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default)."
@@ -982,7 +1136,7 @@
         },
         {
           "ruleId": "QR500",
-          "ruleIndex": 20,
+          "ruleIndex": 21,
           "level": "note",
           "message": {
             "text": "go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil; default overridden at internal/tlsconf/client.go:9"
@@ -1020,7 +1174,7 @@
         },
         {
           "ruleId": "QR400",
-          "ruleIndex": 16,
+          "ruleIndex": 17,
           "level": "note",
           "message": {
             "text": "depends on github.com/golang-jwt/jwt/v5 v5.2.1 (RSA/ECDSA/Ed25519); no PQ-capable release known"
@@ -1056,7 +1210,7 @@
         },
         {
           "ruleId": "QR400",
-          "ruleIndex": 16,
+          "ruleIndex": 17,
           "level": "note",
           "message": {
             "text": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); its PQ support (golang.org/x/crypto/ssh) is not imported here, so upgrading adds no PQ"
@@ -1415,7 +1569,7 @@
         },
         {
           "ruleId": "QR400",
-          "ruleIndex": 16,
+          "ruleIndex": 17,
           "level": "note",
           "message": {
             "text": "depends on jsonwebtoken 9.0.2 (RSA/ECDSA); no PQ-capable release known"
@@ -1451,7 +1605,7 @@
         },
         {
           "ruleId": "QR401",
-          "ruleIndex": 17,
+          "ruleIndex": 18,
           "level": "warning",
           "message": {
             "text": "depends on jose 5.9.6 (RSA/ECDSA/Ed25519/ECDH/X25519); ML-DSA available from 6.1.0 Fix (library-upgrade): Upgrade the dependency to a PQ-capable release."
@@ -1527,7 +1681,7 @@
       ],
       "properties": {
         "headline": "Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.",
-        "rulesAsOf": "2026-12-04",
+        "rulesAsOf": "2026-12-06",
         "score": 57,
         "scoringVersion": "v1"
       }

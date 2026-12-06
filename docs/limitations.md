@@ -5,7 +5,7 @@ qready is a static inventory and posture tool. It is useful because it is honest
 ## Detection
 
 - **Wrappers and indirection.** Detection is per file. A project that hides `rsa.GenerateKey` behind its own `crypto.NewSigner()` gets a finding at the wrapper, not at each caller. Interface dispatch, reflection, dependency injection and config-driven algorithm selection (`getInstance(config.get("alg"))`) are not followed. Constants are resolved only within one file.
-- **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports (for C and C++, also includes reached through the project's own headers). Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. The JavaScript comment stripper does not recognise regex literals, so a regex containing `//` can hide the rest of that line. Code inside `#if 0` blocks is still scanned, and `.h` files are read as C, so C++ raw strings in headers are not recognised.
+- **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports (for C and C++, also includes reached through the project's own headers). Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. JavaScript regex literals are told apart from division by the token before the `/`. That is a heuristic: in `if (x) /re/.test(y)` the regex is read as a division, and a regex longer than 1 KiB is not recognised. C and C++ `#if 0` groups (and the `#else` of `#if 1`) are skipped, including the includes inside them. Any other condition, such as `#ifdef` or `#if defined(X)`, keeps every branch scanned. `.h` files are read as C, so C++ raw strings in headers are not recognised.
 - **Languages not covered.** Rust, C#, Kotlin, Swift, Ruby, PHP, Scala, Elixir and others have no source tier in v0.1. Rust is covered through `Cargo.lock` only. The Visibility verdict reports the share of files qready could not analyse, so a "protected" verdict on a mostly-Rust repository says little.
 - **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`, libgcrypt's `gcry_pk_sign`), the finding says "key type unresolved" and names the most likely family.
 - **Git subtrees and copied-in libraries.** Only conventional vendor directories (`vendor/`, `third_party/`, `node_modules/`, `deps/` and similar) count as vendored. A subtree like bitcoin's `src/secp256k1/` is scored as the project's own code. Use `exclude_paths` in `.qready.yml` if that is wrong for you.
@@ -25,7 +25,7 @@ Repository files are read as data and never executed. Symlinks are never followe
 ## Posture
 
 - **Go default hybrid (QR500)** assumes the module's `go` directive selects the default. A binary built with a newer toolchain but an old `go` line still gets the old default, which matches Go's GODEBUG compatibility rules. `GODEBUG` set at runtime in a deployment manifest, systemd unit or Helm chart is not seen, and neither are `CurvePreferences` values that come from configuration.
-- **OpenSSL and OpenSSH posture** come from Dockerfile base images and package pins. A distro package without a visible version, or a statically linked OpenSSL inside a vendored tree, is not resolved. Debian, Ubuntu and Alpine version mapping comes from a small table in `data/images.yaml` (see its `verified` markers).
+- **OpenSSL and OpenSSH posture** come from Dockerfile base images and package pins. A distro package without a visible version, or a statically linked OpenSSL inside a vendored tree, is not resolved. Debian, Ubuntu and Alpine version mapping comes from a small table in `data/images.yaml` (see its `verified` markers). Runtime images with their own TLS stack (Node.js, Java, Envoy, Caddy, Traefik) are judged by the version in the image reference: a tag with no version (`node:lts`) is not resolved, and a moving line tag (`node:22`) gets only LOW confidence. A Go binary copied onto a distro base image is still judged by the distro.
 - **Dependencies** say a library *can* do something, not that the project calls it. Dependency findings carry the lowest weight for that reason.
 - **Overrides.** A positive posture finding is marked "overridden" when a pin or disable is found anywhere in production code of the same module. qready does not prove the pin is on the hot path.
 
@@ -33,7 +33,13 @@ Repository files are read as data and never executed. Symlinks are never followe
 
 - One handshake per group offered, from wherever qready runs. CDNs, load balancers and geo-routing can answer differently elsewhere.
 - Certificates are reported (QR310) but not scored. PQ certificates are not deployed on the public web, so a classical certificate is the expected state today.
-- It does not test SSH, QUIC, DTLS or STARTTLS in v0.1.
+- It does not test QUIC, DTLS or STARTTLS.
+
+## SSH probe
+
+- It reads the server's KEXINIT: what the server offers, not what a given client negotiates. A client negotiates post-quantum key exchange only if it offers one of those methods too (OpenSSH clients do by default from 9.0).
+- The banner (`SSH-2.0-OpenSSH_9.6p1 ...`) is self-reported and can be changed. It is used only for a note when the server's methods don't match that release's defaults.
+- Host keys are listed but not scored, like TLS certificates.
 
 ## Scoring
 
@@ -43,6 +49,19 @@ Repository files are read as data and never executed. Symlinks are never followe
 - Classical key exchange in a project whose own code ships a hybrid costs half. The discount applies across the whole repo, not per protocol (see `docs/decisions.md`).
 - A repo whose main language is not covered (libsignal's Rust) can score 100 with little analysed. Read the Visibility verdict first. PQ libraries found in its lockfile are named in the KEX verdict but earn no credit.
 - Missing PQ key exchange is a configuration state, not a vulnerability. Nothing qready reports is a vulnerability disclosure.
+
+## CBOM
+
+- SSH probe results (`--ssh-target`) are in the text, JSON and HTML reports and in the score, but not yet in the CBOM. TLS probes are.
+- Coverage counts are per file and per tier. The CBOM does not list which individual files were scanned or skipped; the JSON report has the same counts.
+- Byte-identical output assumes the same tree, directory name and qready build. Set `SOURCE_DATE_EPOCH` to fix the timestamp.
+
+## Policy profiles
+
+- A profile judges what the scan found. It cannot tell whether a system is in the policy's scope: a high-value asset under EO 14412, a national security system under CNSA 2.0, or a high-risk use case under the EU roadmap. That is for the reader to decide.
+- Advisories need the parameter set in the finding. `ML-KEM` with no size, or a hybrid whose classical half isn't named, gets none.
+- CNSA 2.0's position on specific hybrid groups is inferred from NSA's texts, which name none (see [decisions](decisions.md)). NSA's CNSA 2.0 TLS profile is still an Internet-Draft and may pick a group.
+- The tls and ssh commands don't take `--profile`. Use `scan --tls-target`/`--ssh-target` with `--profile` instead.
 
 ## Data freshness
 

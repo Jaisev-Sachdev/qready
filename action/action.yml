@@ -7,9 +7,9 @@
 #     security-events: write   # only if upload-sarif is true
 #   steps:
 #     - uses: actions/checkout@<sha>
-#     - uses: Jaisev-Sachdev/qready/action@<sha>   # pin to a commit SHA
+#     - uses: Jaisev-Sachdev/qready/action@<full commit sha> # vX.Y.Z
 #       with:
-#         version: v0.1.0
+#         version: vX.Y.Z
 #
 # No telemetry. The binary never executes the code it scans.
 name: qready
@@ -35,6 +35,9 @@ inputs:
   tls-targets:
     description: Optional newline- or comma-separated host[:port] list to probe with ordinary TLS handshakes. Only hosts you own or operate.
     default: ""
+  ssh-targets:
+    description: Optional newline- or comma-separated host[:port] list (port 22 by default) whose SSH key-exchange methods to read. Only hosts you own or operate. Needs a qready release newer than v0.1.0.
+    default: ""
   version:
     description: qready release tag, e.g. v0.1.0. Defaults to the action ref when that is a release tag. Required when the action is pinned by commit SHA.
     default: ""
@@ -43,6 +46,9 @@ inputs:
     default: qready
   min-confidence:
     description: Hide findings below this confidence (high | medium | low).
+    default: ""
+  profile:
+    description: "Judge the result against a policy profile (see `qready profiles`): us-federal | nist-ir8547 | cnsa2 | eu | ncsc | asd. Adds dated verdicts and advisories; the score is unchanged. Needs a qready release newer than v0.1.0."
     default: ""
   repo-config:
     description: "Honour .qready.yml, .gitignore and inline qready:ignore comments: auto | true | false. auto (the default) ignores them for pull requests from forks, where the PR author controls those files."
@@ -147,8 +153,10 @@ runs:
         QR_FAIL_ON: ${{ inputs.fail-on }}
         QR_BASELINE: ${{ inputs.baseline }}
         QR_TLS: ${{ inputs.tls-targets }}
+        QR_SSH: ${{ inputs.ssh-targets }}
         QR_CATEGORY: ${{ inputs.category }}
         QR_MIN_CONF: ${{ inputs.min-confidence }}
+        QR_PROFILE: ${{ inputs.profile }}
         QR_REPO_CONFIG: ${{ inputs.repo-config }}
         QR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         QR_REPO: ${{ github.repository }}
@@ -161,6 +169,18 @@ runs:
               --github-output "$GITHUB_OUTPUT" --no-color)
         [ -n "$QR_BASELINE" ] && args+=(--baseline "$QR_BASELINE")
         [ -n "$QR_MIN_CONF" ] && args+=(--min-confidence "$QR_MIN_CONF")
+        [ -n "$QR_PROFILE" ] && args+=(--profile "$QR_PROFILE")
+        # profile and ssh-targets need a release newer than v0.1.0: say so
+        # instead of failing on an unknown flag.
+        help="$(qready scan -h 2>&1 || true)"
+        needs() { # input, flag, value
+          if [ -n "$3" ] && [[ "$help" != *"-$2 "* ]]; then
+            echo "::error::the $1 input needs a qready release with --$2 (newer than v0.1.0); set the version input to one"
+            exit 2
+          fi
+        }
+        needs profile profile "$QR_PROFILE"
+        needs ssh-targets ssh-target "$(printf '%s' "$QR_SSH" | tr -d '[:space:],')"
         case "$QR_REPO_CONFIG" in
           auto)
             if [ -n "$QR_HEAD_REPO" ] && [ "$QR_HEAD_REPO" != "$QR_REPO" ]; then
@@ -175,6 +195,10 @@ runs:
           t="$(printf '%s' "$t" | tr -d '[:space:]')"
           [ -n "$t" ] && args+=(--tls-target "$t")
         done < <(printf '%s\n' "$QR_TLS" | tr ',' '\n')
+        while IFS= read -r t; do
+          t="$(printf '%s' "$t" | tr -d '[:space:]')"
+          [ -n "$t" ] && args+=(--ssh-target "$t")
+        done < <(printf '%s\n' "$QR_SSH" | tr ',' '\n')
         qready "${args[@]}"
         code=$?
         if [ -f "$out/qready-summary.md" ]; then

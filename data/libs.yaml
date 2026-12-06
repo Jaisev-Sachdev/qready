@@ -556,7 +556,7 @@ libs:
     pq: capable
     pq_algorithms: [X25519MLKEM768]
     pq_since: 0.23.22
-    pq_note: "0.23.22: X25519MLKEM768 supported by default with the aws-lc-rs provider at low priority; 0.23.27: preferred by default (prefer-post-quantum in default features); 0.23.48: preferred regardless of features. The ring provider has no PQ."
+    pq_note: "0.23.22: X25519MLKEM768 supported by default with the aws-lc-rs provider at low priority; 0.23.27: preferred by default (prefer-post-quantum in default features); 0.23.46: fixes the GHSA-w44r-93j7-qv28 key-share downgrade (QR509); 0.23.48: preferred regardless of features. The ring provider has no PQ."
     url: https://github.com/rustls/rustls/releases
     verified: true
 

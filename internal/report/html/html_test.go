@@ -189,6 +189,52 @@ func TestSignatureOnlyMarksDeadlines(t *testing.T) {
 	}
 }
 
+// The worst finding is one the verdicts count: an unclassed posture note
+// (QR509) or a test-file finding shown by --include-tests never marks "Now",
+// and a key-exchange verdict that is not classical marks nothing.
+func TestWorstFindingFollowsVerdicts(t *testing.T) {
+	informational := func(r *model.Result) {
+		var keep []model.Finding
+		for _, f := range r.Findings {
+			if f.Exposure != model.ExposureHNDL {
+				keep = append(keep, f)
+			}
+		}
+		downgrade := model.Finding{RuleID: "QR509", Title: "rustls < 0.23.46: hybrid key share can be downgraded",
+			Algorithm: "X25519MLKEM768", Role: model.RoleKEX, Exposure: model.ExposureHNDL, Status: model.StatusVulnerable,
+			Loc: model.Location{File: "rs/Cargo.lock", StartLine: 210}, Tier: model.TierPosture, Confidence: model.ConfMedium, Context: model.CtxProd}
+		inTest := model.Finding{RuleID: "QR101", Title: "Classical key agreement", Algorithm: "X25519", Role: model.RoleKEX,
+			Exposure: model.ExposureHNDL, Status: model.StatusVulnerable, Class: model.ClassKEXClassical,
+			Loc: model.Location{File: "internal/handshake/kex_test.go", StartLine: 5}, Tier: model.TierAST, Confidence: model.ConfHigh, Context: model.CtxTest}
+		r.Findings = append([]model.Finding{downgrade, inTest}, keep...)
+	}
+	nowMarked := `<div class="tl marked"><span class="when">Now</span>`
+
+	r := fixtureResult()
+	informational(r)
+	r.Score.KEX = model.Verdict{State: "protected", Reason: "ML-KEM in use; 1 informational classical item", Level: "good"}
+	out := render(t, r)
+	if strings.Contains(out, nowMarked) || strings.Contains(out, "QR509 at") || strings.Contains(out, "kex_test.go:5)") {
+		t.Error("an informational or test-file finding was marked as the worst finding")
+	}
+	if !strings.Contains(out, "Worst finding: classical signatures (QR20") {
+		t.Error("the signature finding should be the worst one left")
+	}
+
+	// A classical verdict still marks the real finding, not the note before it.
+	r = fixtureResult()
+	r.Findings = append([]model.Finding{r.Findings[0]}, r.Findings...)
+	r.Findings[0].RuleID, r.Findings[0].Class = "QR509", ""
+	out = render(t, r)
+	namesClassed := strings.Contains(out, "(QR301 at internal/tlsconf/tls.go:41)") || strings.Contains(out, "(QR101 at internal/handshake/kex.go:42)")
+	if !strings.Contains(out, nowMarked) || !namesClassed {
+		t.Error("the classed key-exchange finding should be the worst one")
+	}
+	if strings.Contains(out, "QR509 at") {
+		t.Error("the unclassed QR509 note was chosen over a classed finding")
+	}
+}
+
 func TestEmptyResult(t *testing.T) {
 	out := render(t, &model.Result{Target: model.Target{Name: "empty"}})
 	for _, want := range []string{"No verdict was generated", "Nothing in this group.", "No classical public-key exposure found"} {

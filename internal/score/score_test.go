@@ -95,7 +95,7 @@ func TestHeadlineAndVisibility(t *testing.T) {
 	if !strings.Contains(r.Score.Headline, "Signatures:") {
 		t.Errorf("headline = %q", r.Score.Headline)
 	}
-	v := visibility(model.Stats{TierFiles: map[string]int{"ast": 50, "lexical": 30}, Uncovered: map[string]int{"rust": 20}}, nil)
+	v := visibility(model.Stats{TierFiles: map[string]int{"ast": 50, "lexical": 30}, Uncovered: map[string]int{"rust": 20}}, nil, 0)
 	if v.State != "partial" || !strings.Contains(v.Reason, "rust 20") {
 		t.Errorf("visibility = %+v", v)
 	}

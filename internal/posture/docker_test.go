@@ -216,6 +216,26 @@ func TestImagesDBIntegrity(t *testing.T) {
 	if _, err := dockerParseDB([]byte("as_of: x\ndistros: []\nimages:\n  - {match: 'a*', distro: nope}\n")); err == nil {
 		t.Error("unknown distro reference accepted")
 	}
+	for _, rt := range db.Runtimes {
+		if _, ok := db.Sources[rt.Source]; !ok {
+			t.Errorf("runtime %s: unknown source %q", rt.ID, rt.Source)
+		}
+		if rt.Label == "" || rt.Stack == "" || len(rt.pats) == 0 {
+			t.Errorf("runtime %s: needs label, stack and images", rt.ID)
+		}
+		if rt.Defer == "" && rt.Override == "" {
+			t.Errorf("runtime %s: name the settings that turn the default off", rt.ID)
+		}
+	}
+	for _, bad := range []string{
+		"as_of: x\nruntimes:\n  - {id: r, images: ['r:*']}\n",
+		"as_of: x\nruntimes:\n  - {id: r, images: ['r:*'], since: 'lts'}\n",
+		"as_of: x\nruntimes:\n  - {id: r, images: ['r:*'], lines: {'x': '1.2'}}\n",
+	} {
+		if _, err := dockerParseDB([]byte(bad)); err == nil {
+			t.Errorf("accepted bad runtime: %q", bad)
+		}
+	}
 }
 
 func FuzzDockerfile(f *testing.F) {
@@ -237,4 +257,136 @@ func FuzzDockerfile(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestRuntimeHybridDefault(t *testing.T) {
+	node := &dockerRuntime{Since: "25", Lines: map[string]string{"22": "22.20.0", "24": "24.5.0"}}
+	envoy := &dockerRuntime{Since: "1.40", Lines: map[string]string{"1.38": "1.38.4"}}
+	for _, c := range []struct {
+		rt   *dockerRuntime
+		v    string
+		want rtVerdict
+		th   string
+	}{
+		{node, "", rtUnknown, ""},
+		{node, "22", rtMoving, "22.20.0+"},
+		{node, "22.19", rtNo, "22.20.0+"},
+		{node, "22.19.9", rtNo, "22.20.0+"},
+		{node, "22.20", rtYes, "22.20.0+"},
+		{node, "22.20.0", rtYes, "22.20.0+"},
+		{node, "24.4.9", rtNo, "24.5.0+"},
+		{node, "24.5", rtYes, "24.5.0+"},
+		{node, "25", rtYes, "25+"},
+		{node, "26.1.0", rtYes, "25+"},
+		{node, "20", rtNo, "22.20.0+ in 22.x, 24.5.0+ in 24.x, 25+"},
+		{node, "23.11.1", rtNo, "22.20.0+ in 22.x, 24.5.0+ in 24.x, 25+"},
+		{envoy, "1", rtMoving, "1.40+"},
+		{envoy, "1.38", rtMoving, "1.38.4+"},
+		{envoy, "1.38.5", rtYes, "1.38.4+"},
+		{envoy, "1.39.1", rtNo, "1.38.4+ in 1.38.x, 1.40+"},
+		{envoy, "1.40", rtYes, "1.40+"},
+		{envoy, "2", rtYes, "1.40+"},
+	} {
+		got, th := c.rt.hybridDefault(runtimeVersion(c.v))
+		if got != c.want || th != c.th {
+			t.Errorf("since %s lines %v, %q: got %d %q, want %d %q", c.rt.Since, c.rt.Lines, c.v, got, th, c.want, c.th)
+		}
+	}
+}
+
+func TestRuntimeVersionFromRef(t *testing.T) {
+	for ref, want := range map[string]string{
+		"node:22.20.0-bookworm":           "22.20.0",
+		"node:22-alpine":                  "22",
+		"node:lts-alpine":                 "",
+		"node:latest":                     "",
+		"envoyproxy/envoy:v1.40.0":        "1.40.0",
+		"eclipse-temurin:21.0.5_11-jre":   "21.0.5",
+		"localhost:5000/node:24.5":        "24.5",
+		"traefik:v3.4.2":                  "3.4.2",
+		"caddy:2.10.0-builder-alpine3.22": "2.10.0",
+	} {
+		if got := tagVersion(ref); got != want {
+			t.Errorf("tagVersion(%q) = %q, want %q", ref, got, want)
+		}
+	}
+	re := dockerRuntimePattern("gcr.io/distroless/nodejs{v}-*")
+	if m := re.FindStringSubmatch("gcr.io/distroless/nodejs22-debian12:nonroot"); m == nil || m[1] != "22" {
+		t.Errorf("{v} capture: %v", m)
+	}
+	if re.MatchString("gcr.io/distroless/nodejs-debian12:latest") {
+		t.Error("{v} must need digits")
+	}
+	if !dockerRuntimePattern("node:*").MatchString("node:22") || dockerRuntimePattern("node:*").MatchString("xnode:22") {
+		t.Error("glob anchoring")
+	}
+}
+
+func TestDockerfileRuntimeImages(t *testing.T) {
+	// The runtime's own TLS decides; the base distro's OpenSSL is not
+	// reported for it (node:20-trixie must not get Debian 13's OpenSSL 3.5
+	// credit: Node 20 bundles OpenSSL 3.0).
+	dockerCheck(t, "node20-trixie", "FROM node:20-trixie\n", []dockerWant{
+		{"QR508", "TLS-groups", 1, model.ConfMedium, "Node.js 20 (bundled OpenSSL)"},
+	})
+	dockerCheck(t, "node22-moving", "FROM node:22-bookworm-slim\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfLow, "Node.js 22"},
+	})
+	dockerCheck(t, "node22-old", "FROM node:22.19.0-alpine3.22\n", []dockerWant{
+		{"QR508", "TLS-groups", 1, model.ConfMedium, "Node.js 22.19.0"},
+	})
+	dockerCheck(t, "node24-pinned", "FROM node:24.5.0-alpine3.22\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfMedium, "Node.js 24.5.0"},
+	})
+	dockerCheck(t, "node26", "FROM docker.io/library/node:26\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfMedium, "Node.js 26"},
+	})
+	dockerCheck(t, "distroless-node", "FROM gcr.io/distroless/nodejs24-debian12:nonroot\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfLow, "Node.js 24"},
+	})
+	dockerCheck(t, "temurin21", "FROM eclipse-temurin:21-jre-noble\n", []dockerWant{
+		{"QR508", "TLS-groups", 1, model.ConfMedium, "Java 21 (JSSE)"},
+	})
+	dockerCheck(t, "temurin25.0.5", "FROM eclipse-temurin:25.0.5_11-jre\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfMedium, "Java 25.0.5"},
+	})
+	dockerCheck(t, "distroless-java", "FROM gcr.io/distroless/java21-debian12\n", []dockerWant{
+		{"QR508", "TLS-groups", 1, model.ConfMedium, "Java 21"},
+	})
+	dockerCheck(t, "envoy", "FROM envoyproxy/envoy:distroless-v1.40.1\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfMedium, "Envoy 1.40.1 (BoringSSL)"},
+	})
+	dockerCheck(t, "caddy-moving", "FROM caddy:2-alpine\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfLow, "Caddy 2"},
+	})
+	dockerCheck(t, "traefik-old", "FROM traefik:v2.11.25\n", []dockerWant{
+		{"QR508", "TLS-groups", 1, model.ConfMedium, "Traefik 2.11.25"},
+	})
+	dockerCheck(t, "traefik-3.4.2", "FROM traefik:v3.4.2\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfMedium, "Traefik 3.4.2"},
+	})
+	// An OpenSSL package pin does not change the runtime's bundled TLS.
+	dockerCheck(t, "node-pin", "FROM node:20-bookworm\nRUN apt-get install -y openssl=3.5.1-1\n", []dockerWant{
+		{"QR508", "TLS-groups", 1, model.ConfMedium, "Node.js 20"},
+	})
+	// OpenSSH still comes from the distro.
+	dockerCheck(t, "node-sshd", "FROM node:24-bookworm\nRUN apt-get install -y openssh-server\n", []dockerWant{
+		{"QR507", "X25519MLKEM768", 1, model.ConfLow, "Node.js 24"},
+		{"QR504", "sntrup761x25519-sha512", 2, model.ConfMedium, "OpenSSH 9.2"},
+	})
+	for name, src := range map[string]string{
+		"node-lts":      "FROM node:lts-alpine\n",         // no version
+		"node-digest":   "FROM node:22@sha256:0123abcd\n", // moving tag pinned to an unknown release
+		"golang-defers": "FROM golang:1.22-bookworm\n",    // go.mod resolver owns Go
+	} {
+		dockerCheck(t, name, src, nil)
+	}
+	got := Dockerfile("Dockerfile", []byte("FROM node:22-bookworm\n"))
+	if len(got) != 1 || !strings.Contains(got[0].Message, "pin 22.20.0 or later") || !strings.Contains(got[0].Message, "ecdhCurve") {
+		t.Errorf("moving-tag message: %+v", got)
+	}
+	got = Dockerfile("Dockerfile", []byte("FROM eclipse-temurin:21\n"))
+	if len(got) != 1 || !strings.Contains(got[0].Message, "25.0.5+ in 25.x, 27+") {
+		t.Errorf("no-default message: %+v", got)
+	}
 }

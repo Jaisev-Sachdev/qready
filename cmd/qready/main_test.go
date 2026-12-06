@@ -144,7 +144,7 @@ func TestFailedTLSTargetIsAToolError(t *testing.T) {
 	// Port 1 on loopback: refused locally, nothing leaves the machine.
 	dir := t.TempDir()
 	code, _, errb := cli(t, "scan", sample, "--tls-target", "127.0.0.1:1", "--no-color", "--format", "json", "--out-dir", dir)
-	if code != 2 || !strings.Contains(errb, "1 of 1 --tls-target probes failed") {
+	if code != 2 || !strings.Contains(errb, "1 of 1 endpoint probes failed") {
 		t.Errorf("scan: exit %d, stderr %q", code, errb)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "qready.json"))
@@ -173,5 +173,79 @@ func TestPrecisionReportsUnmatchedLabels(t *testing.T) {
 	}
 	if !strings.Contains(errb, "1 labels matched no finding") || strings.Contains(out, "matched no finding") {
 		t.Errorf("unmatched-label warning belongs on stderr; stdout %q stderr %q", out, errb)
+	}
+}
+
+// With SOURCE_DATE_EPOCH set, two scans of the same tree give byte-identical
+// CBOMs (the timestamp is the only run-dependent field).
+func TestSourceDateEpochMakesOutputReproducible(t *testing.T) {
+	t.Setenv("SOURCE_DATE_EPOCH", "1764849600") // 2025-12-04T12:00:00Z
+	var outs [2]string
+	for i := range outs {
+		code, stdout, stderr := cli(t, "scan", sample, "--format", "cbom", "--cbom-version", "1.7", "--workers", []string{"1", "8"}[i])
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		outs[i] = stdout
+	}
+	if outs[0] != outs[1] {
+		t.Fatal("CBOM differs between runs with the same SOURCE_DATE_EPOCH")
+	}
+	if !strings.Contains(outs[0], `"timestamp": "2025-12-04T12:00:00Z"`) {
+		t.Error("CBOM timestamp should come from SOURCE_DATE_EPOCH")
+	}
+
+	for _, bad := range []string{"yesterday", "-1", "1.5"} {
+		t.Setenv("SOURCE_DATE_EPOCH", bad)
+		code, _, stderr := cli(t, "scan", sample, "--format", "json")
+		if code != 2 || !strings.Contains(stderr, "SOURCE_DATE_EPOCH") {
+			t.Errorf("SOURCE_DATE_EPOCH=%q: exit %d, stderr %q; want a usage error", bad, code, stderr)
+		}
+	}
+}
+
+func TestProfilesCommandAndFlag(t *testing.T) {
+	for _, f := range []string{"text", "markdown", "json"} {
+		code, stdout, stderr := cli(t, "profiles", "--format", f)
+		if code != 0 || !strings.Contains(stdout, "cnsa2") {
+			t.Errorf("profiles --format %s: exit %d, stderr %q", f, code, stderr)
+		}
+	}
+	code, _, stderr := cli(t, "scan", sample, "--profile", "bogus")
+	if code != 2 || !strings.Contains(stderr, "qready profiles") {
+		t.Errorf("bad --profile: exit %d, stderr %q", code, stderr)
+	}
+	code, stdout, stderr := cli(t, "scan", sample, "--profile", "asd", "--format", "json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var v struct {
+		Profile struct {
+			ID string `json:"id"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &v); err != nil || v.Profile.ID != "asd" {
+		t.Errorf("JSON profile = %+v (%v)", v.Profile, err)
+	}
+	if !strings.Contains(stderr, "PROFILE asd") {
+		t.Error("text summary should show the profile")
+	}
+}
+
+// docs/rules.md and docs/profiles.md are generated; they must not drift
+// from the embedded data.
+func TestGeneratedDocsCurrent(t *testing.T) {
+	for cmd, path := range map[string]string{"rules": "../../docs/rules.md", "profiles": "../../docs/profiles.md"} {
+		code, stdout, stderr := cli(t, cmd, "--format", "markdown")
+		if code != 0 {
+			t.Fatalf("%s: exit %d: %s", cmd, code, stderr)
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.ReplaceAll(string(want), "\r\n", "\n") != stdout {
+			t.Errorf("%s is stale: run `go run ./cmd/qready %s --format markdown > %s`", path, cmd, strings.TrimPrefix(path, "../../"))
+		}
 	}
 }

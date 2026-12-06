@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d58e9b3e-bda2-5b78-b93a-9ef8ba2e95fa",
+  "serialNumber": "urn:uuid:87fcd353-e7aa-5b2f-85b5-93f8dc7d8f1d",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T12:00:00Z",
@@ -9,6 +9,7 @@
       "components": [
         {
           "type": "application",
+          "bom-ref": "tool/qready",
           "name": "qready",
           "version": "test"
         }
@@ -30,7 +31,79 @@
       },
       {
         "name": "qready:rules_as_of",
+        "value": "2026-12-06"
+      },
+      {
+        "name": "qready:libs_as_of",
         "value": "2026-12-04"
+      },
+      {
+        "name": "qready:verdict:kex",
+        "value": "at risk"
+      },
+      {
+        "name": "qready:verdict:signatures",
+        "value": "migrate"
+      },
+      {
+        "name": "qready:verdict:visibility",
+        "value": "full"
+      },
+      {
+        "name": "qready:verdict:visibility_reason",
+        "value": "AST 90% · lexical 10%"
+      },
+      {
+        "name": "qready:files_seen",
+        "value": "14"
+      },
+      {
+        "name": "qready:files_analysed",
+        "value": "10"
+      },
+      {
+        "name": "qready:files_by_tier:ast",
+        "value": "9"
+      },
+      {
+        "name": "qready:files_by_tier:lexical",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:go",
+        "value": "7"
+      },
+      {
+        "name": "qready:files_by_language:java",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:python",
+        "value": "1"
+      },
+      {
+        "name": "qready:files_by_language:typescript",
+        "value": "1"
+      },
+      {
+        "name": "qready:language_tier:go",
+        "value": "ast"
+      },
+      {
+        "name": "qready:language_tier:java",
+        "value": "ast"
+      },
+      {
+        "name": "qready:language_tier:python",
+        "value": "ast"
+      },
+      {
+        "name": "qready:language_tier:typescript",
+        "value": "lexical"
+      },
+      {
+        "name": "qready:findings_suppressed",
+        "value": "2"
       }
     ]
   },

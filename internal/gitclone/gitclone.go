@@ -26,6 +26,61 @@ func IsURL(s string) bool {
 		strings.HasPrefix(s, "git@") || strings.HasPrefix(s, "ssh://") || strings.HasPrefix(s, "git://")
 }
 
+// Redact removes credentials from a URL-style git address so reports and
+// logs never carry them: https://user:token@host/x becomes https://host/x
+// (a lone user name is dropped too, since tokens are often passed that way).
+// For ssh:// only a password is removed: the login name is not a secret.
+// scp-style git@host:path has no credentials and is returned unchanged.
+func Redact(s string) string {
+	i := strings.Index(s, "://")
+	if i < 0 {
+		return s
+	}
+	rest := s[i+3:]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	at := strings.LastIndex(rest[:end], "@")
+	if at < 0 {
+		// A password with an unescaped '/', '?' or '#' ("user:ab/cd@host")
+		// cuts the authority short, leaving "user:ab" as host and port. A
+		// real port is digits, so anything else means the userinfo runs to
+		// the last '@' before the host that follows it.
+		c := strings.IndexByte(rest[:end], ':')
+		first := strings.IndexByte(rest, '@')
+		if c < 0 || first < 0 || strings.HasPrefix(rest, "[") || isPort(rest[c+1:end]) {
+			return s
+		}
+		hostEnd := strings.IndexAny(rest[first:], "/?#")
+		if hostEnd < 0 {
+			hostEnd = len(rest)
+		} else {
+			hostEnd += first
+		}
+		at = strings.LastIndex(rest[:hostEnd], "@")
+	}
+	user := rest[:at]
+	keep := ""
+	if strings.EqualFold(s[:i], "ssh") {
+		if c := strings.IndexByte(user, ':'); c >= 0 {
+			user = user[:c]
+		}
+		keep = user + "@"
+	}
+	return s[:i+3] + keep + rest[at+1:]
+}
+
+// isPort reports whether s is empty or all ASCII digits.
+func isPort(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // Clone fetches url at ref (a commit SHA, branch or tag; "" = default
 // branch) into dir with depth 1. It returns the checked-out commit SHA.
 func Clone(ctx context.Context, url, ref, dir string) (string, error) {
@@ -59,7 +114,8 @@ func Clone(ctx context.Context, url, ref, dir string) (string, error) {
 			"GIT_CONFIG_NOSYSTEM=1", "GCM_INTERACTIVE=never")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			return fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(string(out)))
+			msg := strings.ReplaceAll(strings.TrimSpace(string(out)), url, Redact(url))
+			return fmt.Errorf("git %s: %v: %s", args[0], err, msg)
 		}
 		return nil
 	}
@@ -98,11 +154,11 @@ func LsRemote(ctx context.Context, url, ref string) (string, error) {
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=echo")
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("git ls-remote %s: %w", url, err)
+		return "", fmt.Errorf("git ls-remote %s: %w", Redact(url), err)
 	}
 	f := strings.Fields(string(out))
 	if len(f) == 0 || !shaRe.MatchString(f[0]) {
-		return "", fmt.Errorf("git ls-remote %s %s: no such ref", url, ref)
+		return "", fmt.Errorf("git ls-remote %s %s: no such ref", Redact(url), ref)
 	}
 	return f[0], nil
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/posture"
+	"github.com/Jaisev-Sachdev/qready/internal/profile"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 	"github.com/Jaisev-Sachdev/qready/internal/score"
 	"github.com/Jaisev-Sachdev/qready/internal/suppress"
@@ -44,8 +45,11 @@ type Options struct {
 	MaxFileSize   int64
 	Now           time.Time // scan timestamp (fixed in tests)
 	ToolVersion   string
+	ToolCommit    string
+	Profile       string       // policy profile id (rules/profiles.yaml); "" = none
 	Target        model.Target // optional overrides (name, git url/sha)
 	Probes        []model.ProbeResult
+	SSHProbes     []model.SSHProbeResult
 	ProbeFindings []model.Finding
 }
 
@@ -106,7 +110,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	}
 	res := &model.Result{
 		SchemaVersion:  model.SchemaVersion,
-		Tool:           model.ToolInfo{Name: "qready", Version: opts.ToolVersion},
+		Tool:           model.ToolInfo{Name: "qready", Version: opts.ToolVersion, Commit: opts.ToolCommit},
 		ScoringVersion: rs.Scoring.Version,
 		RulesAsOf:      rs.AsOf,
 		LibsAsOf:       deps.DefaultDB().AsOf(),
@@ -114,6 +118,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		Findings:       []model.Finding{},
 		Dependencies:   []model.Dependency{},
 		Probes:         opts.Probes,
+		SSHProbes:      opts.SSHProbes,
 	}
 	res.Target = opts.Target
 	if res.Target.Path == "" {
@@ -183,12 +188,13 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	go func() { wg.Wait(); close(results) }()
 
 	stats := model.Stats{
-		FilesSeen:  w.Seen,
-		ByLanguage: map[string]int{},
-		TierFiles:  map[string]int{},
-		Uncovered:  w.Uncovered,
-		Omitted:    map[string]int{},
-		Skipped:    w.Skipped,
+		FilesSeen:    w.Seen,
+		ByLanguage:   map[string]int{},
+		TierFiles:    map[string]int{},
+		LanguageTier: map[string]string{},
+		Uncovered:    w.Uncovered,
+		Omitted:      map[string]int{},
+		Skipped:      w.Skipped,
 	}
 	var all []fileResult
 	for r := range results {
@@ -214,6 +220,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 			stats.FilesAnalysed++
 			stats.ByLanguage[r.file.Lang]++
 			stats.TierFiles[string(dets.tier[r.file.Lang])]++
+			stats.LanguageTier[r.file.Lang] = string(dets.tier[r.file.Lang])
 		}
 		findings = append(findings, r.findings...)
 		res.Dependencies = append(res.Dependencies, r.deps...)
@@ -301,6 +308,14 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	})
 	res.Stats = stats
 	res.Score = score.Compute(res.Findings, res.Stats, res.Probes, rs)
+	if opts.Profile != "" {
+		ps := profile.Default()
+		p := ps.Get(opts.Profile)
+		if p == nil {
+			return nil, fmt.Errorf("unknown profile %q (want one of %s)", opts.Profile, strings.Join(ps.IDs(), ", "))
+		}
+		res.Profile = ps.Evaluate(p, res)
+	}
 	return res, nil
 }
 

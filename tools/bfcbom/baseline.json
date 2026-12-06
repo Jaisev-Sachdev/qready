@@ -1,0 +1,80 @@
+{
+  "ground_truth": "2026-10-29.1",
+  "projects": {
+    "micro-go": {
+      "tier": "ast",
+      "items": 14,
+      "hits_strict": [
+        "rsa-2048-keygen",
+        "ec-p256-keygen",
+        "ecdsa-p256-sign",
+        "ed25519-sign",
+        "rsa-oaep-sha256"
+      ],
+      "hits_lenient": [
+        "rsa-2048-keygen",
+        "ec-p256-keygen",
+        "ecdsa-p256-sign",
+        "ed25519-sign",
+        "rsa-oaep-sha256"
+      ],
+      "in_scope": 5,
+      "in_scope_hits": 5,
+      "sites_in_file": 8,
+      "sites_correct": 8,
+      "false_sites": [],
+      "decoys": 8,
+      "decoys_hit": []
+    },
+    "micro-java": {
+      "tier": "ast",
+      "items": 14,
+      "hits_strict": [
+        "rsa-2048-keygen",
+        "ec-p256-keygen",
+        "ecdsa-p256-sign",
+        "ed25519-sign",
+        "rsa-oaep-sha256"
+      ],
+      "hits_lenient": [
+        "rsa-2048-keygen",
+        "ec-p256-keygen",
+        "ecdsa-p256-sign",
+        "ed25519-sign",
+        "rsa-oaep-sha256"
+      ],
+      "in_scope": 5,
+      "in_scope_hits": 5,
+      "sites_in_file": 8,
+      "sites_correct": 8,
+      "false_sites": [],
+      "decoys": 8,
+      "decoys_hit": []
+    },
+    "micro-python": {
+      "tier": "ast",
+      "items": 14,
+      "hits_strict": [
+        "rsa-2048-keygen",
+        "ec-p256-keygen",
+        "ecdsa-p256-sign",
+        "ed25519-sign",
+        "rsa-oaep-sha256"
+      ],
+      "hits_lenient": [
+        "rsa-2048-keygen",
+        "ec-p256-keygen",
+        "ecdsa-p256-sign",
+        "ed25519-sign",
+        "rsa-oaep-sha256"
+      ],
+      "in_scope": 5,
+      "in_scope_hits": 5,
+      "sites_in_file": 7,
+      "sites_correct": 7,
+      "false_sites": [],
+      "decoys": 8,
+      "decoys_hit": []
+    }
+  }
+}

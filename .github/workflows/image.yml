@@ -1,0 +1,119 @@
+# Container image ghcr.io/jaisev-sachdev/qready for linux/amd64 and
+# linux/arm64.
+#
+# It is built when a release is published (by hand, after checking the
+# draft), from that release's static Linux binaries. They are checked against
+# checksums.txt and their build attestations first, so the image runs the
+# same bytes as the release archive. The image gets its own provenance
+# attestation. Tags: X.Y.Z, plus X.Y and latest for a final release.
+#
+# Pull requests that touch the image build it from the latest release and
+# smoke-test it, without pushing.
+name: image
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/jaisev-sachdev/qready
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # checkout, release download, attestation lookup
+      packages: write # push to ghcr.io (release only)
+      id-token: write # sign the image's provenance (release only)
+      attestations: write # store it (release only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Release binaries (checksummed and attested)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          # Pull-request dry runs build from the latest release.
+          [ -n "$TAG" ] || TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/dl"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/dl" \
+            -p checksums.txt -p 'qready_*_linux_amd64.tar.gz' -p 'qready_*_linux_arm64.tar.gz'
+          (cd "$RUNNER_TEMP/dl" && sha256sum --check --ignore-missing --strict checksums.txt)
+          for arch in amd64 arm64; do
+            f=$(echo "$RUNNER_TEMP"/dl/qready_*_linux_"$arch".tar.gz)
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            mkdir -p "dist/linux_$arch"
+            tar -xzf "$f" -C "dist/linux_$arch" ./qready
+          done
+
+      - name: Image tags
+        id: tags
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          v=${TAG#v}
+          {
+            echo "list<<EOF"
+            echo "$IMAGE:$v"
+            if [ "$PRERELEASE" != true ]; then
+              echo "$IMAGE:${v%.*}"
+              echo "$IMAGE:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build for the smoke test (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: qready:smoke
+          build-args: VERSION=${{ env.TAG }}
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          docker run --rm qready:smoke version
+          docker run --rm -v "$PWD/testdata/fixtures:/src:ro" qready:smoke scan /src --no-color > /dev/null
+
+      - name: Log in to ghcr.io
+        if: github.event_name == 'release'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build both platforms (push on release)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'release' }}
+          tags: ${{ steps.tags.outputs.list }}
+          build-args: VERSION=${{ env.TAG }}
+
+      - name: Attest the image
+        if: github.event_name == 'release'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
