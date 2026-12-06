@@ -1,0 +1,46 @@
+# BF-CBOM bar exam: scan the benchmark's three micro projects (Java, Python,
+# Go) at a pinned commit and fail unless the score equals
+# tools/bfcbom/baseline.json. docs/accuracy.md publishes the numbers.
+#
+# BF-CBOM is GPL-3.0. It is checked out here for reading only, never copied
+# into this repository. Only the micro projects are checked out, and nothing
+# in them is built or run: qready reads them as text.
+name: accuracy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accuracy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  bar-exam:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out BF-CBOM's micro projects (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SEG-UNIBE/BF-CBOM
+          ref: 60a8eee604fbd4870949c6aeb2bdb207d3f3c363 # ground truth 2026-10-29.1
+          path: bfcbom
+          persist-credentials: false
+          sparse-checkout: experiments/corpus/micro
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Bar exam (cgo, AST tier)
+        shell: bash
+        run: go run ./tools/bfcbom -bfcbom bfcbom -check | tee -a "$GITHUB_STEP_SUMMARY"

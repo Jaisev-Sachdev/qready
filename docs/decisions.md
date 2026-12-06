@@ -135,3 +135,13 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 - **CNSA 2.0 dates.** The FAQ v2.2 (citing CNSSP 15) mandates CNSA 2.0 by 2031-12-31, earlier than the 2022 advisory's 2033 "exclusively use" years. Due dates follow the newer FAQ, and the timeline shows both.
 - **EU.** The roadmap names no algorithms, so the profile only re-dates the verdicts, using the high-risk deadline (end of 2030).
 - **A parameter set the finding does not state** (`ML-KEM` with no size) gets no advisory. The profile only flags what it can see.
+
+## 2026-12-06: Accuracy is measured on an independent benchmark, on its terms
+
+**Decision.** qready's first published accuracy numbers come from BF-CBOM's bar exam, scored by the benchmark's own rules on qready's CycloneDX 1.7 CBOM, and reported with BF-CBOM's verdict: bar failed, 5 of 14 calls in each language. The public-key subset (5 of 5, precision 1.00, no decoy hit) is reported beside it, not instead of it. CI pins the benchmark's commit and fails on any change from a committed baseline, better or worse, so the page and the code cannot drift apart.
+
+**Why.** No maintainer of a comparable tool publishes accuracy. A number measured on someone else's ground truth, with someone else's rules, is worth more than one on fixtures written to pass. Reporting only the public-key subset would read as a pass, and it is not one on the benchmark's terms. Readers can weigh the scope difference themselves.
+
+**Edges.**
+- BF-CBOM is GPL-3.0. `tools/bfcbom` reimplements its scoring rules and reads a checkout; nothing of BF-CBOM is copied in. The name-to-group mapping is qready's, and an unknown name counts as a wrong group, never as an unknown family.
+- The bar exam is 15 public-key calls in three small files. It is a regression test, not a recall estimate. The corpus and mutation runs need BF-CBOM's own harness and have not been run.
