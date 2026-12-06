@@ -78,10 +78,20 @@ func Snippet(src []byte, n int) string {
 }
 
 // snippetOf trims a line and caps it at MaxSnippet bytes on a rune boundary.
+// The line is cut before it is copied: a minified line can be hundreds of
+// kilobytes and carry thousands of findings.
 func snippetOf(line []byte) string {
-	s := strings.TrimSpace(string(line))
+	line = bytes.TrimSpace(line)
+	long := len(line) > MaxSnippet
+	if long {
+		line = line[:min(len(line), MaxSnippet+utf8.UTFMax)]
+	}
+	s := string(line)
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "?")
+	}
+	if len(s) <= MaxSnippet && long {
+		return s + "…"
 	}
 	if len(s) > MaxSnippet {
 		cut := MaxSnippet

@@ -247,3 +247,31 @@ func TestWalkMaterialFiles(t *testing.T) {
 		t.Error("notes.txt should not be analysed")
 	}
 }
+
+// XML files are read for algorithm identifiers; pom.xml stays a manifest.
+func TestWalkXMLFiles(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "saml/idp-metadata.xml", "<x/>\n")
+	write(t, root, "conf/Signature.XML", "<x/>\n")
+	write(t, root, "pom.xml", "<project/>\n")
+	write(t, root, "notes.xsl", "x\n")
+	res, err := Walk(root, Options{MaxFileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]File{}
+	for _, f := range res.Files {
+		got[f.Rel] = f
+	}
+	for _, rel := range []string{"saml/idp-metadata.xml", "conf/Signature.XML"} {
+		if f := got[rel]; f.Kind != KindXML || f.Lang != "" {
+			t.Errorf("%s: kind %q lang %q, want %q", rel, f.Kind, f.Lang, KindXML)
+		}
+	}
+	if got["pom.xml"].Kind != KindManifest {
+		t.Errorf("pom.xml: kind %q, want %q", got["pom.xml"].Kind, KindManifest)
+	}
+	if _, ok := got["notes.xsl"]; ok {
+		t.Error("notes.xsl should not be analysed")
+	}
+}

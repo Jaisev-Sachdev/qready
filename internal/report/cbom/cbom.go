@@ -6,6 +6,10 @@
 //     (algorithm, params) among non-suppressed code/posture findings, with
 //     evidence.occurrences for every file:line;
 //   - code-level X.509 findings (QR203) become certificate assets;
+//   - algorithm identifiers (QR800-QR807: JOSE and COSE algorithms, SSH
+//     key-exchange names, XML Signature and Encryption URIs, JCA names)
+//     join the asset of the algorithm they name, as occurrences, and list
+//     themselves in a qready:identifiers property;
 //   - dependencies become library components with a purl, and a
 //     dependencies entry that "provides" the algorithms their QR40x
 //     findings name;
@@ -190,6 +194,7 @@ type algAsset struct {
 	rules       map[string]bool
 	contexts    map[string]bool
 	symbols     map[string]bool
+	identifiers map[string]bool // namespace:value of identifier findings
 	statuses    map[model.Status]bool
 	tiers       map[model.Tier]bool   // detection methods that reported it
 	occ         map[string]occurrence // key file\x1fline\x1fsymbol
@@ -213,7 +218,7 @@ func (b *builder) asset(alg, params string) *algAsset {
 		a = &algAsset{
 			alg: alg, params: params,
 			roles: map[model.Role]bool{}, rules: map[string]bool{}, contexts: map[string]bool{},
-			symbols: map[string]bool{}, statuses: map[model.Status]bool{}, tiers: map[model.Tier]bool{},
+			symbols: map[string]bool{}, identifiers: map[string]bool{}, statuses: map[model.Status]bool{}, tiers: map[model.Tier]bool{},
 			occ: map[string]occurrence{},
 		}
 		b.assets[k] = a
@@ -275,7 +280,11 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		a.contexts[string(f.Context)] = true
 		a.statuses[f.Status] = true
 		a.tiers[f.Tier] = true
-		if f.Symbol != "" {
+		switch {
+		case f.Identifier != nil:
+			// a name, not a call: it says nothing of the crypto functions
+			a.identifiers[f.Identifier.Namespace+":"+f.Identifier.Value] = true
+		case f.Symbol != "":
 			a.symbols[f.Symbol] = true
 		}
 		lines := f.Lines
@@ -532,7 +541,7 @@ func vcsURL(u string) string {
 }
 
 // Citation order and wording, one per detection method.
-var tierOrder = []model.Tier{model.TierAST, model.TierLexical, model.TierPosture, model.TierMaterial, model.TierDependency, model.TierProbe}
+var tierOrder = []model.Tier{model.TierAST, model.TierLexical, model.TierPosture, model.TierMaterial, model.TierIdentifier, model.TierDependency, model.TierProbe}
 
 func tierNote(t model.Tier, libsAsOf string) string {
 	switch t {
@@ -550,6 +559,8 @@ func tierNote(t model.Tier, libsAsOf string) string {
 		return n + "."
 	case model.TierProbe:
 		return "Observed in a live TLS handshake with the endpoint."
+	case model.TierIdentifier:
+		return "Found as an algorithm identifier written in the repository in a crypto context (a JOSE or COSE algorithm, an SSH key-exchange name, an XML Signature or Encryption URI, a JCA standard name); inventory, not scored."
 	case model.TierMaterial:
 		return "Parsed from a key, certificate or keystore file (or a PEM block or SSH key in source) in the repository; password-protected keystores are not opened and key material is never copied."
 	}
@@ -640,6 +651,9 @@ func (b *builder) renderAsset(a *algAsset) component {
 	}
 	if len(a.contexts) > 0 {
 		props = append(props, property{Name: "qready:contexts", Value: joinSet(a.contexts)})
+	}
+	if len(a.identifiers) > 0 {
+		props = append(props, property{Name: "qready:identifiers", Value: joinSet(a.identifiers)})
 	}
 	c.Properties = props
 	return c

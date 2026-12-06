@@ -35,6 +35,16 @@ DEPENDENCIES
         ↳ Crypto dependency below its first PQ-capable version   QR401  fix: library-upgrade
           Upgrade the dependency to a PQ-capable release.
 
+ALGORITHM IDENTIFIERS                      2 COSE, 1 XML Encryption, 1 XML Signature in 4 places · inventory, not scored
+  cose -7 (ES256)  web/src/server.ts:12
+        ↳ ECDSA signature   QR805
+  cose -257 (RS256)  web/src/server.ts:13
+        ↳ RSA signature   QR805
+  xmlenc xmlenc#rsa-oaep-mgf1p  deploy/saml-sp.xml:5
+        ↳ RSA key transport   QR803
+  xmldsig xmldsig-more#rsa-sha256  deploy/saml-sp.xml:8
+        ↳ RSA signature   QR804
+
 Score 57/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
 Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.
 2 in test omitted (--include-tests).   1 in vendor omitted.   3 informational (--verbose).   2 suppressed.

@@ -119,6 +119,9 @@ func (s *stripper) deadBranches() {
 		}
 		if deadFrames > 0 {
 			s.blank(ls, le)
+			// A blanked string is no string: callers that read string
+			// values from the source through inStr must not see it.
+			clear(s.inStr[ls:le])
 		}
 		ls = le + 1
 	}

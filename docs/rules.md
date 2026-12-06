@@ -634,3 +634,168 @@ and runtime defaults, so this does not change the score.
 - FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final
 - FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
 
+## qr800
+
+**QR800: Classical SSH key-exchange method named in code** (`ssh-kex-name-classical`)
+
+- Role: KEX · Exposure: HNDL · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A string names a classical SSH key-exchange method: finite-field
+Diffie-Hellman (diffie-hellman-group14-sha256, -group16-sha512,
+-group-exchange-sha256 and the rest), ECDH over the NIST curves,
+Curve25519, Curve448, or RSA key exchange. An implementation that
+computes the Diffie-Hellman itself (paramiko computes pow(g, x, p))
+makes no crypto call qready could see, so the name is the only sign.
+Session keys from these methods can be recorded now and decrypted
+later. A name list ("curve25519-sha256,diffie-hellman-group14-sha256")
+gives one finding per method. Listed for the inventory (CBOM), not
+penalised: qready cannot tell which method a deployment negotiates.
+
+**Fix:** Offer mlkem768x25519-sha256 first (OpenSSH 9.9+, the default from 10.0), or sntrup761x25519-sha512 for older peers, and keep the classical method only as a fallback.
+
+**References:**
+- RFC 9142: key exchange method updates and recommendations for SSH. https://www.rfc-editor.org/rfc/rfc9142
+- OpenSSH post-quantum page. https://www.openssh.org/pq.html
+
+## qr801
+
+**QR801: Classical JOSE signature algorithm identifier (JWS)** (`jose-signature-classical`)
+
+- Role: SIG · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A JOSE alg value (RS256, PS256, ES256, ES256K, EdDSA, Ed25519, Ed448)
+appears where it can only be an algorithm: a constant named after it,
+a JOSE algorithm type (jose.SignatureAlgorithm("RS256")), an alg or
+algorithm key, other JOSE algorithms on nearby lines, a library
+constant (go-oidc's oidc.RS256), or a file that uses a JOSE or JWT
+library. Ed25519 and Ed448 also name curves, so they need a JOSE
+algorithm type or a JOSE word (alg, jwt, signature) next to them.
+Algorithm registries, and providers that look the JCA algorithm up by
+name, make no direct crypto call, so this is what reveals them. HMAC
+algorithms (HS256) are not public-key and are not listed. Listed for
+the inventory, not penalised; JOSE signing calls themselves are QR200.
+
+**Fix:** Plan ML-DSA (RFC 9964: ML-DSA-44, ML-DSA-65, ML-DSA-87) where every verifier accepts it; most JWT verifiers do not yet.
+
+**References:**
+- RFC 7518: JSON Web Algorithms (JWA), the JOSE alg registry. https://www.rfc-editor.org/rfc/rfc7518
+- RFC 9964: ML-DSA for JOSE and COSE (ML-DSA-44, -65, -87; COSE -48, -49, -50). https://www.rfc-editor.org/rfc/rfc9964
+
+## qr802
+
+**QR802: Classical JOSE key management algorithm identifier (JWE)** (`jose-key-management-classical`)
+
+- Role: ENC · Exposure: HNDL · Status: INFO · Penalty class: none · Fix availability: none-yet
+
+A JOSE alg value for RSA key transport (RSA1_5, RSA-OAEP,
+RSA-OAEP-256) or ECDH-ES key agreement, in the same crypto contexts
+as QR801. Content encrypted to these keys can be recorded now and
+decrypted later. Listed for the inventory, not penalised.
+
+**Fix:** No post-quantum JWE key management is standardised yet (ML-KEM for JOSE is an IETF draft). Inventory what is encrypted this way: it can be recorded now and decrypted later.
+
+**References:**
+- RFC 7518: JSON Web Algorithms (JWA), the JOSE alg registry. https://www.rfc-editor.org/rfc/rfc7518
+
+## qr803
+
+**QR803: XML Encryption key transport or agreement URI (SAML)** (`xmlenc-key-transport`)
+
+- Role: ENC · Exposure: HNDL · Status: INFO · Penalty class: none · Fix availability: none-yet
+
+An XML Encryption algorithm URI for RSA key transport (rsa-1_5,
+rsa-oaep-mgf1p, xmlenc11#rsa-oaep) or key agreement (dh, dh-es,
+ECDH-ES, RFC 9231's x25519), as a string, an Algorithm attribute in
+XML (in .xml files too), or a library constant (Apache Santuario's
+XMLCipher, OpenSAML's EncryptionConstants, python-xmlsec). Encrypted
+SAML assertions and XML documents protected this way can be recorded
+now and decrypted later. Listed for the inventory, not penalised.
+
+**Fix:** No post-quantum XML Encryption algorithm is standardised yet. Inventory where SAML assertions are encrypted with RSA key transport, and drop rsa-1_5 now: XML Encryption 1.1 recommends against it because of known attacks on its padding.
+
+**References:**
+- W3C XML Encryption Syntax and Processing 1.1 (rsa-1_5, rsa-oaep-mgf1p, rsa-oaep key transport). https://www.w3.org/TR/xmlenc-core1/
+- RFC 9231: additional XML security URIs (RSA-PSS, EdDSA, X25519). https://www.rfc-editor.org/rfc/rfc9231
+
+## qr804
+
+**QR804: Classical XML Signature method URI (SAML, XML-DSig)** (`xmldsig-signature-classical`)
+
+- Role: SIG · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: none-yet
+
+An XML Signature method URI for RSA (PKCS#1 v1.5 or PSS), ECDSA, DSA
+or EdDSA, as a string, an Algorithm attribute in XML (in .xml files
+too), or a library constant (Apache Santuario's XMLSignature,
+javax.xml.crypto's SignatureMethod, OpenSAML's SignatureConstants,
+signxml, goxmldsig). HMAC, digest and transform URIs are not listed.
+Listed for the inventory, not penalised.
+
+**Fix:** No post-quantum XML Signature method is standardised yet. Inventory the signing keys behind it (SAML IdP and SP metadata) so they can move when one is.
+
+**References:**
+- W3C XML Signature Syntax and Processing 1.1. https://www.w3.org/TR/xmldsig-core1/
+- RFC 9231: additional XML security URIs (RSA-PSS, EdDSA, X25519). https://www.rfc-editor.org/rfc/rfc9231
+
+## qr805
+
+**QR805: Classical COSE / WebAuthn algorithm identifier** (`cose-alg-classical`)
+
+- Role: SIG · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A COSE algorithm integer (-7 ES256, -8 EdDSA, -257 RS256, -37 PS256,
+-47 ES256K, RFC 9864's -9, -19 and -53, and others) appears with an
+alg or algorithm key (WebAuthn pubKeyCredParams), as the argument of
+a COSE type, as a constant named after it, or as a COSE library
+constant (COSEAlgorithmIdentifier.ES256, webauthncose.AlgES256). A
+bare negative number is never reported. RFC 9864 deprecates the
+polymorphic -7, -35, -36 and -8 in favour of fully specified ones.
+Listed for the inventory, not penalised.
+
+**Fix:** Accept ML-DSA (COSE -48, -49, -50 per RFC 9964) as well once your authenticators and WebAuthn library support it, and keep the classical algorithms for existing credentials.
+
+**References:**
+- RFC 9053: CBOR Object Signing and Encryption (COSE) initial algorithms. https://www.rfc-editor.org/rfc/rfc9053
+- RFC 9864: fully-specified algorithms for JOSE and COSE (ESP256 -9, Ed25519 -19, Ed448 -53; deprecates COSE -7, -8, -35, -36 and JOSE EdDSA). https://www.rfc-editor.org/rfc/rfc9864
+- RFC 9964: ML-DSA for JOSE and COSE (ML-DSA-44, -65, -87; COSE -48, -49, -50). https://www.rfc-editor.org/rfc/rfc9964
+- W3C Web Authentication Level 3: pubKeyCredParams list COSE algorithm identifiers. https://www.w3.org/TR/webauthn-3/
+
+## qr806
+
+**QR806: Classical JCA algorithm name in a constant or table (Java)** (`jca-name-classical`)
+
+- Role: SIG · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A Java string holds a JCA standard name for a classical signature
+(SHA256withRSA, SHA256withECDSA, SHA256withRSAandMGF1, RSASSA-PSS) or
+an RSA cipher transformation (RSA/ECB/OAEPWithSHA-256AndMGF1Padding)
+outside a getInstance call that the AST tier resolves. Code that keeps
+these names in a table and looks them up, as JWS providers map RS256
+to SHA256withRSA, shows the algorithm only here. Listed for the
+inventory, not penalised.
+
+**Fix:** Plan ML-DSA for signatures and ML-KEM for key transport (JDK 24+, Bouncy Castle) where the consumers accept them.
+
+**References:**
+- Java Security Standard Algorithm Names. https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html
+- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final
+
+## qr807
+
+**QR807: Post-quantum or hybrid algorithm identifier** (`pq-identifier`)
+
+- Role: IDENTITY · Exposure: NONE · Status: INFO · Penalty class: none · Fix availability: now
+
+An identifier names a post-quantum or hybrid algorithm: an SSH
+key-exchange method (mlkem768x25519-sha256, mlkem768nistp256-sha256,
+mlkem1024nistp384-sha384, sntrup761x25519-sha512), JOSE or COSE
+ML-DSA (RFC 9964), or a JCA ML-DSA, ML-KEM or SLH-DSA name. Listed
+for the inventory (CBOM). Scoring v1 credits post-quantum use found
+in code, endpoints and runtime defaults, so this does not change the
+score. sntrup761 is not a NIST algorithm.
+
+**References:**
+- RFC 9964: ML-DSA for JOSE and COSE (ML-DSA-44, -65, -87; COSE -48, -49, -50). https://www.rfc-editor.org/rfc/rfc9964
+- OpenSSH post-quantum page. https://www.openssh.org/pq.html
+- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final
+- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
+

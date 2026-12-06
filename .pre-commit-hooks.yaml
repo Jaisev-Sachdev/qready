@@ -24,4 +24,4 @@
   args: [--fail-on, hndl, --no-color, .]
   language: golang
   pass_filenames: false
-  files: '(?i)(\.(go|py|java|c|h|cc|cpp|cxx|hpp|hh|hxx|ipp|js|mjs|cjs|jsx|ts|tsx|mts|cts|lockfile|dockerfile|pem|crt|cer|cert|der|pub|key|csr|p12|pfx|jks|jceks|keystore|truststore)|(^|/)(go\.mod|package(-lock)?\.json|requirements[^/]*\.txt|poetry\.lock|uv\.lock|pom\.xml|cargo\.lock|(dockerfile|containerfile)(\.[^/]*)?|\.qready\.ya?ml|id_(rsa|dsa|ecdsa|ed25519|ecdsa_sk|ed25519_sk|xmss)|authorized_keys2?|known_hosts))$'
+  files: '(?i)(\.(go|py|java|c|h|cc|cpp|cxx|hpp|hh|hxx|ipp|js|mjs|cjs|jsx|ts|tsx|mts|cts|lockfile|dockerfile|pem|crt|cer|cert|der|pub|key|csr|p12|pfx|jks|jceks|keystore|truststore|xml)|(^|/)(go\.mod|package(-lock)?\.json|requirements[^/]*\.txt|poetry\.lock|uv\.lock|pom\.xml|cargo\.lock|(dockerfile|containerfile)(\.[^/]*)?|\.qready\.ya?ml|id_(rsa|dsa|ecdsa|ed25519|ecdsa_sk|ed25519_sk|xmss)|authorized_keys2?|known_hosts))$'

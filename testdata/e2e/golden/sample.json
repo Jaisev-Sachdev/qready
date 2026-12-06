@@ -98,6 +98,72 @@
       "fingerprint": "54b32279acfae5320d430e64"
     },
     {
+      "rule_id": "QR803",
+      "title": "XML Encryption key transport or agreement URI (SAML)",
+      "message": "XML Encryption method xmlenc#rsa-oaep-mgf1p: RSA key transport (an XML Algorithm attribute)",
+      "algorithm": "RSA",
+      "params": "rsa-oaep-mgf1p",
+      "symbol": "xmlenc http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p",
+      "role": "ENC",
+      "exposure": "HNDL",
+      "status": "INFO",
+      "confidence": "HIGH",
+      "tier": "identifier",
+      "fix": {
+        "availability": "none-yet",
+        "target": "No post-quantum XML Encryption algorithm is standardised yet. Inventory where SAML assertions are encrypted with RSA key transport, and drop rsa-1_5 now: XML Encryption 1.1 recommends against it because of known attacks on its padding."
+      },
+      "location": {
+        "file": "deploy/saml-sp.xml",
+        "start_line": 5,
+        "start_col": 39,
+        "end_line": 5,
+        "snippet": "<md:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p\"/>"
+      },
+      "context": "prod",
+      "language": "xml",
+      "fingerprint": "d2c208bbd230e476a67a9ba1",
+      "identifier": {
+        "namespace": "xmlenc",
+        "value": "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p",
+        "name": "rsa-oaep-mgf1p",
+        "evidence": "attribute"
+      }
+    },
+    {
+      "rule_id": "QR804",
+      "title": "Classical XML Signature method URI (SAML, XML-DSig)",
+      "message": "XML Signature method xmldsig-more#rsa-sha256: RSA signature (an XML Algorithm attribute)",
+      "algorithm": "RSA",
+      "params": "rsa-sha256",
+      "symbol": "xmldsig http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+      "role": "SIG",
+      "exposure": "FORGERY",
+      "status": "INFO",
+      "confidence": "HIGH",
+      "tier": "identifier",
+      "fix": {
+        "availability": "none-yet",
+        "target": "No post-quantum XML Signature method is standardised yet. Inventory the signing keys behind it (SAML IdP and SP metadata) so they can move when one is."
+      },
+      "location": {
+        "file": "deploy/saml-sp.xml",
+        "start_line": 8,
+        "start_col": 93,
+        "end_line": 8,
+        "snippet": "<alg:SigningMethod xmlns:alg=\"urn:oasis:names:tc:SAML:metadata:algsupport\" Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"/>"
+      },
+      "context": "prod",
+      "language": "xml",
+      "fingerprint": "967e1a1b37c949371898aa7e",
+      "identifier": {
+        "namespace": "xmldsig",
+        "value": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+        "name": "rsa-sha256",
+        "evidence": "attribute"
+      }
+    },
+    {
       "rule_id": "QR500",
       "title": "Go toolchain default offers hybrid ML-KEM",
       "message": "go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil; default overridden at internal/tlsconf/client.go:9",
@@ -572,6 +638,72 @@
       "context": "prod",
       "language": "typescript",
       "fingerprint": "3f6ef0a2b3f385f844b64ea2"
+    },
+    {
+      "rule_id": "QR805",
+      "title": "Classical COSE / WebAuthn algorithm identifier",
+      "message": "COSE alg -7 (ES256): ECDSA signature (an algorithm key)",
+      "algorithm": "ECDSA",
+      "params": "ES256",
+      "symbol": "cose -7",
+      "role": "SIG",
+      "exposure": "FORGERY",
+      "status": "INFO",
+      "confidence": "MEDIUM",
+      "tier": "identifier",
+      "fix": {
+        "availability": "library-upgrade",
+        "target": "Accept ML-DSA (COSE -48, -49, -50 per RFC 9964) as well once your authenticators and WebAuthn library support it, and keep the classical algorithms for existing credentials."
+      },
+      "location": {
+        "file": "web/src/server.ts",
+        "start_line": 12,
+        "start_col": 30,
+        "end_line": 12,
+        "snippet": "{ type: 'public-key', alg: -7 },"
+      },
+      "context": "prod",
+      "language": "typescript",
+      "fingerprint": "fe161de5087870be4a1eb675",
+      "identifier": {
+        "namespace": "cose",
+        "value": "-7",
+        "name": "ES256",
+        "evidence": "key"
+      }
+    },
+    {
+      "rule_id": "QR805",
+      "title": "Classical COSE / WebAuthn algorithm identifier",
+      "message": "COSE alg -257 (RS256): RSA signature (an algorithm key)",
+      "algorithm": "RSA",
+      "params": "RS256",
+      "symbol": "cose -257",
+      "role": "SIG",
+      "exposure": "FORGERY",
+      "status": "INFO",
+      "confidence": "MEDIUM",
+      "tier": "identifier",
+      "fix": {
+        "availability": "library-upgrade",
+        "target": "Accept ML-DSA (COSE -48, -49, -50 per RFC 9964) as well once your authenticators and WebAuthn library support it, and keep the classical algorithms for existing credentials."
+      },
+      "location": {
+        "file": "web/src/server.ts",
+        "start_line": 13,
+        "start_col": 30,
+        "end_line": 13,
+        "snippet": "{ type: 'public-key', alg: -257 },"
+      },
+      "context": "prod",
+      "language": "typescript",
+      "fingerprint": "d1126f5747f63d99defc9f6a",
+      "identifier": {
+        "namespace": "cose",
+        "value": "-257",
+        "name": "RS256",
+        "evidence": "key"
+      }
     }
   ],
   "dependencies": [
@@ -609,7 +741,7 @@
     }
   ],
   "stats": {
-    "files_seen": 14,
+    "files_seen": 15,
     "files_analysed": 10,
     "by_language": {
       "go": 7,

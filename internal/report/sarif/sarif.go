@@ -259,6 +259,11 @@ func Build(r *model.Result, rs *ruleset.Set, opts Options) *Log {
 		if f.Params != "" {
 			res.Properties["params"] = f.Params
 		}
+		if id := f.Identifier; id != nil {
+			res.Properties["identifier"] = id.Value
+			res.Properties["identifierNamespace"] = id.Namespace
+			res.Properties["identifierEvidence"] = id.Evidence
+		}
 		if f.Suppressed {
 			res.Suppressions = []Suppression{{Kind: "inSource", Justification: f.SuppressReason}}
 		}
