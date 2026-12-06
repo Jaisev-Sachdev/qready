@@ -159,6 +159,7 @@ type relatedMaterial struct {
 	Type                       string         `json:"type"`
 	AlgorithmRef               string         `json:"algorithmRef,omitempty"` // 1.6
 	Size                       int            `json:"size,omitempty"`
+	Format                     string         `json:"format,omitempty"`
 	RelatedCryptographicAssets []relatedAsset `json:"relatedCryptographicAssets,omitempty"` // 1.7
 }
 
@@ -253,7 +254,7 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 
 	// 1. Code, posture and lexical findings -> algorithm / certificate assets.
 	for _, f := range r.Findings {
-		if f.Suppressed || f.Tier == model.TierDependency || f.Tier == model.TierProbe {
+		if f.Suppressed || f.Tier == model.TierDependency || f.Tier == model.TierProbe || f.Tier == model.TierMaterial {
 			continue
 		}
 		if f.Algorithm == "" {
@@ -318,6 +319,8 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 	for i, p := range r.Probes {
 		probeAlgs[i] = b.preparePlaceholders(p)
 	}
+	// 3b. Keys, certificates and keystores parsed from repository files.
+	mats := b.prepareMaterial(r.Findings)
 
 	// Assign stable refs to algorithm assets.
 	keys := make([]string, 0, len(b.assets))
@@ -346,6 +349,13 @@ func Marshal(r *model.Result, specVersion string) ([]byte, error) {
 		components = append(components, pc...)
 		for range pc {
 			sources = append(sources, []model.Tier{model.TierProbe})
+		}
+	}
+	for _, m := range mats {
+		mc := b.renderMaterial(m)
+		components = append(components, mc...)
+		for range mc {
+			sources = append(sources, []model.Tier{model.TierMaterial})
 		}
 	}
 
@@ -522,7 +532,7 @@ func vcsURL(u string) string {
 }
 
 // Citation order and wording, one per detection method.
-var tierOrder = []model.Tier{model.TierAST, model.TierLexical, model.TierPosture, model.TierDependency, model.TierProbe}
+var tierOrder = []model.Tier{model.TierAST, model.TierLexical, model.TierPosture, model.TierMaterial, model.TierDependency, model.TierProbe}
 
 func tierNote(t model.Tier, libsAsOf string) string {
 	switch t {
@@ -540,6 +550,8 @@ func tierNote(t model.Tier, libsAsOf string) string {
 		return n + "."
 	case model.TierProbe:
 		return "Observed in a live TLS handshake with the endpoint."
+	case model.TierMaterial:
+		return "Parsed from a key, certificate or keystore file (or a PEM block or SSH key in source) in the repository; password-protected keystores are not opened and key material is never copied."
 	}
 	return "Reported by qready."
 }
@@ -1198,6 +1210,201 @@ func (b *builder) renderProbe(p model.ProbeResult, refs []probeRefs) []component
 		}
 	}
 	return out
+}
+
+// ---- keys, certificates and keystores in the repository ----
+
+type materialRefs struct {
+	f              model.Finding
+	keyAlg, sigAlg *algAsset
+	size           int
+}
+
+// materialLines lists every line a (possibly merged) material finding covers.
+func materialLines(f model.Finding) []int {
+	if len(f.Lines) > 0 {
+		return f.Lines
+	}
+	return []int{f.Loc.StartLine}
+}
+
+// materialKeySymbol names a key's role in its algorithm asset's evidence.
+func materialKeySymbol(kind string) string {
+	switch kind {
+	case "certificate":
+		return "certificate public key"
+	case "csr":
+		return "certificate request public key"
+	}
+	return strings.ReplaceAll(kind, "-", " ")
+}
+
+// prepareMaterial registers the algorithm assets that certificates and keys
+// reference, so refs are assigned in the same sorted pass as code assets.
+func (b *builder) prepareMaterial(fs []model.Finding) []materialRefs {
+	var out []materialRefs
+	for _, f := range fs {
+		if f.Suppressed || f.Tier != model.TierMaterial || f.Material == nil {
+			continue
+		}
+		m := materialRefs{f: f}
+		mi := f.Material
+		if f.Algorithm != "" && f.Algorithm != "unknown" {
+			ka := b.asset(f.Algorithm, f.Params)
+			ka.tiers[model.TierMaterial] = true
+			role := f.Role
+			if mi.Kind == "certificate" || mi.Kind == "csr" {
+				role = model.RoleCert
+			}
+			ka.roles[role] = true
+			ka.rules[f.RuleID] = true
+			ka.contexts[string(f.Context)] = true
+			if mi.PQ {
+				ka.statuses[model.StatusPQReady] = true
+			}
+			for _, ln := range materialLines(f) {
+				ka.addOcc(occurrence{Location: f.Loc.File, Line: ln, Symbol: materialKeySymbol(mi.Kind)})
+			}
+			m.keyAlg = ka
+			if n, err := strconv.Atoi(f.Params); err == nil {
+				m.size = n
+			}
+		}
+		if mi.SigAlg != "" {
+			sa := b.asset(mi.SigAlg, "")
+			sa.tiers[model.TierMaterial] = true
+			sa.roles[model.RoleSIG] = true
+			sa.rules[f.RuleID] = true
+			sa.contexts[string(f.Context)] = true
+			for _, ln := range materialLines(f) {
+				sa.addOcc(occurrence{Location: f.Loc.File, Line: ln, Symbol: "certificate signature"})
+			}
+			m.sigAlg = sa
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// renderMaterial renders one parsed item: a certificate (with its public
+// key), a public or private key, or an unopened keystore. Names, subjects
+// and dates only: key bytes never reach the CBOM.
+func (b *builder) renderMaterial(m materialRefs) []component {
+	f, mi := m.f, m.f.Material
+	where := f.Loc.File
+	slugW := slug(where)
+	if f.Loc.StartLine > 0 {
+		slugW += "/" + strconv.Itoa(f.Loc.StartLine)
+	}
+	// Identical items in one file (three Ed25519 keys in authorized_keys)
+	// were merged by deduplication: one component, one occurrence each.
+	ev := &evidence{}
+	for _, ln := range materialLines(f) {
+		o := occurrence{Location: f.Loc.File, Line: ln}
+		if ln == f.Loc.StartLine {
+			o.AdditionalContext = f.Loc.Snippet
+		}
+		ev.Occurrences = append(ev.Occurrences, o)
+	}
+	props := []property{{Name: "qready:rules", Value: f.RuleID}}
+	if m.keyAlg != nil {
+		if q := b.quantum(m.keyAlg); q != "" {
+			props = append(props, property{Name: "qready:quantum", Value: q})
+		}
+	}
+	if f.Context != "" {
+		props = append(props, property{Name: "qready:contexts", Value: string(f.Context)})
+	}
+	keyName := "unknown"
+	if m.keyAlg != nil {
+		keyName = assetName(f.Algorithm, f.Params)
+	}
+	keyMaterial := func(typ, format string) *relatedMaterial {
+		rm := &relatedMaterial{Type: typ, Size: m.size, Format: format}
+		if m.keyAlg != nil {
+			if b.ver == Spec16 {
+				rm.AlgorithmRef = m.keyAlg.ref
+			} else {
+				rm.RelatedCryptographicAssets = []relatedAsset{{Type: "algorithm", Ref: m.keyAlg.ref}}
+			}
+		}
+		return rm
+	}
+
+	switch mi.Kind {
+	case "certificate", "csr":
+		cp := &certificateProperties{
+			SubjectName:       mi.Subject,
+			IssuerName:        mi.Issuer,
+			NotValidBefore:    mi.NotBefore,
+			NotValidAfter:     mi.NotAfter,
+			CertificateFormat: "X.509",
+		}
+		name := firstNonEmpty(mi.Subject, "certificate in "+where)
+		if mi.Kind == "csr" {
+			cp.CertificateFormat = "PKCS#10"
+			name = "certificate request: " + firstNonEmpty(mi.Subject, where)
+		}
+		certRef := b.uniqueRef("crypto/certificate/" + slugW)
+		pkRef := b.uniqueRef("crypto/key/" + slugW)
+		pk := component{
+			Type:             "cryptographic-asset",
+			BOMRef:           pkRef,
+			Name:             "public key: " + keyName + " (" + firstNonEmpty(mi.Subject, where) + ")",
+			CryptoProperties: &cryptoProperties{AssetType: "related-crypto-material", RelatedCryptoMaterialProperties: keyMaterial("public-key", "")},
+			Evidence:         ev,
+			Properties:       props,
+		}
+		var sigRef string
+		if m.sigAlg != nil {
+			sigRef = m.sigAlg.ref
+		}
+		if b.ver == Spec16 {
+			cp.SignatureAlgorithmRef, cp.SubjectPublicKeyRef = sigRef, pkRef
+		} else {
+			if sigRef != "" {
+				cp.RelatedCryptographicAssets = append(cp.RelatedCryptographicAssets, relatedAsset{Type: "algorithm", Ref: sigRef})
+			}
+			cp.RelatedCryptographicAssets = append(cp.RelatedCryptographicAssets, relatedAsset{Type: "publicKey", Ref: pkRef})
+		}
+		cprops := append(append([]property{}, props...),
+			property{Name: "qready:is_ca", Value: strconv.FormatBool(mi.IsCA)},
+			property{Name: "qready:self_signed", Value: strconv.FormatBool(mi.SelfSigned)},
+			property{Name: "qready:encoding", Value: mi.Format})
+		cert := component{
+			Type:             "cryptographic-asset",
+			BOMRef:           certRef,
+			Name:             name,
+			CryptoProperties: &cryptoProperties{AssetType: "certificate", CertificateProperties: cp},
+			Evidence:         ev,
+			Properties:       cprops,
+		}
+		return []component{cert, pk}
+	case "keystore":
+		rm := &relatedMaterial{Type: "other", Format: mi.Format}
+		return []component{{
+			Type:             "cryptographic-asset",
+			BOMRef:           b.uniqueRef("crypto/keystore/" + slugW),
+			Name:             "keystore: " + mi.Format + " (" + where + ")",
+			CryptoProperties: &cryptoProperties{AssetType: "related-crypto-material", RelatedCryptoMaterialProperties: rm},
+			Evidence:         ev,
+			Properties:       append(props, property{Name: "qready:inspected", Value: "false"}),
+		}}
+	}
+	// public-key, private-key
+	label := strings.ReplaceAll(mi.Kind, "-", " ")
+	c := component{
+		Type:             "cryptographic-asset",
+		BOMRef:           b.uniqueRef("crypto/key/" + slugW),
+		Name:             label + ": " + keyName + " (" + where + ")",
+		CryptoProperties: &cryptoProperties{AssetType: "related-crypto-material", RelatedCryptoMaterialProperties: keyMaterial(mi.Kind, mi.Format)},
+		Evidence:         ev,
+		Properties:       props,
+	}
+	if mi.Kind == "private-key" {
+		c.Properties = append(c.Properties, property{Name: "qready:passphrase_protected", Value: strconv.FormatBool(mi.Encrypted)})
+	}
+	return []component{c}
 }
 
 // ---- libraries ----

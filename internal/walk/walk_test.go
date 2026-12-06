@@ -223,3 +223,27 @@ func TestSymlinkedGitignoreNotFollowed(t *testing.T) {
 		t.Errorf("a symlinked .gitignore must not be honoured; files = %v", res.Files)
 	}
 }
+
+func TestWalkMaterialFiles(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "certs/server.crt", "x\n")
+	write(t, root, "deploy/id_ed25519.pub", "x\n")
+	write(t, root, "conf/truststore.jks", "x\n")
+	write(t, root, "notes.txt", "x\n")
+	res, err := Walk(root, Options{MaxFileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Kind{}
+	for _, f := range res.Files {
+		got[f.Rel] = f.Kind
+	}
+	for _, rel := range []string{"certs/server.crt", "deploy/id_ed25519.pub", "conf/truststore.jks"} {
+		if got[rel] != KindMaterial {
+			t.Errorf("%s: kind %q, want %q", rel, got[rel], KindMaterial)
+		}
+	}
+	if _, ok := got["notes.txt"]; ok {
+		t.Error("notes.txt should not be analysed")
+	}
+}

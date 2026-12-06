@@ -113,9 +113,13 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	fmt.Fprintln(b)
 
 	vis := r.Visible()
-	var kex, sig, dep []model.Finding
+	var kex, sig, dep, mat []model.Finding
 	infoHidden := 0
 	for _, f := range vis {
+		if f.Tier == model.TierMaterial {
+			mat = append(mat, f)
+			continue
+		}
 		if isInfo(f) && !o.Verbose {
 			infoHidden++
 			continue
@@ -162,6 +166,9 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	section("SIGNATURES (forgery, before CRQC)", &r.Score.SIG, sig)
 	if len(dep) > 0 {
 		section("DEPENDENCIES", nil, dep)
+	}
+	if len(mat) > 0 {
+		writeMaterial(b, p, mat, o.MaxPerGroup)
 	}
 	for _, pr := range r.Probes {
 		writeProbe(b, p, pr)
@@ -278,6 +285,63 @@ func writeFinding(b *strings.Builder, p painter, f model.Finding) {
 	if f.Status == model.StatusVulnerable && f.Fix.Target != "" {
 		fmt.Fprintf(b, "          %s\n", p.dim(safe(f.Fix.Target)))
 	}
+}
+
+// materialKinds orders and names the kinds in the inventory summary.
+var materialKinds = []struct{ kind, one, many string }{
+	{"certificate", "certificate", "certificates"},
+	{"csr", "certificate request", "certificate requests"},
+	{"public-key", "public key", "public keys"},
+	{"private-key", "private key", "private keys"},
+	{"keystore", "keystore", "keystores"},
+}
+
+// writeMaterial lists keys, certificates and keystores found in the
+// repository. They are inventory: never scored, so no verdict and no ✗.
+func writeMaterial(b *strings.Builder, p painter, fs []model.Finding, maxN int) {
+	count := map[string]int{}
+	for _, f := range fs {
+		if f.Material != nil {
+			count[f.Material.Kind]++
+		}
+	}
+	var parts []string
+	for _, k := range materialKinds {
+		switch n := count[k.kind]; {
+		case n == 1:
+			parts = append(parts, "1 "+k.one)
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", n, k.many))
+		}
+	}
+	title := "KEYS AND CERTIFICATES"
+	fmt.Fprintf(b, "%s%s %s\n", p.bold(title), strings.Repeat(" ", 42-len(title)), p.dim(strings.Join(parts, ", ")+" · inventory, not scored"))
+	shown := fs
+	if len(shown) > maxN {
+		shown = shown[:maxN]
+	}
+	for _, f := range shown {
+		locs := safe(f.Loc.File)
+		if f.Loc.StartLine > 0 {
+			locs = fmt.Sprintf("%s:%d", locs, f.Loc.StartLine)
+		}
+		if n := len(f.Lines); n > 1 {
+			locs += fmt.Sprintf(" (+%d)", n-1)
+		}
+		mark := " "
+		switch {
+		case f.Material != nil && f.Material.PQ:
+			mark = p.green("✓")
+		case f.Material != nil && f.Material.Kind == "private-key":
+			mark = p.yellow("!")
+		}
+		fmt.Fprintf(b, "%s %s  %s\n", mark, p.dim(locs), safe(f.Loc.Snippet))
+		fmt.Fprintf(b, "        ↳ %s   %s\n", safe(f.Title), p.dim(f.RuleID))
+	}
+	if len(fs) > len(shown) {
+		fmt.Fprintf(b, p.dim("  … and %d more (see --format json or cbom)\n"), len(fs)-len(shown))
+	}
+	fmt.Fprintln(b)
 }
 
 func writeProbe(b *strings.Builder, p painter, pr model.ProbeResult) {

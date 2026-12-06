@@ -1082,6 +1082,190 @@
                   "positive"
                 ]
               }
+            },
+            {
+              "id": "QR700",
+              "name": "CertificateClassical",
+              "shortDescription": {
+                "text": "Certificate with a classical key"
+              },
+              "fullDescription": {
+                "text": "An X.509 certificate or certificate request in the repository\ncarries an RSA, ECDSA, EdDSA or DSA key. The key\nalgorithm and size, the signature algorithm, the subject and the\nvalidity come from parsing the file; nothing is fetched or verified.\nListed for the inventory (CBOM), not penalised. Certificates in test\nand example paths are hidden unless --include-tests is set."
+              },
+              "help": {
+                "text": "An X.509 certificate or certificate request in the repository\ncarries an RSA, ECDSA, EdDSA or DSA key. The key\nalgorithm and size, the signature algorithm, the subject and the\nvalidity come from parsing the file; nothing is fetched or verified.\nListed for the inventory (CBOM), not penalised. Certificates in test\nand example paths are hidden unless --include-tests is set.\n\nFix: Plan to re-issue with ML-DSA where every relying party accepts it (private PKI first; the WebPKI cannot yet). A certificate valid past 2030 outlives NIST's deprecation date for RSA and ECDSA.",
+                "markdown": "An X.509 certificate or certificate request in the repository\ncarries an RSA, ECDSA, EdDSA or DSA key. The key\nalgorithm and size, the signature algorithm, the subject and the\nvalidity come from parsing the file; nothing is fetched or verified.\nListed for the inventory (CBOM), not penalised. Certificates in test\nand example paths are hidden unless --include-tests is set.\n\n**Fix:** Plan to re-issue with ML-DSA where every relying party accepts it (private PKI first; the WebPKI cannot yet). A certificate valid past 2030 outlives NIST's deprecation date for RSA and ECDSA.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr700",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "inventory",
+                  "x509",
+                  "material"
+                ]
+              }
+            },
+            {
+              "id": "QR701",
+              "name": "PublicKeyClassical",
+              "shortDescription": {
+                "text": "Classical public key (RSA / EC / EdDSA / DSA)"
+              },
+              "fullDescription": {
+                "text": "A PEM, DER or OpenSSH public key in the repository uses a classical\nalgorithm (an OpenSSH certificate is listed as its key). Committed\npublic keys are usually trust anchors: release signing keys, SSH\nauthorized_keys, JWT verification keys. Listed for the inventory\n(CBOM), not penalised."
+              },
+              "help": {
+                "text": "A PEM, DER or OpenSSH public key in the repository uses a classical\nalgorithm (an OpenSSH certificate is listed as its key). Committed\npublic keys are usually trust anchors: release signing keys, SSH\nauthorized_keys, JWT verification keys. Listed for the inventory\n(CBOM), not penalised.\n\nFix: Inventory item: find what trusts this key (signature verification, SSH authorisation, token verification) and plan its ML-DSA replacement.",
+                "markdown": "A PEM, DER or OpenSSH public key in the repository uses a classical\nalgorithm (an OpenSSH certificate is listed as its key). Committed\npublic keys are usually trust anchors: release signing keys, SSH\nauthorized_keys, JWT verification keys. Listed for the inventory\n(CBOM), not penalised.\n\n**Fix:** Inventory item: find what trusts this key (signature verification, SSH authorisation, token verification) and plan its ML-DSA replacement.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr701",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "inventory",
+                  "material"
+                ]
+              }
+            },
+            {
+              "id": "QR702",
+              "name": "KexKeyClassical",
+              "shortDescription": {
+                "text": "Classical key-agreement key (X25519 / X448 / DH)"
+              },
+              "fullDescription": {
+                "text": "A public key in the repository can only be used for key agreement.\nTraffic protected with it can be recorded now and decrypted later.\nListed for the inventory (CBOM), not penalised: the code that uses\nthe key is reported by its own rules."
+              },
+              "help": {
+                "text": "A public key in the repository can only be used for key agreement.\nTraffic protected with it can be recorded now and decrypted later.\nListed for the inventory (CBOM), not penalised: the code that uses\nthe key is reported by its own rules.\n\nFix: Where the protocol allows, pair this key agreement with ML-KEM in a hybrid (X25519MLKEM768 for TLS, X-Wing for HPKE).",
+                "markdown": "A public key in the repository can only be used for key agreement.\nTraffic protected with it can be recorded now and decrypted later.\nListed for the inventory (CBOM), not penalised: the code that uses\nthe key is reported by its own rules.\n\n**Fix:** Where the protocol allows, pair this key agreement with ML-KEM in a hybrid (X25519MLKEM768 for TLS, X-Wing for HPKE).\n\n**References:**\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr702",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "inventory",
+                  "hndl",
+                  "material"
+                ]
+              }
+            },
+            {
+              "id": "QR703",
+              "name": "PrivateKeyCommitted",
+              "shortDescription": {
+                "text": "Private key in the repository"
+              },
+              "fullDescription": {
+                "text": "A private key is committed. qready reads only its type, from the PEM\nheader, the PKCS#8 algorithm identifier or the unencrypted public half\nof an OpenSSH key, and never prints key material. Test keys are common\nand are hidden unless --include-tests is set. Listed for the inventory\n(CBOM), not penalised; a committed private key is a secrets problem\nfirst and a post-quantum problem second."
+              },
+              "help": {
+                "text": "A private key is committed. qready reads only its type, from the PEM\nheader, the PKCS#8 algorithm identifier or the unencrypted public half\nof an OpenSSH key, and never prints key material. Test keys are common\nand are hidden unless --include-tests is set. Listed for the inventory\n(CBOM), not penalised; a committed private key is a secrets problem\nfirst and a post-quantum problem second.\n\nFix: Remove the key from the repository and rotate it if it was ever used for real; when re-issuing, pick ML-DSA or ML-KEM where the consumer supports it.",
+                "markdown": "A private key is committed. qready reads only its type, from the PEM\nheader, the PKCS#8 algorithm identifier or the unencrypted public half\nof an OpenSSH key, and never prints key material. Test keys are common\nand are hidden unless --include-tests is set. Listed for the inventory\n(CBOM), not penalised; a committed private key is a secrets problem\nfirst and a post-quantum problem second.\n\n**Fix:** Remove the key from the repository and rotate it if it was ever used for real; when re-issuing, pick ML-DSA or ML-KEM where the consumer supports it.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr703",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "inventory",
+                  "secret",
+                  "material"
+                ]
+              }
+            },
+            {
+              "id": "QR704",
+              "name": "Keystore",
+              "shortDescription": {
+                "text": "Keystore (JKS / JCEKS / PKCS#12), contents not inspected"
+              },
+              "fullDescription": {
+                "text": "A Java keystore, JCEKS keystore or PKCS#12 file, recognised by its\nmagic bytes (PKCS#12 only under a keystore extension: .p12, .pfx,\n.jks, .keystore, .truststore, .jceks). qready never opens it, because\nthat needs its password, so its keys are not in the inventory."
+              },
+              "help": {
+                "text": "A Java keystore, JCEKS keystore or PKCS#12 file, recognised by its\nmagic bytes (PKCS#12 only under a keystore extension: .p12, .pfx,\n.jks, .keystore, .truststore, .jceks). qready never opens it, because\nthat needs its password, so its keys are not in the inventory.\n\nFix: List its entries with keytool -list or openssl pkcs12 -info (this needs the password) and plan replacements for classical keys.",
+                "markdown": "A Java keystore, JCEKS keystore or PKCS#12 file, recognised by its\nmagic bytes (PKCS#12 only under a keystore extension: .p12, .pfx,\n.jks, .keystore, .truststore, .jceks). qready never opens it, because\nthat needs its password, so its keys are not in the inventory.\n\n**Fix:** List its entries with keytool -list or openssl pkcs12 -info (this needs the password) and plan replacements for classical keys.\n\n**References:**\n- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr704",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "inventory",
+                  "material"
+                ]
+              }
+            },
+            {
+              "id": "QR705",
+              "name": "PqMaterial",
+              "shortDescription": {
+                "text": "Post-quantum certificate or key (ML-DSA / SLH-DSA / ML-KEM)"
+              },
+              "fullDescription": {
+                "text": "A certificate or public key in the repository uses ML-DSA (FIPS 204),\nSLH-DSA (FIPS 205) or ML-KEM (FIPS 203). Listed for the inventory\n(CBOM). Scoring v1 credits post-quantum use found in code, endpoints\nand runtime defaults, so this does not change the score."
+              },
+              "help": {
+                "text": "A certificate or public key in the repository uses ML-DSA (FIPS 204),\nSLH-DSA (FIPS 205) or ML-KEM (FIPS 203). Listed for the inventory\n(CBOM). Scoring v1 credits post-quantum use found in code, endpoints\nand runtime defaults, so this does not change the score.",
+                "markdown": "A certificate or public key in the repository uses ML-DSA (FIPS 204),\nSLH-DSA (FIPS 205) or ML-KEM (FIPS 203). Listed for the inventory\n(CBOM). Scoring v1 credits post-quantum use found in code, endpoints\nand runtime defaults, so this does not change the score.\n\n**References:**\n- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr705",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "positive",
+                  "inventory",
+                  "material"
+                ]
+              }
             }
           ]
         }

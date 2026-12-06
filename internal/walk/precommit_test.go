@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Jaisev-Sachdev/qready/internal/material"
 )
 
 // The pre-commit hook runs only when a file matching its `files` pattern
@@ -37,10 +39,13 @@ func TestPreCommitHookCoversScannedFiles(t *testing.T) {
 		want = append(want, "svc/"+name)
 	}
 	want = append(want, "requirements-dev.txt", "runtimeClasspath.lockfile",
-		"Dockerfile", "deploy/Dockerfile.prod", "Containerfile", "app.dockerfile", ".qready.yml")
+		"Dockerfile", "deploy/Dockerfile.prod", "Containerfile", "app.dockerfile", ".qready.yml",
+		"certs/server.crt", "certs/root.PEM", "ca.cer", "a.cert", "b.der", "deploy/id_ed25519.pub", "tls.key", "req.csr",
+		"client.p12", "client.pfx", "conf/trust.jks", "a.jceks", "app.keystore", "app.truststore",
+		"home/.ssh/id_rsa", "id_ecdsa_sk", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".ssh/known_hosts")
 	for _, name := range want {
 		base := path.Base(name)
-		if _, src := sourceExt[path.Ext(base)]; !src && !IsManifest(base) && !IsDockerfile(base) && base != ".qready.yml" {
+		if _, src := sourceExt[path.Ext(base)]; !src && !IsManifest(base) && !IsDockerfile(base) && !material.IsCandidate(base) && base != ".qready.yml" {
 			t.Fatalf("test list is wrong: qready does not read %s", name)
 		}
 		if !re.MatchString(name) {

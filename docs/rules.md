@@ -527,3 +527,106 @@ from 9.0).
 **References:**
 - OpenSSH post-quantum page. https://www.openssh.org/pq.html
 
+## qr700
+
+**QR700: Certificate with a classical key** (`certificate-classical`)
+
+- Role: CERT · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+An X.509 certificate or certificate request in the repository
+carries an RSA, ECDSA, EdDSA or DSA key. The key
+algorithm and size, the signature algorithm, the subject and the
+validity come from parsing the file; nothing is fetched or verified.
+Listed for the inventory (CBOM), not penalised. Certificates in test
+and example paths are hidden unless --include-tests is set.
+
+**Fix:** Plan to re-issue with ML-DSA where every relying party accepts it (private PKI first; the WebPKI cannot yet). A certificate valid past 2030 outlives NIST's deprecation date for RSA and ECDSA.
+
+**References:**
+- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final
+- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final
+
+## qr701
+
+**QR701: Classical public key (RSA / EC / EdDSA / DSA)** (`public-key-classical`)
+
+- Role: IDENTITY · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A PEM, DER or OpenSSH public key in the repository uses a classical
+algorithm (an OpenSSH certificate is listed as its key). Committed
+public keys are usually trust anchors: release signing keys, SSH
+authorized_keys, JWT verification keys. Listed for the inventory
+(CBOM), not penalised.
+
+**Fix:** Inventory item: find what trusts this key (signature verification, SSH authorisation, token verification) and plan its ML-DSA replacement.
+
+**References:**
+- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final
+- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final
+
+## qr702
+
+**QR702: Classical key-agreement key (X25519 / X448 / DH)** (`kex-key-classical`)
+
+- Role: KEX · Exposure: HNDL · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A public key in the repository can only be used for key agreement.
+Traffic protected with it can be recorded now and decrypted later.
+Listed for the inventory (CBOM), not penalised: the code that uses
+the key is reported by its own rules.
+
+**Fix:** Where the protocol allows, pair this key agreement with ML-KEM in a hybrid (X25519MLKEM768 for TLS, X-Wing for HPKE).
+
+**References:**
+- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
+- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final
+
+## qr703
+
+**QR703: Private key in the repository** (`private-key-committed`)
+
+- Role: IDENTITY · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A private key is committed. qready reads only its type, from the PEM
+header, the PKCS#8 algorithm identifier or the unencrypted public half
+of an OpenSSH key, and never prints key material. Test keys are common
+and are hidden unless --include-tests is set. Listed for the inventory
+(CBOM), not penalised; a committed private key is a secrets problem
+first and a post-quantum problem second.
+
+**Fix:** Remove the key from the repository and rotate it if it was ever used for real; when re-issuing, pick ML-DSA or ML-KEM where the consumer supports it.
+
+**References:**
+- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final
+
+## qr704
+
+**QR704: Keystore (JKS / JCEKS / PKCS#12), contents not inspected** (`keystore`)
+
+- Role: IDENTITY · Exposure: NONE · Status: INFO · Penalty class: none · Fix availability: library-upgrade
+
+A Java keystore, JCEKS keystore or PKCS#12 file, recognised by its
+magic bytes (PKCS#12 only under a keystore extension: .p12, .pfx,
+.jks, .keystore, .truststore, .jceks). qready never opens it, because
+that needs its password, so its keys are not in the inventory.
+
+**Fix:** List its entries with keytool -list or openssl pkcs12 -info (this needs the password) and plan replacements for classical keys.
+
+**References:**
+- NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final
+
+## qr705
+
+**QR705: Post-quantum certificate or key (ML-DSA / SLH-DSA / ML-KEM)** (`pq-material`)
+
+- Role: IDENTITY · Exposure: NONE · Status: INFO · Penalty class: none · Fix availability: now
+
+A certificate or public key in the repository uses ML-DSA (FIPS 204),
+SLH-DSA (FIPS 205) or ML-KEM (FIPS 203). Listed for the inventory
+(CBOM). Scoring v1 credits post-quantum use found in code, endpoints
+and runtime defaults, so this does not change the score.
+
+**References:**
+- FIPS 204 ML-DSA (final 2024-08-13). https://csrc.nist.gov/pubs/fips/204/final
+- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
+

@@ -58,7 +58,7 @@ type Item struct {
 // inspected separately (PEM blocks in raw strings).
 func IsCandidate(base string) bool {
 	b := strings.ToLower(base)
-	if sshKeyName.MatchString(b) || b == "authorized_keys" || b == "authorized_keys2" {
+	if sshKeyName.MatchString(b) || b == "authorized_keys" || b == "authorized_keys2" || b == "known_hosts" {
 		return true
 	}
 	return materialExt[path.Ext(b)]

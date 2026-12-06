@@ -4,6 +4,14 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+
+- An inventory of the keys, certificates and keystores committed to the repository (QR700 to QR705). qready reads X.509 certificates, certificate requests, and PEM, DER and OpenSSH public keys, giving the algorithm, key size, signature algorithm, subject, issuer and validity. It reads them from key and certificate files and from PEM blocks and SSH public keys in source. ML-DSA, SLH-DSA and ML-KEM keys are recognised by OID. Private keys give their type only, and their bytes are never printed. JKS, JCEKS and PKCS#12 keystores are recognised by their magic bytes and never opened. Certificates valid past 2030 are flagged as outliving NIST IR 8547's deprecation date. The inventory has its own section in text output and appears in JSON, HTML and SARIF (as notes). In the CBOM it becomes certificate and related-crypto-material components linked to their algorithm assets, valid against CycloneDX 1.6 and 1.7. It is not scored: scores and verdicts are unchanged.
+
+### Changed
+
+- The pre-commit hook also runs when a key, certificate, keystore or SSH key file changes.
+
 ## [0.2.0] - 2026-12-06
 
 Policy profiles, a self-describing CBOM, an SSH probe, runtime-aware Dockerfile posture, measured accuracy on BF-CBOM, and GitLab, pre-commit, container and agent integrations. Scoring stays at v1, so scores compare with v0.1.0.

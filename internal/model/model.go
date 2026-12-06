@@ -122,6 +122,9 @@ const (
 	TierDependency Tier = "dependency"
 	TierPosture    Tier = "posture"
 	TierProbe      Tier = "probe"
+	// TierMaterial is a key, certificate or keystore parsed from a file in
+	// the repository (or a PEM block or SSH key inside a source file).
+	TierMaterial Tier = "material"
 )
 
 // Penalty classes (scoring v1). Empty class means "never penalised".
@@ -196,6 +199,26 @@ type Finding struct {
 
 	// Baseline is "new" or "existing" when --baseline is used.
 	Baseline string `json:"baseline,omitempty"`
+
+	// Material describes the key, certificate or keystore behind a
+	// TierMaterial finding. It never holds key bytes.
+	Material *MaterialInfo `json:"material,omitempty"`
+}
+
+// MaterialInfo is what qready could read about a piece of key material
+// without its password: never the key itself.
+type MaterialInfo struct {
+	Kind       string `json:"kind"`             // certificate | csr | public-key | private-key | keystore
+	Format     string `json:"format,omitempty"` // PEM, DER, OpenSSH, JKS, JCEKS, PKCS12
+	SigAlg     string `json:"signature_algorithm,omitempty"`
+	Subject    string `json:"subject,omitempty"`
+	Issuer     string `json:"issuer,omitempty"`
+	NotBefore  string `json:"not_before,omitempty"` // RFC 3339, UTC
+	NotAfter   string `json:"not_after,omitempty"`  // RFC 3339, UTC
+	IsCA       bool   `json:"is_ca,omitempty"`
+	SelfSigned bool   `json:"self_signed,omitempty"`
+	Encrypted  bool   `json:"encrypted,omitempty"` // passphrase-protected key or keystore
+	PQ         bool   `json:"pq,omitempty"`        // ML-DSA, SLH-DSA or ML-KEM key
 }
 
 // ComputeFingerprint returns a stable hash that survives line moves: it is

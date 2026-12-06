@@ -2,6 +2,14 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-06: Keys, certificates and keystores are inventory, not scored
+
+**Decision.** B1 reads certificates, certificate requests, public and private keys and keystores committed to the repository, as files and as PEM blocks or SSH keys inside source. They are reported under QR700 to QR705 with status INFO and no penalty class. They appear in their own text section, in the JSON and HTML reports and as CycloneDX certificate and related-crypto-material components, and they change neither the score nor a verdict. A post-quantum certificate earns no credit either.
+
+**Why.** A committed RSA certificate says nothing about whether the deployed service is exposed: the question is what trusts it, and a scan cannot see that. Penalising it would also move every v1 score, and scoring v1 is frozen. The inventory is what CBOM consumers asked for. Private keys are read for their type only, through the PEM header, the PKCS#8 algorithm identifier or the unencrypted public half of an OpenSSH key, and keystores are never opened.
+
+**Revisit if** a scoring v2 is cut. A classical CA certificate valid past 2030 in production paths is the first candidate for a penalty class.
+
 ## 2026-12-06: Plan A stands after the head-to-head
 
 **Decision.** Stay on plan A: qready stays its own scanner, and its posture and probe work is not moved into CBOMkit (plan B). Next comes B1, an inventory of certificates, keys and keystores. After that comes an inventory of algorithm identifiers.
