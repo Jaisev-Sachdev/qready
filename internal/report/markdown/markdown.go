@@ -41,6 +41,25 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	}{{"Recorded traffic (key exchange)", s.KEX}, {"Signatures", s.SIG}, {"Visibility", s.Visibility}} {
 		fmt.Fprintf(&b, "| %s | %s %s | %s |\n", v.name, icon[v.v.Level], cell(v.v.State), cell(v.v.Reason))
 	}
+	if pr := r.Profile; pr != nil {
+		fmt.Fprintf(&b, "\n**Profile: %s** (`%s`, score unchanged)\n\n| | Verdict | Due | Why |\n|---|---|---|---|\n", cell(pr.Title), cell(pr.ID))
+		for _, v := range []struct {
+			name string
+			v    model.ProfileVerdict
+		}{{"Key exchange", pr.KEX}, {"Signatures", pr.SIG}} {
+			fmt.Fprintf(&b, "| %s | %s %s | %s | %s |\n", v.name, icon[v.v.Level], cell(v.v.State), cell(v.v.Due), cell(v.v.Reason))
+		}
+		for i, a := range pr.Advisories {
+			if i == 0 {
+				b.WriteString("\n")
+			}
+			if i == o.MaxRows {
+				fmt.Fprintf(&b, "- …and %d more advisories.\n", len(pr.Advisories)-o.MaxRows)
+				break
+			}
+			fmt.Fprintf(&b, "- %s advisory: %s (`%s`)\n", cell(a.Kind), cell(a.Message), cell(a.Location))
+		}
+	}
 
 	var act []model.Finding
 	newCount, hasBaseline := 0, false

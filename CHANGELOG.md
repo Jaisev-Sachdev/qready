@@ -13,10 +13,12 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Base images: Ubuntu 26.10 (OpenSSL 4.0) and Alpine 3.24 and 3.25.
 - OpenSSF Scorecard workflow and README badge.
 - Self-describing CBOM. Metadata properties now carry the key-exchange, signature and visibility verdicts, files seen and analysed per tier and per language, uncovered and skipped files, suppressed findings, `libs_as_of`, and the qready build commit. The scanned repository's URL becomes a `vcs` external reference. In CycloneDX 1.7, `citations` attribute every component, the dependency graph and the metadata to the detection method behind them. 1.7 output also names the FrodoKEM, HQC, Classic McEliece and Falcon families.
+- Policy profiles: `scan --profile us-federal|nist-ir8547|cnsa2|eu|ncsc|asd` (Action input `profile`) and `qready profiles`. A profile leaves the score alone. It adds key-exchange and signature verdicts dated with the policy's deadlines, plus advisories for PQ uses that fall short of it, such as an ML-KEM or ML-DSA parameter set below the one it specifies, a classical curve it does not list in a hybrid, or a non-NIST KEM. It also redraws the HTML timeline with the policy's milestones. Results appear in text, JSON (`profile`), markdown, HTML and CBOM metadata. Every date cites its primary source in `rules/profiles.yaml` and [docs/profiles.md](docs/profiles.md).
 - `SOURCE_DATE_EPOCH` sets the scan timestamp, so repeated scans give byte-identical SARIF and CBOM output. The JSON report gains `stats.language_tier` and `tool.commit`.
 
 ### Changed
 
+- The HTML timeline's EO 14412 and CNSSP 15 footnotes now cite the primary texts (the executive order and NSA's CNSA 2.0 FAQ v2.2) instead of secondary summaries. The NIST IR 8547 footnote now says it covers every quantum-vulnerable algorithm whatever the key size.
 - The README's Action example pins the action and `actions/checkout` to full commit SHAs. Dependabot also updates `action/action.yml`.
 
 ### Fixed

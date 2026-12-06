@@ -215,3 +215,26 @@ func TestFamily17PQ(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileProperties(t *testing.T) {
+	r := fixtureResult()
+	r.Profile = &model.ProfileResult{ID: "cnsa2", AsOf: "2026-12-06",
+		KEX:        model.ProfileVerdict{State: "migrate", Due: "2031-12-31"},
+		SIG:        model.ProfileVerdict{State: "not observed"},
+		Advisories: []model.ProfileAdvisory{{Kind: "parameter-set"}, {Kind: "classical-curve"}}}
+	got := metaProps(t, generic(t, r, Spec17))
+	for k, v := range map[string]string{
+		"qready:profile": "cnsa2", "qready:profile:as_of": "2026-12-06", "qready:profile:kex": "migrate",
+		"qready:profile:kex_due": "2031-12-31", "qready:profile:signatures": "not observed", "qready:profile:advisories": "2",
+	} {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	if _, ok := got["qready:profile:signatures_due"]; ok {
+		t.Error("no due date, no _due property")
+	}
+	if _, ok := metaProps(t, generic(t, fixtureResult(), Spec17))["qready:profile"]; ok {
+		t.Error("no profile, no profile properties")
+	}
+}

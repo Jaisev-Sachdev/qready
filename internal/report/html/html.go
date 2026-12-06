@@ -91,6 +91,7 @@ type view struct {
 	Score                 int
 	ScoringVersion        string
 	Tiles                 []tile
+	Profile               *profileView
 	Timeline              []tlItem
 	Footnotes             []footnote
 	WorstNote             string
@@ -159,7 +160,12 @@ func build(r *model.Result) view {
 	sortFindings(visible)
 	v.Groups = groups(visible)
 	v.HiddenNote = hiddenNote(hidden, suppressed)
-	v.Timeline, v.Footnotes, v.WorstNote = timeline(visible)
+	if r.Profile != nil {
+		v.Profile = profileTiles(r.Profile)
+		v.Timeline, v.Footnotes, v.WorstNote = profileTimeline(r.Profile, visible)
+	} else {
+		v.Timeline, v.Footnotes, v.WorstNote = timeline(visible)
+	}
 	v.Deps = deps(r)
 	for _, p := range r.Probes {
 		v.Probes = append(v.Probes, probe(p))
@@ -355,24 +361,30 @@ func statusLabel(f model.Finding) string {
 	return "classical"
 }
 
-// timeline returns the deadline strip, its footnotes and a note on the
-// marked worst finding.
-func timeline(fs []model.Finding) ([]tlItem, []footnote, string) {
-	notes := []footnote{
-		{1, "NIST IR 8547 (final, Oct 2026): RSA and ECDSA (>=112-bit) deprecated after 2030, disallowed after 2035. csrc.nist.gov/pubs/ir/8547/final"},
-		{2, "EO 14412 and OMB M-26-15: high-value/high-impact federal systems adopt PQC for key establishment by 2030-12-31 and for signatures by 2031-12-31 (as summarised by pqchandbook.com; secondary source)."},
-		{3, "NSA CNSA 2.0 advisory: software/firmware signing and VPNs by 2030; web browsers/servers, cloud services and OSes exclusively CNSA 2.0 by 2033. media.defense.gov (CSA_CNSA_2.0_ALGORITHMS.PDF)"},
-		{4, "CNSSP 15 (via NSA CNSA 2.0 FAQ v2.2): CNSA 2.0 required in new NSS acquisitions from 2027-01-01, mandated by 2031-12-31 (as compiled by qdaycountdown.com; secondary source)."},
+type profileView struct {
+	ID, Title  string
+	Tiles      []tile
+	Advisories []model.ProfileAdvisory
+}
+
+func profileTiles(pr *model.ProfileResult) *profileView {
+	pv := &profileView{ID: pr.ID, Title: pr.Title, Advisories: pr.Advisories}
+	for _, s := range []struct {
+		name string
+		v    model.ProfileVerdict
+	}{{"Key exchange", pr.KEX}, {"Signatures", pr.SIG}} {
+		state := s.v.State
+		if s.v.Due != "" && state != "meets" && state != "not observed" {
+			state += " by " + s.v.Due
+		}
+		pv.Tiles = append(pv.Tiles, mkTile(s.name, model.Verdict{State: state, Reason: s.v.Reason, Level: s.v.Level}))
 	}
-	items := []tlItem{
-		{When: "Now", Label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists"},
-		{When: "2027-01-01", Label: "CNSA 2.0 required in new national-security-system acquisitions", Notes: []int{4}},
-		{When: "2030", Label: "NIST deprecates RSA/ECDSA; 2030-12-31 federal PQC key-establishment deadline", Notes: []int{1, 2}},
-		{When: "2031-12-31", Label: "Federal PQC signatures deadline; CNSSP 15 mandates CNSA 2.0", Notes: []int{2, 4}},
-		{When: "2033", Label: "CNSA 2.0 exclusive for web browsers/servers, cloud and operating systems", Notes: []int{3}},
-		{When: "2035", Label: "NIST disallows RSA/ECDSA", Notes: []int{1}},
-	}
-	var hndl, sig *model.Finding
+	return pv
+}
+
+// worstFindings picks the first classical recorded-traffic finding and the
+// first classical signing finding, which the timeline marks.
+func worstFindings(fs []model.Finding) (hndl, sig *model.Finding) {
 	for i := range fs {
 		f := &fs[i]
 		if f.Status != model.StatusVulnerable && f.Status != model.StatusPrestandard {
@@ -385,22 +397,86 @@ func timeline(fs []model.Finding) ([]tlItem, []footnote, string) {
 			sig = f
 		}
 	}
-	at := func(f *model.Finding) string {
-		s := f.Loc.File
-		if f.Loc.StartLine > 0 {
-			s += ":" + strconv.Itoa(f.Loc.StartLine)
+	return hndl, sig
+}
+
+func findingAt(f *model.Finding) string {
+	s := f.Loc.File
+	if f.Loc.StartLine > 0 {
+		s += ":" + strconv.Itoa(f.Loc.StartLine)
+	}
+	return s
+}
+
+// profileTimeline draws the selected profile's milestones. A classical
+// recorded-traffic finding marks "Now" and the key-exchange milestones; a
+// classical signature marks the signature milestones.
+func profileTimeline(pr *model.ProfileResult, fs []model.Finding) ([]tlItem, []footnote, string) {
+	var notes []footnote
+	for i, s := range pr.Sources {
+		t := s.Title + ". " + s.URL
+		if !s.Primary {
+			t += " (secondary source)"
 		}
-		return s
+		notes = append(notes, footnote{i + 1, t})
+	}
+	hndl, sig := worstFindings(fs)
+	applies := func(m model.ProfileMilestone, side string) bool {
+		for _, a := range m.Applies {
+			if a == side {
+				return true
+			}
+		}
+		return false
+	}
+	items := make([]tlItem, 0, len(pr.Milestones))
+	for _, m := range pr.Milestones {
+		it := tlItem{When: m.When, Label: m.Label, Notes: m.Sources}
+		switch {
+		case hndl != nil && (m.When == "Now" || applies(m, "kex")):
+			it.Marked, it.Mark = true, "your key exchange"
+		case hndl == nil && sig != nil && applies(m, "sig"):
+			it.Marked, it.Mark = true, "your signatures"
+		}
+		items = append(items, it)
 	}
 	note := "No classical public-key exposure found in the scanned surface."
 	switch {
 	case hndl != nil:
+		note = "Worst finding: recorded traffic is exposed today (" + hndl.RuleID + " at " + findingAt(hndl) + "). " + pr.KEX.Reason + "."
+	case sig != nil:
+		note = "Worst finding: classical signatures (" + sig.RuleID + " at " + findingAt(sig) + "). " + pr.SIG.Reason + "."
+	}
+	return items, notes, note
+}
+
+// timeline returns the deadline strip, its footnotes and a note on the
+// marked worst finding.
+func timeline(fs []model.Finding) ([]tlItem, []footnote, string) {
+	notes := []footnote{
+		{1, "NIST IR 8547 (final, Oct 2026): quantum-vulnerable public-key algorithms (RSA, ECDSA, EdDSA, ECDH, DH) deprecated after 2030 and disallowed after 2035, whatever the key size. csrc.nist.gov/pubs/ir/8547/final"},
+		{2, "EO 14412 Sec. 4(b) and OMB M-26-15: high-value assets and high-impact federal systems (excluding national security systems) move to PQC key establishment by 2030-12-31 and PQC digital signatures by 2031-12-31. whitehouse.gov/presidential-actions/2026/06/securing-the-nation-against-advanced-cryptographic-attacks/"},
+		{3, "NSA CNSA 2.0 advisory: software/firmware signing and VPNs by 2030; web browsers/servers, cloud services and OSes exclusively CNSA 2.0 by 2033. media.defense.gov (CSA_CNSA_2.0_ALGORITHMS.PDF)"},
+		{4, "NSA CNSA 2.0 FAQ v2.2 (Oct 2026), citing CNSSP 15: CNSA 2.0 required in all new NSS acquisitions from 2027-01-01 and mandated by 2031-12-31. media.defense.gov (CSI_CNSA_2.0_FAQ_.PDF)"},
+	}
+	items := []tlItem{
+		{When: "Now", Label: "Harvest-now-decrypt-later: traffic recorded today is decryptable once a CRQC exists"},
+		{When: "2027-01-01", Label: "CNSA 2.0 required in new national-security-system acquisitions", Notes: []int{4}},
+		{When: "2030", Label: "NIST deprecates RSA/ECDSA; 2030-12-31 federal PQC key-establishment deadline", Notes: []int{1, 2}},
+		{When: "2031-12-31", Label: "Federal PQC signatures deadline; CNSSP 15 mandates CNSA 2.0", Notes: []int{2, 4}},
+		{When: "2033", Label: "CNSA 2.0 exclusive for web browsers/servers, cloud and operating systems", Notes: []int{3}},
+		{When: "2035", Label: "NIST disallows RSA/ECDSA", Notes: []int{1}},
+	}
+	hndl, sig := worstFindings(fs)
+	note := "No classical public-key exposure found in the scanned surface."
+	switch {
+	case hndl != nil:
 		items[0].Marked, items[0].Mark = true, "your worst finding"
-		note = "Worst finding: recorded traffic is exposed today (" + hndl.RuleID + " at " + at(hndl) + ")."
+		note = "Worst finding: recorded traffic is exposed today (" + hndl.RuleID + " at " + findingAt(hndl) + ")."
 	case sig != nil:
 		items[2].Marked, items[2].Mark = true, "your signatures deprecated"
 		items[5].Marked, items[5].Mark = true, "your signatures disallowed"
-		note = "Worst finding: classical signatures (" + sig.RuleID + " at " + at(sig) + ") are deprecated after 2030 and disallowed after 2035."
+		note = "Worst finding: classical signatures (" + sig.RuleID + " at " + findingAt(sig) + ") are deprecated after 2030 and disallowed after 2035."
 	}
 	return items, notes, note
 }

@@ -362,6 +362,51 @@ type ScoreResult struct {
 	Credits    []CreditLine  `json:"credits"`
 }
 
+// ProfileResult is the scan judged against a named policy profile
+// (--profile). It never changes the score: scoring v1 is profile-neutral.
+type ProfileResult struct {
+	ID         string             `json:"id"`
+	Title      string             `json:"title"`
+	AsOf       string             `json:"as_of"`
+	KEX        ProfileVerdict     `json:"kex"`
+	SIG        ProfileVerdict     `json:"signatures"`
+	Advisories []ProfileAdvisory  `json:"advisories,omitempty"`
+	Milestones []ProfileMilestone `json:"milestones"`
+	Sources    []ProfileSource    `json:"sources"`
+}
+
+// ProfileVerdict is one side (key exchange or signatures) under a profile.
+type ProfileVerdict struct {
+	State  string `json:"state"`         // migrate | review | meets | not observed
+	Due    string `json:"due,omitempty"` // the profile's deadline for this side
+	Reason string `json:"reason"`
+	Level  string `json:"level"` // good | warn | bad | neutral
+}
+
+// ProfileAdvisory flags a PQ or hybrid finding that falls short of what the
+// profile specifies (parameter set, classical curve, non-NIST algorithm).
+type ProfileAdvisory struct {
+	Kind     string `json:"kind"` // parameter-set | classical-curve | non-nist
+	RuleID   string `json:"rule_id"`
+	Location string `json:"location"`
+	Message  string `json:"message"`
+}
+
+// ProfileMilestone is one dated step on the profile's timeline.
+type ProfileMilestone struct {
+	When    string   `json:"when"`
+	Label   string   `json:"label"`
+	Applies []string `json:"applies,omitempty"` // kex | sig
+	Sources []int    `json:"sources,omitempty"` // 1-based indexes into Sources
+}
+
+// ProfileSource is a document a profile's dates come from.
+type ProfileSource struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Primary bool   `json:"primary"`
+}
+
 // Stats summarises what was scanned.
 type Stats struct {
 	FilesSeen       int               `json:"files_seen"`
@@ -408,6 +453,7 @@ type Result struct {
 	Dependencies   []Dependency     `json:"dependencies"`
 	Probes         []ProbeResult    `json:"probes,omitempty"`
 	SSHProbes      []SSHProbeResult `json:"ssh_probes,omitempty"`
+	Profile        *ProfileResult   `json:"profile,omitempty"`
 	Stats          Stats            `json:"stats"`
 	Notices        []string         `json:"notices,omitempty"`
 }

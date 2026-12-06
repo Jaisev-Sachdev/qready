@@ -203,3 +203,49 @@ func TestSourceDateEpochMakesOutputReproducible(t *testing.T) {
 		}
 	}
 }
+
+func TestProfilesCommandAndFlag(t *testing.T) {
+	for _, f := range []string{"text", "markdown", "json"} {
+		code, stdout, stderr := cli(t, "profiles", "--format", f)
+		if code != 0 || !strings.Contains(stdout, "cnsa2") {
+			t.Errorf("profiles --format %s: exit %d, stderr %q", f, code, stderr)
+		}
+	}
+	code, _, stderr := cli(t, "scan", sample, "--profile", "bogus")
+	if code != 2 || !strings.Contains(stderr, "qready profiles") {
+		t.Errorf("bad --profile: exit %d, stderr %q", code, stderr)
+	}
+	code, stdout, stderr := cli(t, "scan", sample, "--profile", "asd", "--format", "json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var v struct {
+		Profile struct {
+			ID string `json:"id"`
+		} `json:"profile"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &v); err != nil || v.Profile.ID != "asd" {
+		t.Errorf("JSON profile = %+v (%v)", v.Profile, err)
+	}
+	if !strings.Contains(stderr, "PROFILE asd") {
+		t.Error("text summary should show the profile")
+	}
+}
+
+// docs/rules.md and docs/profiles.md are generated; they must not drift
+// from the embedded data.
+func TestGeneratedDocsCurrent(t *testing.T) {
+	for cmd, path := range map[string]string{"rules": "../../docs/rules.md", "profiles": "../../docs/profiles.md"} {
+		code, stdout, stderr := cli(t, cmd, "--format", "markdown")
+		if code != 0 {
+			t.Fatalf("%s: exit %d: %s", cmd, code, stderr)
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.ReplaceAll(string(want), "\r\n", "\n") != stdout {
+			t.Errorf("%s is stale: run `go run ./cmd/qready %s --format markdown > %s`", path, cmd, strings.TrimPrefix(path, "../../"))
+		}
+	}
+}

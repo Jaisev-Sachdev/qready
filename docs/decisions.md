@@ -121,3 +121,17 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 - Citations need a timestamp, so they are omitted when the scan time is unknown.
 - The CBOM names the target by its directory name, so two checkouts must share it to compare byte for byte.
 - CISA's CBOM minimum elements (due under EO 14412) are not published as of 2026-12-06. A `cisa-min` check waits for the published list, and nothing here claims conformance to it.
+
+## 2026-12-06: Policy profiles judge the scan; they never score it
+
+**Decision.** `--profile` evaluates a finished, scored result against one policy in `rules/profiles.yaml`: US federal (EO 14412 and M-26-15), NIST IR 8547, CNSA 2.0, the EU roadmap, UK NCSC or Australia's ISM. It adds a profile section with dated key-exchange and signature verdicts (migrate, review, meets or not observed), advisories, and the policy's timeline. The score, the three sub-verdicts and `scoring_version` are unchanged.
+
+**Why.** The frameworks disagree on exactly the points a single verdict hides. X25519MLKEM768 is NIST's recommended default parameter set, accepted under the US federal profile, short of CNSA 2.0 on both its parameter set and its classical curve, and acceptable but not recommended in Australia, where ML-KEM-768 is approved only until 2030. One global verdict would be wrong for at least one audience. Keeping profiles out of the score keeps v1 scores comparable across users.
+
+**Sources.** Every date and requirement was read in the primary text on 2026-12-06: EO 14412 Sec. 4(b), OMB M-26-15 (sections 3 and 4), NIST IR 8547 final Sec. 4, NSA's 2022 CNSA 2.0 advisory, the CNSA 2.0 FAQ v2.2 (October 2026), NSA's December 2026 advisory, the NIS Cooperation Group roadmap, NCSC's timelines and next-steps whitepaper, and the December 2026 ISM. media.defense.gov and cyber.gov.au refused or timed out on direct fetches, so the NSA and ASD texts were read from crawled copies of those same URLs. The December 2026 NSA advisory was checked word for word against a second copy. CNSSP 15 itself was not read; its dates come from NSA's FAQ.
+
+**Judgement calls.**
+- **CNSA 2.0 and hybrids.** NSA does not require hybrids, counts only "the hybrid solution identified by NSA" as compliant, and its December 2026 advisory says to follow RFC 10024 if a hybrid is needed, without naming a group. The same advisory flags curves other than P-384 and P-521. No NSA text names X25519MLKEM768. The profile infers that only SecP384r1MLKEM1024 meets CNSA 2.0, so X25519MLKEM768 gets a parameter-set and a classical-curve advisory, not a failure.
+- **CNSA 2.0 dates.** The FAQ v2.2 (citing CNSSP 15) mandates CNSA 2.0 by 2031-12-31, earlier than the 2022 advisory's 2033 "exclusively use" years. Due dates follow the newer FAQ, and the timeline shows both.
+- **EU.** The roadmap names no algorithms, so the profile only re-dates the verdicts, using the high-risk deadline (end of 2030).
+- **A parameter set the finding does not state** (`ML-KEM` with no size) gets no advisory. The profile only flags what it can see.

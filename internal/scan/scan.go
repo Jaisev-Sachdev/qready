@@ -28,6 +28,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/lineindex"
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/posture"
+	"github.com/Jaisev-Sachdev/qready/internal/profile"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 	"github.com/Jaisev-Sachdev/qready/internal/score"
 	"github.com/Jaisev-Sachdev/qready/internal/suppress"
@@ -45,6 +46,7 @@ type Options struct {
 	Now           time.Time // scan timestamp (fixed in tests)
 	ToolVersion   string
 	ToolCommit    string
+	Profile       string       // policy profile id (rules/profiles.yaml); "" = none
 	Target        model.Target // optional overrides (name, git url/sha)
 	Probes        []model.ProbeResult
 	SSHProbes     []model.SSHProbeResult
@@ -306,6 +308,14 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	})
 	res.Stats = stats
 	res.Score = score.Compute(res.Findings, res.Stats, res.Probes, rs)
+	if opts.Profile != "" {
+		ps := profile.Default()
+		p := ps.Get(opts.Profile)
+		if p == nil {
+			return nil, fmt.Errorf("unknown profile %q (want one of %s)", opts.Profile, strings.Join(ps.IDs(), ", "))
+		}
+		res.Profile = ps.Evaluate(p, res)
+	}
 	return res, nil
 }
 

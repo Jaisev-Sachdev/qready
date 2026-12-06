@@ -118,6 +118,7 @@ Main `scan` flags:
 | `--badge FILE.svg` | Write a score badge. |
 | `--tls-target HOST[:PORT]` | Also probe an endpoint you operate and fold it into the score. |
 | `--ssh-target HOST[:PORT]` | Also read an SSH server's key-exchange methods (port 22 by default) and fold them into the score. |
+| `--profile ID` | Judge the result against a policy profile (see [Policy profiles](#policy-profiles)). The score is unchanged. |
 
 Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` usage or tool error.
 
@@ -192,6 +193,16 @@ The number comes with three sub-verdicts, which matter more than the number:
 
 The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scoring.yaml) and versioned (`scoring_version` is in every report).
 
+### Policy profiles
+
+`--profile` judges the same scan against one migration policy: `us-federal` (EO 14412 and OMB M-26-15), `nist-ir8547`, `cnsa2` (NSA), `eu`, `ncsc` (UK) or `asd` (Australia). The score does not change. The profile adds:
+
+- a key-exchange and a signature verdict dated with the policy's deadlines, for example "migrate by 2030-12-31";
+- advisories for post-quantum uses that fall short of the policy: an ML-KEM or ML-DSA parameter set below the one it specifies, a classical curve it does not list in a hybrid, or a KEM NIST has not standardised;
+- the policy's timeline in the HTML report, with every date linked to its source.
+
+`qready profiles` lists them, and [docs/profiles.md](docs/profiles.md) gives each profile's dates and sources.
+
 ## How detection works
 
 | Tier | Languages | How |
@@ -220,6 +231,7 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 - [docs/decisions.md](docs/decisions.md): design decisions and their reasons
 - [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md): pre-launch run on 8 real repositories, what broke and what changed
 - [docs/rules.md](docs/rules.md): rule catalogue
+- [docs/profiles.md](docs/profiles.md): policy profiles, their deadlines and sources
 - [SECURITY.md](SECURITY.md): reporting a vulnerability in qready
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, and reporting wrong or missed findings
 - [CHANGELOG.md](CHANGELOG.md)

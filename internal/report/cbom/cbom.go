@@ -482,6 +482,20 @@ func coverageProps(r *model.Result) []property {
 	if st.Suppressed > 0 {
 		add("findings_suppressed", strconv.Itoa(st.Suppressed))
 	}
+	if pr := r.Profile; pr != nil {
+		add("profile", pr.ID)
+		add("profile:as_of", pr.AsOf)
+		for _, s := range []struct {
+			name string
+			v    model.ProfileVerdict
+		}{{"kex", pr.KEX}, {"signatures", pr.SIG}} {
+			add("profile:"+s.name, s.v.State)
+			if s.v.Due != "" {
+				add("profile:"+s.name+"_due", s.v.Due)
+			}
+		}
+		add("profile:advisories", strconv.Itoa(len(pr.Advisories)))
+	}
 	return out
 }
 

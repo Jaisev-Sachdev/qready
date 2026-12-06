@@ -56,6 +56,13 @@ Repository files are read as data and never executed. Symlinks are never followe
 - Coverage counts are per file and per tier. The CBOM does not list which individual files were scanned or skipped; the JSON report has the same counts.
 - Byte-identical output assumes the same tree, directory name and qready build. Set `SOURCE_DATE_EPOCH` to fix the timestamp.
 
+## Policy profiles
+
+- A profile judges what the scan found. It cannot tell whether a system is in the policy's scope: a high-value asset under EO 14412, a national security system under CNSA 2.0, or a high-risk use case under the EU roadmap. That is for the reader to decide.
+- Advisories need the parameter set in the finding. `ML-KEM` with no size, or a hybrid whose classical half isn't named, gets none.
+- CNSA 2.0's position on specific hybrid groups is inferred from NSA's texts, which name none (see [decisions](decisions.md)). NSA's CNSA 2.0 TLS profile is still an Internet-Draft and may pick a group.
+- The tls and ssh commands don't take `--profile`. Use `scan --tls-target`/`--ssh-target` with `--profile` instead.
+
 ## Data freshness
 
 Rule data, library versions and the Go/OpenSSL/OpenSSH facts are dated (`as_of` in `rules/rules.yaml` and `data/libs.yaml`, also printed in every report). Library PQ support moves monthly, so check the date.

@@ -47,6 +47,9 @@ inputs:
   min-confidence:
     description: Hide findings below this confidence (high | medium | low).
     default: ""
+  profile:
+    description: "Judge the result against a policy profile (see `qready profiles`): us-federal | nist-ir8547 | cnsa2 | eu | ncsc | asd. Adds dated verdicts and advisories; the score is unchanged."
+    default: ""
   repo-config:
     description: "Honour .qready.yml, .gitignore and inline qready:ignore comments: auto | true | false. auto (the default) ignores them for pull requests from forks, where the PR author controls those files."
     default: auto
@@ -153,6 +156,7 @@ runs:
         QR_SSH: ${{ inputs.ssh-targets }}
         QR_CATEGORY: ${{ inputs.category }}
         QR_MIN_CONF: ${{ inputs.min-confidence }}
+        QR_PROFILE: ${{ inputs.profile }}
         QR_REPO_CONFIG: ${{ inputs.repo-config }}
         QR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         QR_REPO: ${{ github.repository }}
@@ -165,6 +169,7 @@ runs:
               --github-output "$GITHUB_OUTPUT" --no-color)
         [ -n "$QR_BASELINE" ] && args+=(--baseline "$QR_BASELINE")
         [ -n "$QR_MIN_CONF" ] && args+=(--min-confidence "$QR_MIN_CONF")
+        [ -n "$QR_PROFILE" ] && args+=(--profile "$QR_PROFILE")
         case "$QR_REPO_CONFIG" in
           auto)
             if [ -n "$QR_HEAD_REPO" ] && [ "$QR_HEAD_REPO" != "$QR_REPO" ]; then

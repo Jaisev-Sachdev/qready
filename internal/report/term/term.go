@@ -175,6 +175,9 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 		p.bold(fmt.Sprintf("Score %d/100", s.Score)), s.Version,
 		p.level(s.KEX.Level, s.KEX.State), p.level(s.SIG.Level, s.SIG.State), p.level(s.Visibility.Level, safe(s.Visibility.Reason)))
 	fmt.Fprintln(b, safe(s.Headline))
+	if pr := r.Profile; pr != nil {
+		writeProfile(b, p, pr)
+	}
 	var foot []string
 	for _, ctx := range []string{"test", "docs", "vendor", "generated"} {
 		if n := r.Stats.Omitted[ctx]; n > 0 {
@@ -205,6 +208,30 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// maxAdvisories caps the profile advisories listed in text output.
+const maxAdvisories = 5
+
+func writeProfile(b *strings.Builder, p painter, pr *model.ProfileResult) {
+	fmt.Fprintf(b, "%s %s\n", p.bold("PROFILE "+safe(pr.ID)), p.dim("· "+safe(pr.Title)+" · score unchanged"))
+	for _, side := range []struct {
+		name string
+		v    model.ProfileVerdict
+	}{{"key exchange", pr.KEX}, {"signatures", pr.SIG}} {
+		due := ""
+		if side.v.Due != "" && side.v.State != "meets" && side.v.State != "not observed" {
+			due = " (due " + safe(side.v.Due) + ")"
+		}
+		fmt.Fprintf(b, "  %-13s %s%s: %s\n", side.name, p.level(side.v.Level, safe(side.v.State)), due, safe(side.v.Reason))
+	}
+	for i, a := range pr.Advisories {
+		if i == maxAdvisories {
+			fmt.Fprintf(b, p.dim("  … and %d more advisories (see --format json or html)\n"), len(pr.Advisories)-maxAdvisories)
+			break
+		}
+		fmt.Fprintf(b, "  %s %s %s\n", p.yellow(safe(a.Kind)+" advisory:"), safe(a.Message), p.dim("("+safe(a.Location)+")"))
+	}
 }
 
 func writeFinding(b *strings.Builder, p painter, f model.Finding) {
