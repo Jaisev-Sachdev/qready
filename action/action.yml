@@ -35,6 +35,9 @@ inputs:
   tls-targets:
     description: Optional newline- or comma-separated host[:port] list to probe with ordinary TLS handshakes. Only hosts you own or operate.
     default: ""
+  ssh-targets:
+    description: Optional newline- or comma-separated host[:port] list (port 22 by default) whose SSH key-exchange methods to read. Only hosts you own or operate.
+    default: ""
   version:
     description: qready release tag, e.g. v0.1.0. Defaults to the action ref when that is a release tag. Required when the action is pinned by commit SHA.
     default: ""
@@ -147,6 +150,7 @@ runs:
         QR_FAIL_ON: ${{ inputs.fail-on }}
         QR_BASELINE: ${{ inputs.baseline }}
         QR_TLS: ${{ inputs.tls-targets }}
+        QR_SSH: ${{ inputs.ssh-targets }}
         QR_CATEGORY: ${{ inputs.category }}
         QR_MIN_CONF: ${{ inputs.min-confidence }}
         QR_REPO_CONFIG: ${{ inputs.repo-config }}
@@ -175,6 +179,10 @@ runs:
           t="$(printf '%s' "$t" | tr -d '[:space:]')"
           [ -n "$t" ] && args+=(--tls-target "$t")
         done < <(printf '%s\n' "$QR_TLS" | tr ',' '\n')
+        while IFS= read -r t; do
+          t="$(printf '%s' "$t" | tr -d '[:space:]')"
+          [ -n "$t" ] && args+=(--ssh-target "$t")
+        done < <(printf '%s\n' "$QR_SSH" | tr ',' '\n')
         qready "${args[@]}"
         code=$?
         if [ -f "$out/qready-summary.md" ]; then

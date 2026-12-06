@@ -128,6 +128,7 @@ const (
 const (
 	ClassKEXClassical      = "kex-classical"
 	ClassTLSEndpointNoPQ   = "tls-endpoint-no-pq"
+	ClassSSHEndpointNoPQ   = "ssh-endpoint-no-pq"
 	ClassTLSConfigDisables = "tls-config-disables-pq"
 	ClassSIGLongLived      = "sig-longlived"
 	ClassSIGShortLived     = "sig-shortlived"
@@ -312,6 +313,20 @@ type ProbeResult struct {
 	Notes        []string       `json:"notes,omitempty"`
 }
 
+// SSHProbeResult is one SSH key-exchange probe (qready ssh, --ssh-target):
+// the server's identification and the methods its KEXINIT offers.
+type SSHProbeResult struct {
+	Target   string   `json:"target"` // host:port
+	Address  string   `json:"address,omitempty"`
+	Banner   string   `json:"banner,omitempty"`   // identification line, printable ASCII only
+	Software string   `json:"software,omitempty"` // e.g. "OpenSSH 9.6p1"
+	KEX      []string `json:"kex,omitempty"`      // kex_algorithms, in the server's order
+	HostKeys []string `json:"host_key_algorithms,omitempty"`
+	PQKEX    []string `json:"pq_kex,omitempty"` // the post-quantum methods among KEX
+	Millis   int64    `json:"millis"`
+	Notes    []string `json:"notes,omitempty"`
+}
+
 // Verdict is one of the three sub-verdicts.
 type Verdict struct {
 	State  string `json:"state"`  // e.g. "protected", "at risk", "plan", "ok"
@@ -379,19 +394,20 @@ const SchemaVersion = "1"
 
 // Result is the full output of a scan.
 type Result struct {
-	SchemaVersion  string        `json:"schema_version"`
-	Tool           ToolInfo      `json:"tool"`
-	ScoringVersion string        `json:"scoring_version"`
-	RulesAsOf      string        `json:"rules_as_of"`
-	LibsAsOf       string        `json:"libs_as_of"`
-	ScanTime       time.Time     `json:"scan_time"`
-	Target         Target        `json:"target"`
-	Score          ScoreResult   `json:"score"`
-	Findings       []Finding     `json:"findings"`
-	Dependencies   []Dependency  `json:"dependencies"`
-	Probes         []ProbeResult `json:"probes,omitempty"`
-	Stats          Stats         `json:"stats"`
-	Notices        []string      `json:"notices,omitempty"`
+	SchemaVersion  string           `json:"schema_version"`
+	Tool           ToolInfo         `json:"tool"`
+	ScoringVersion string           `json:"scoring_version"`
+	RulesAsOf      string           `json:"rules_as_of"`
+	LibsAsOf       string           `json:"libs_as_of"`
+	ScanTime       time.Time        `json:"scan_time"`
+	Target         Target           `json:"target"`
+	Score          ScoreResult      `json:"score"`
+	Findings       []Finding        `json:"findings"`
+	Dependencies   []Dependency     `json:"dependencies"`
+	Probes         []ProbeResult    `json:"probes,omitempty"`
+	SSHProbes      []SSHProbeResult `json:"ssh_probes,omitempty"`
+	Stats          Stats            `json:"stats"`
+	Notices        []string         `json:"notices,omitempty"`
 }
 
 // Visible returns the findings in the default view: not hidden, not suppressed.

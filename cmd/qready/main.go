@@ -35,6 +35,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 	"github.com/Jaisev-Sachdev/qready/internal/scan"
 	"github.com/Jaisev-Sachdev/qready/internal/score"
+	"github.com/Jaisev-Sachdev/qready/internal/sshprobe"
 	"github.com/Jaisev-Sachdev/qready/internal/tlsprobe"
 )
 
@@ -53,6 +54,7 @@ const usage = `qready: post-quantum readiness scanner
 Usage:
   qready scan [path|git-url]    scan code + deps (default: .)
   qready tls <host[:port]>...   probe TLS PQ support and certificate chain
+  qready ssh <host[:port]>...   probe SSH post-quantum key exchange (KEXINIT only)
   qready batch <list.yaml>      clone + scan a frozen list, write dataset.jsonl
   qready batch freeze <list.yaml> -o launch-list.yaml
   qready diff <old.json> <new.json>
@@ -92,6 +94,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		code, err = cmdScan(ctx, args[1:], stdout, stderr)
 	case "tls":
 		code, err = cmdTLS(ctx, args[1:], stdout, stderr)
+	case "ssh":
+		code, err = cmdSSH(ctx, args[1:], stdout, stderr)
 	case "batch":
 		code, err = cmdBatch(ctx, args[1:], stdout, stderr)
 	case "diff":
@@ -168,7 +172,7 @@ const cloneTimeout = 15 * time.Minute
 func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	var formats, tlsTargets multi
+	var formats, tlsTargets, sshTargets multi
 	fs.Var(&formats, "format", "output format: text|json|sarif|cbom|html|markdown (repeatable; >1 needs --out-dir)")
 	outDir := fs.String("out-dir", "", "directory for output files (qready.json, qready.sarif, qready.cdx.json, qready-report.html)")
 	out := fs.String("out", "", "write the single selected format to this file instead of stdout")
@@ -178,7 +182,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	includeTests := fs.Bool("include-tests", false, "show findings in tests and docs/examples")
 	minConf := fs.String("min-confidence", "", "hide findings below this confidence: high|medium|low")
 	noRepoConfig := fs.Bool("no-repo-config", false, "ignore .qready.yml and inline qready:ignore (use for untrusted PRs)")
-	offline := fs.Bool("offline", false, "never touch the network (refuses git URLs and --tls-target)")
+	offline := fs.Bool("offline", false, "never touch the network (refuses git URLs, --tls-target and --ssh-target)")
 	badgePath := fs.String("badge", "", "write an SVG badge to this file")
 	category := fs.String("sarif-category", "qready", "SARIF automationDetails category (keeps separate runs apart)")
 	ref := fs.String("ref", "", "git ref/commit to scan when the target is a git URL")
@@ -186,6 +190,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	verbose := fs.Bool("verbose", false, "include informational inventory items in text output")
 	noColor := fs.Bool("no-color", false, "disable ANSI colour")
 	fs.Var(&tlsTargets, "tls-target", "also probe this host[:port] (only hosts you control; repeatable)")
+	fs.Var(&sshTargets, "ssh-target", "also probe this SSH host[:port] (only hosts you control; repeatable)")
 	ghOut := fs.String("github-output", "", "append score=, new-findings=, sarif-path= lines to this file (GitHub Actions $GITHUB_OUTPUT)")
 	pos, err := parseInterleaved(fs, args)
 	if err != nil {
@@ -284,6 +289,26 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 				opts.Probes = append(opts.Probes, pr)
 				opts.ProbeFindings = append(opts.ProbeFindings, pf...)
 			}
+		}
+	}
+
+	if len(sshTargets) > 0 {
+		if *offline {
+			return exitError, usageError{"--offline cannot be combined with --ssh-target"}
+		}
+		if sshprobe.FirstUse() {
+			fmt.Fprintln(stderr, sshprobe.Notice())
+		}
+		for _, t := range sshTargets {
+			pr, pf, err := sshprobe.Probe(ctx, t, sshprobe.Options{})
+			if err != nil {
+				msg := fmt.Sprintf("ssh %s: %s", textsafe.Line(t), textsafe.Line(err.Error()))
+				fmt.Fprintln(stderr, msg)
+				probeErrs = append(probeErrs, msg+" (endpoint not measured)")
+				continue
+			}
+			opts.SSHProbes = append(opts.SSHProbes, pr)
+			opts.ProbeFindings = append(opts.ProbeFindings, pf...)
 		}
 	}
 
@@ -386,7 +411,7 @@ func cmdScan(ctx context.Context, args []string, stdout, stderr io.Writer) (int,
 	// a tool error, not a pass: the reports are written, but CI must not go
 	// green on a check that did not run.
 	if len(probeErrs) > 0 {
-		return exitError, fmt.Errorf("%d of %d --tls-target probes failed; see the notes in the report", len(probeErrs), len(tlsTargets))
+		return exitError, fmt.Errorf("%d of %d endpoint probes failed; see the notes in the report", len(probeErrs), len(tlsTargets)+len(sshTargets))
 	}
 	if mode != "none" && baseline.FailOn(res, mode) {
 		return exitFindings, nil
@@ -411,11 +436,7 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 		fmt.Fprintln(stderr, tlsprobe.Notice())
 	}
 	rs := ruleset.Default()
-	res := &model.Result{
-		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion()},
-		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: time.Now().UTC(),
-		Target: model.Target{Name: strings.Join(pos, ", ")}, Findings: []model.Finding{}, Dependencies: []model.Dependency{},
-	}
+	res := probeResult(rs, pos)
 	failed := 0
 	for _, t := range pos {
 		pr, pf, err := tlsprobe.Probe(ctx, t, tlsprobe.Options{Timeout: *timeout, ServerName: *sni})
@@ -426,33 +447,92 @@ func cmdTLS(ctx context.Context, args []string, stdout, stderr io.Writer) (int, 
 		if len(pr.Attempts) > 0 {
 			res.Probes = append(res.Probes, pr)
 		}
-		for i := range pf {
-			pf[i].Context = model.CtxProd
-			if err := rs.Apply(&pf[i]); err != nil {
-				return exitError, err
-			}
-			pf[i].Fingerprint = pf[i].ComputeFingerprint()
+		if err := addProbeFindings(rs, res, pf); err != nil {
+			return exitError, err
 		}
-		res.Findings = append(res.Findings, pf...)
 	}
-	scan.SortFindings(res.Findings)
-	res.Score = scoreOnly(res)
-	switch *format {
-	case "json":
-		if err := jsonrep.Write(stdout, res); err != nil {
-			return exitError, err
-		}
-	case "text":
-		if err := term.Write(stdout, res, term.Options{Color: term.ColorDefault(), Verbose: true}); err != nil {
-			return exitError, err
-		}
-	default:
-		return exitError, usageError{"bad --format " + *format}
+	if err := writeProbeReport(stdout, *format, res); err != nil {
+		return exitError, err
 	}
 	if failed > 0 {
 		return exitError, fmt.Errorf("%d of %d endpoints could not be probed", failed, len(pos))
 	}
 	return exitOK, nil
+}
+
+func cmdSSH(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {
+	fs := flag.NewFlagSet("ssh", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "text", "text|json")
+	timeout := fs.Duration("timeout", 10*time.Second, "per-endpoint timeout")
+	pos, err := parseInterleaved(fs, args)
+	if err != nil {
+		return exitError, err
+	}
+	if len(pos) == 0 {
+		return exitError, usageError{"ssh needs at least one host[:port]"}
+	}
+	if *format != "text" && *format != "json" {
+		return exitError, usageError{"bad --format " + *format}
+	}
+	if sshprobe.FirstUse() {
+		fmt.Fprintln(stderr, sshprobe.Notice())
+	}
+	rs := ruleset.Default()
+	res := probeResult(rs, pos)
+	failed := 0
+	for _, t := range pos {
+		pr, pf, err := sshprobe.Probe(ctx, t, sshprobe.Options{Timeout: *timeout})
+		if err != nil {
+			fmt.Fprintf(stderr, "ssh %s: %s\n", textsafe.Line(t), textsafe.Line(err.Error()))
+			failed++
+			continue
+		}
+		res.SSHProbes = append(res.SSHProbes, pr)
+		if err := addProbeFindings(rs, res, pf); err != nil {
+			return exitError, err
+		}
+	}
+	if err := writeProbeReport(stdout, *format, res); err != nil {
+		return exitError, err
+	}
+	if failed > 0 {
+		return exitError, fmt.Errorf("%d of %d endpoints could not be probed", failed, len(pos))
+	}
+	return exitOK, nil
+}
+
+// probeResult is the empty result the tls and ssh commands fill in.
+func probeResult(rs *ruleset.Set, targets []string) *model.Result {
+	return &model.Result{
+		SchemaVersion: model.SchemaVersion, Tool: model.ToolInfo{Name: "qready", Version: toolVersion()},
+		ScoringVersion: rs.Scoring.Version, RulesAsOf: rs.AsOf, ScanTime: time.Now().UTC(),
+		Target: model.Target{Name: strings.Join(targets, ", ")}, Findings: []model.Finding{}, Dependencies: []model.Dependency{},
+	}
+}
+
+func addProbeFindings(rs *ruleset.Set, res *model.Result, pf []model.Finding) error {
+	for i := range pf {
+		pf[i].Context = model.CtxProd
+		if err := rs.Apply(&pf[i]); err != nil {
+			return err
+		}
+		pf[i].Fingerprint = pf[i].ComputeFingerprint()
+	}
+	res.Findings = append(res.Findings, pf...)
+	return nil
+}
+
+func writeProbeReport(w io.Writer, format string, res *model.Result) error {
+	scan.SortFindings(res.Findings)
+	res.Score = scoreOnly(res)
+	switch format {
+	case "json":
+		return jsonrep.Write(w, res)
+	case "text":
+		return term.Write(w, res, term.Options{Color: term.ColorDefault(), Verbose: true})
+	}
+	return usageError{"bad --format " + format}
 }
 
 func cmdBatch(ctx context.Context, args []string, stdout, stderr io.Writer) (int, error) {

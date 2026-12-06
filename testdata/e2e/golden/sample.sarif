@@ -507,6 +507,37 @@
               }
             },
             {
+              "id": "QR312",
+              "name": "SshEndpointNoPq",
+              "shortDescription": {
+                "text": "SSH endpoint does not offer post-quantum key exchange"
+              },
+              "fullDescription": {
+                "text": "The SSH server's KEXINIT lists no post-quantum hybrid key exchange\n(mlkem768x25519-sha256, sntrup761x25519-sha512, mlkem768nistp256-sha256,\nmlkem1024nistp384-sha384), so every session uses classical key\nexchange and recorded sessions are exposed to harvest-now-decrypt-later.\nWhen the banner names an OpenSSH release whose default offers one, the\nprobe notes that KexAlgorithms removed it."
+              },
+              "help": {
+                "text": "The SSH server's KEXINIT lists no post-quantum hybrid key exchange\n(mlkem768x25519-sha256, sntrup761x25519-sha512, mlkem768nistp256-sha256,\nmlkem1024nistp384-sha384), so every session uses classical key\nexchange and recorded sessions are exposed to harvest-now-decrypt-later.\nWhen the banner names an OpenSSH release whose default offers one, the\nprobe notes that KexAlgorithms removed it.\n\nFix: Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add mlkem768x25519-sha256 / sntrup761x25519-sha512 to KexAlgorithms.",
+                "markdown": "The SSH server's KEXINIT lists no post-quantum hybrid key exchange\n(mlkem768x25519-sha256, sntrup761x25519-sha512, mlkem768nistp256-sha256,\nmlkem1024nistp384-sha384), so every session uses classical key\nexchange and recorded sessions are exposed to harvest-now-decrypt-later.\nWhen the banner names an OpenSSH release whose default offers one, the\nprobe notes that KexAlgorithms removed it.\n\n**Fix:** Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add mlkem768x25519-sha256 / sntrup761x25519-sha512 to KexAlgorithms.\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr312",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "ssh-endpoint-no-pq",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hndl",
+                  "ssh"
+                ]
+              }
+            },
+            {
               "id": "QR400",
               "name": "DependencyClassicalNoPath",
               "shortDescription": {
@@ -1021,6 +1052,36 @@
                   "positive"
                 ]
               }
+            },
+            {
+              "id": "QR603",
+              "name": "PqSshEndpoint",
+              "shortDescription": {
+                "text": "SSH endpoint offers post-quantum hybrid key exchange"
+              },
+              "fullDescription": {
+                "text": "The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a\nclient that offers one negotiates it (OpenSSH clients do by default\nfrom 9.0)."
+              },
+              "help": {
+                "text": "The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a\nclient that offers one negotiates it (OpenSSH clients do by default\nfrom 9.0).",
+                "markdown": "The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a\nclient that offers one negotiates it (OpenSSH clients do by default\nfrom 9.0).\n\n**References:**\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr603",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "ssh",
+                  "positive"
+                ]
+              }
             }
           ]
         }
@@ -1036,7 +1097,7 @@
       "results": [
         {
           "ruleId": "QR503",
-          "ruleIndex": 23,
+          "ruleIndex": 24,
           "level": "warning",
           "message": {
             "text": "runtime base image debian:bookworm-slim, Debian 12 bookworm ships OpenSSL 3.0: no hybrid ML-KEM by default; a base with OpenSSL >= 3.5 (e.g. Debian 13, Ubuntu 25.10+, Alpine 3.22+) gets it for free Fix (library-upgrade): Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default)."
@@ -1075,7 +1136,7 @@
         },
         {
           "ruleId": "QR500",
-          "ruleIndex": 20,
+          "ruleIndex": 21,
           "level": "note",
           "message": {
             "text": "go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil; default overridden at internal/tlsconf/client.go:9"
@@ -1113,7 +1174,7 @@
         },
         {
           "ruleId": "QR400",
-          "ruleIndex": 16,
+          "ruleIndex": 17,
           "level": "note",
           "message": {
             "text": "depends on github.com/golang-jwt/jwt/v5 v5.2.1 (RSA/ECDSA/Ed25519); no PQ-capable release known"
@@ -1149,7 +1210,7 @@
         },
         {
           "ruleId": "QR400",
-          "ruleIndex": 16,
+          "ruleIndex": 17,
           "level": "note",
           "message": {
             "text": "depends on golang.org/x/crypto v0.31.0 (X25519/Ed25519/SSH-key/ECDH); its PQ support (golang.org/x/crypto/ssh) is not imported here, so upgrading adds no PQ"
@@ -1508,7 +1569,7 @@
         },
         {
           "ruleId": "QR400",
-          "ruleIndex": 16,
+          "ruleIndex": 17,
           "level": "note",
           "message": {
             "text": "depends on jsonwebtoken 9.0.2 (RSA/ECDSA); no PQ-capable release known"
@@ -1544,7 +1605,7 @@
         },
         {
           "ruleId": "QR401",
-          "ruleIndex": 17,
+          "ruleIndex": 18,
           "level": "warning",
           "message": {
             "text": "depends on jose 5.9.6 (RSA/ECDSA/Ed25519/ECDH/X25519); ML-DSA available from 6.1.0 Fix (library-upgrade): Upgrade the dependency to a PQ-capable release."

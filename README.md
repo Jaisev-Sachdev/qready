@@ -93,6 +93,7 @@ Without cgo (`CGO_ENABLED=0`) the build still works, but Python and Java drop to
 ```sh
 qready scan [path | git-url] [flags]     # scan a directory or a public git URL (shallow clone, hooks disabled)
 qready tls host[:port]...                 # probe a TLS endpoint you operate
+qready ssh host[:port]...                 # read the key-exchange methods an SSH server you operate offers
 qready diff old.json new.json             # what changed between two scans
 qready rules [--format markdown]          # the rule catalogue
 qready batch list.yaml --out data.jsonl   # scan a frozen list of public repos
@@ -116,12 +117,13 @@ Main `scan` flags:
 | `--offline` | Refuse anything that touches the network. |
 | `--badge FILE.svg` | Write a score badge. |
 | `--tls-target HOST[:PORT]` | Also probe an endpoint you operate and fold it into the score. |
+| `--ssh-target HOST[:PORT]` | Also read an SSH server's key-exchange methods (port 22 by default) and fold them into the score. |
 
 Exit codes: `0` ok, `1` findings at or above `--fail-on`, `2` usage or tool error.
 
 ### Outputs
 
-- **text**: grouped by key exchange, signatures, dependencies and TLS endpoints, with a headline and the score.
+- **text**: grouped by key exchange, signatures, dependencies and TLS and SSH endpoints, with a headline and the score.
 - **json**: the full result (`schema_version: "1"`), stable and sorted. This is the input for `--baseline`, `diff` and `precision`.
 - **sarif**: SARIF 2.1.0 for GitHub code scanning. Results have stable `partialFingerprints`, are capped per rule, and include a notice when truncated.
 - **cbom**: CycloneDX 1.6 or 1.7 cryptographic bill of materials.
@@ -197,6 +199,7 @@ The weights are judgment calls, published in [`rules/scoring.yaml`](rules/scorin
 | Lexical | C, C++, JavaScript, TypeScript (and Python/Java without cgo) | comment-stripped regex with include/import gates (following the project's own headers) and a PQ guard |
 | Manifests | go.mod, package.json, package-lock.json (v1–v3), requirements*.txt, poetry.lock, uv.lock, pom.xml, gradle.lockfile, Cargo.lock, Dockerfiles | library and base-image database (`data/`), compared with each ecosystem's version rules |
 | Probe | TLS endpoints | ordinary client handshakes, one per group offered |
+| Probe | SSH endpoints | one connection: identification strings, then the server's cleartext KEXINIT; no key exchange, no login |
 
 Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or run `qready rules`.
 
@@ -206,7 +209,7 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 - **Never prints secret material.** A private key in the tree produces a notice with a path, never its contents.
 - **No telemetry, ever.**
 - **No licence keys, no paid tier.** qready is Apache-2.0, and every feature stays in the open-source CLI and action.
-- **The TLS probe makes ordinary handshakes only.** No port scanning, no brute force, no malformed packets. Probe only hosts you own or operate.
+- **The TLS and SSH probes make ordinary client connections only.** No port scanning, no brute force, no malformed packets, no login attempts. Probe only hosts you own or operate.
 
 ## Documentation
 

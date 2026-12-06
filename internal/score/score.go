@@ -131,7 +131,7 @@ func Compute(all []model.Finding, stats model.Stats, probes []model.ProbeResult,
 
 	out.KEX = kexVerdict(fs, kexPos)
 	out.SIG = sigVerdict(fs, sigPos)
-	out.Visibility = visibility(stats, probes)
+	out.Visibility = visibility(stats, probes, sshEndpoints(fs))
 	out.Headline = headline(out)
 	return out
 }
@@ -158,6 +158,8 @@ func describePositive(f model.Finding) string {
 		return "rustls + aws-lc-rs default"
 	case "QR507":
 		return f.Params + " default (" + f.Loc.File + ")"
+	case "QR603":
+		return "SSH endpoint offers " + f.Algorithm + " (" + strings.TrimPrefix(f.Loc.File, "ssh://") + ")"
 	case "QR602":
 		return "endpoint negotiates " + f.Algorithm + " (" + strings.TrimPrefix(f.Loc.File, "tls://") + ")"
 	}
@@ -249,6 +251,9 @@ func kexVerdictCore(fs []model.Finding, pos []model.Finding) model.Verdict {
 			}
 		case probeBad != nil:
 			reason = "endpoint " + strings.TrimPrefix(probeBad.Loc.File, "tls://") + " does not negotiate hybrid ML-KEM"
+			if h, ok := strings.CutPrefix(probeBad.Loc.File, "ssh://"); ok {
+				reason = "SSH endpoint " + h + " offers no post-quantum key exchange"
+			}
 		default:
 			reason = fmt.Sprintf("%d classical key-exchange %s with a fix available", len(bad), plural(len(bad), "site", "sites"))
 		}
@@ -316,7 +321,19 @@ func sigVerdict(fs []model.Finding, pos []model.Finding) model.Verdict {
 	return model.Verdict{State: state, Reason: strings.Join(parts, ", "), Level: level}
 }
 
-func visibility(st model.Stats, probes []model.ProbeResult) model.Verdict {
+// sshEndpoints counts the SSH endpoints probed: each successful probe
+// yields one QR603 or QR312 finding at ssh://host:port.
+func sshEndpoints(fs []model.Finding) int {
+	seen := map[string]bool{}
+	for _, f := range fs {
+		if f.Tier == model.TierProbe && strings.HasPrefix(f.Loc.File, "ssh://") {
+			seen[f.Loc.File] = true
+		}
+	}
+	return len(seen)
+}
+
+func visibility(st model.Stats, probes []model.ProbeResult, ssh int) model.Verdict {
 	ast, lex := st.TierFiles["ast"], st.TierFiles["lexical"]
 	unc := 0
 	var uncLangs []string
@@ -341,9 +358,12 @@ func visibility(st model.Stats, probes []model.ProbeResult) model.Verdict {
 	if len(probes) > 0 {
 		parts = append(parts, fmt.Sprintf("TLS probed (%d)", len(probes)))
 	}
+	if ssh > 0 {
+		parts = append(parts, fmt.Sprintf("SSH probed (%d)", ssh))
+	}
 	state, level := "full", "good"
 	switch {
-	case total == 0 && len(probes) == 0:
+	case total == 0 && len(probes) == 0 && ssh == 0:
 		state, level = "none", "neutral"
 	case total > 0 && pct(ast, total) >= 90:
 	case total > 0 && pct(ast+lex, total) >= 50:

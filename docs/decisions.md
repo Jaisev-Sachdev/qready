@@ -94,3 +94,11 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 - A tag with no version (`node:lts`, `node:latest`) gets no runtime finding.
 - A Go binary copied into `distroless/base` or `debian:*` still gets the distro's OpenSSL finding. Telling that the binary is Go would mean following `COPY --from` back to a `golang` build stage, which is not done yet.
 - The Java 21 and 17 backports are scheduled for 2027-01-19 and not shipped, so they are not in the table. Add them when they ship.
+
+## 2026-12-06: SSH endpoints get a penalty class within scoring v1
+
+**Decision.** QR312 (an SSH server that offers no post-quantum key exchange) has its own class, `ssh-endpoint-no-pq`, weighted 20 like `tls-endpoint-no-pq`. `scoring_version` stays v1.
+
+**Why.** A server the user asked qready to measure that offers only classical key exchange exposes every recorded session, the same exposure as a TLS endpoint without hybrid ML-KEM. Leaving it unscored would let the Key exchange verdict read "protected" for a classical SSH fleet. The change is additive. The class can only come from `--ssh-target` or `qready ssh`, which did not exist before, so no earlier scan's score changes, and v1 scores stay comparable.
+
+**How it measures.** One TCP connection: qready sends `SSH-2.0-qready_probe`, reads the server's identification line and its SSH_MSG_KEXINIT (sent in the clear before any key exchange), and closes. It sends nothing else: no KEXINIT of its own, no key exchange, no authentication. The banner is self-reported, so it only feeds a note ("OpenSSH 9.6 offers sntrup761x25519 by default; KexAlgorithms removed it"), never the finding.

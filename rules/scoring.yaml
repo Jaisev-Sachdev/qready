@@ -5,6 +5,7 @@ version: "v1"
 classes:
   kex-classical: 10
   tls-endpoint-no-pq: 20
+  ssh-endpoint-no-pq: 20
   tls-config-disables-pq: 15
   sig-longlived: 6
   sig-shortlived: 3

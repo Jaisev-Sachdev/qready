@@ -255,6 +255,24 @@ exchange at all.
 **References:**
 - OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0
 
+## qr312
+
+**QR312: SSH endpoint does not offer post-quantum key exchange** (`ssh-endpoint-no-pq`)
+
+- Role: KEX · Exposure: HNDL · Status: VULNERABLE · Penalty class: ssh-endpoint-no-pq · Fix availability: library-upgrade
+
+The SSH server's KEXINIT lists no post-quantum hybrid key exchange
+(mlkem768x25519-sha256, sntrup761x25519-sha512, mlkem768nistp256-sha256,
+mlkem1024nistp384-sha384), so every session uses classical key
+exchange and recorded sessions are exposed to harvest-now-decrypt-later.
+When the banner names an OpenSSH release whose default offers one, the
+probe notes that KexAlgorithms removed it.
+
+**Fix:** Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add mlkem768x25519-sha256 / sntrup761x25519-sha512 to KexAlgorithms.
+
+**References:**
+- OpenSSH post-quantum page. https://www.openssh.org/pq.html
+
 ## qr400
 
 **QR400: Classical-only crypto dependency (no PQ upgrade applies)** (`dependency-classical-no-path`)
@@ -494,4 +512,17 @@ ML-KEM group.
 **References:**
 - OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0
 - Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/
+
+## qr603
+
+**QR603: SSH endpoint offers post-quantum hybrid key exchange** (`pq-ssh-endpoint`)
+
+- Role: KEX · Exposure: NONE · Status: HYBRID · Penalty class: none · Fix availability: now
+
+The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a
+client that offers one negotiates it (OpenSSH clients do by default
+from 9.0).
+
+**References:**
+- OpenSSH post-quantum page. https://www.openssh.org/pq.html
 

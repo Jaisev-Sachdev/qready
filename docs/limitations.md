@@ -33,7 +33,13 @@ Repository files are read as data and never executed. Symlinks are never followe
 
 - One handshake per group offered, from wherever qready runs. CDNs, load balancers and geo-routing can answer differently elsewhere.
 - Certificates are reported (QR310) but not scored. PQ certificates are not deployed on the public web, so a classical certificate is the expected state today.
-- It does not test SSH, QUIC, DTLS or STARTTLS in v0.1.
+- It does not test QUIC, DTLS or STARTTLS.
+
+## SSH probe
+
+- It reads the server's KEXINIT: what the server offers, not what a given client negotiates. A client negotiates post-quantum key exchange only if it offers one of those methods too (OpenSSH clients do by default from 9.0).
+- The banner (`SSH-2.0-OpenSSH_9.6p1 ...`) is self-reported and can be changed. It is used only for a note when the server's methods don't match that release's defaults.
+- Host keys are listed but not scored, like TLS certificates.
 
 ## Scoring
 

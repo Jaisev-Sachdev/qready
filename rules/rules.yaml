@@ -304,6 +304,25 @@ rules:
     references: [openssl35]
     tags: [pqc, hndl, tls]
 
+  - id: QR312
+    name: ssh-endpoint-no-pq
+    title: SSH endpoint does not offer post-quantum key exchange
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: ssh-endpoint-no-pq
+    availability: library-upgrade
+    fix: "Upgrade to OpenSSH >= 10.0 (mlkem768x25519-sha256 by default), or add mlkem768x25519-sha256 / sntrup761x25519-sha512 to KexAlgorithms."
+    help: |
+      The SSH server's KEXINIT lists no post-quantum hybrid key exchange
+      (mlkem768x25519-sha256, sntrup761x25519-sha512, mlkem768nistp256-sha256,
+      mlkem1024nistp384-sha384), so every session uses classical key
+      exchange and recorded sessions are exposed to harvest-now-decrypt-later.
+      When the banner names an OpenSSH release whose default offers one, the
+      probe notes that KexAlgorithms removed it.
+    references: [opensshpq]
+    tags: [pqc, hndl, ssh]
+
   # ---- QR4xx: dependencies ----
   - id: QR400
     name: dependency-classical-no-path
@@ -580,3 +599,19 @@ rules:
       ML-KEM group.
     references: [openssl35, cfpq]
     tags: [pqc, tls, positive]
+
+  - id: QR603
+    name: pq-ssh-endpoint
+    title: SSH endpoint offers post-quantum hybrid key exchange
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      The SSH server's KEXINIT lists a post-quantum hybrid key exchange; a
+      client that offers one negotiates it (OpenSSH clients do by default
+      from 9.0).
+    references: [opensshpq]
+    tags: [pqc, ssh, positive]

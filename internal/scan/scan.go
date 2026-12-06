@@ -46,6 +46,7 @@ type Options struct {
 	ToolVersion   string
 	Target        model.Target // optional overrides (name, git url/sha)
 	Probes        []model.ProbeResult
+	SSHProbes     []model.SSHProbeResult
 	ProbeFindings []model.Finding
 }
 
@@ -114,6 +115,7 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 		Findings:       []model.Finding{},
 		Dependencies:   []model.Dependency{},
 		Probes:         opts.Probes,
+		SSHProbes:      opts.SSHProbes,
 	}
 	res.Target = opts.Target
 	if res.Target.Path == "" {

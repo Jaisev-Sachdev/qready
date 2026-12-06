@@ -144,7 +144,7 @@ func TestFailedTLSTargetIsAToolError(t *testing.T) {
 	// Port 1 on loopback: refused locally, nothing leaves the machine.
 	dir := t.TempDir()
 	code, _, errb := cli(t, "scan", sample, "--tls-target", "127.0.0.1:1", "--no-color", "--format", "json", "--out-dir", dir)
-	if code != 2 || !strings.Contains(errb, "1 of 1 --tls-target probes failed") {
+	if code != 2 || !strings.Contains(errb, "1 of 1 endpoint probes failed") {
 		t.Errorf("scan: exit %d, stderr %q", code, errb)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "qready.json"))

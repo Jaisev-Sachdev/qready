@@ -78,6 +78,12 @@ type probeView struct {
 	Connections                                      int
 }
 
+type sshProbeView struct {
+	Target, Address, Software, Banner string
+	PQ, KEX, HostKeys                 string
+	Notes                             []string
+}
+
 type kv struct{ K, V string }
 
 type view struct {
@@ -92,6 +98,7 @@ type view struct {
 	HiddenNote            string
 	Deps                  []depRow
 	Probes                []probeView
+	SSHProbes             []sshProbeView
 	Limits                []string
 	Penalties             []model.PenaltyLine
 	Credits               []model.CreditLine
@@ -156,6 +163,12 @@ func build(r *model.Result) view {
 	v.Deps = deps(r)
 	for _, p := range r.Probes {
 		v.Probes = append(v.Probes, probe(p))
+	}
+	for _, p := range r.SSHProbes {
+		v.SSHProbes = append(v.SSHProbes, sshProbeView{
+			Target: p.Target, Address: p.Address, Software: p.Software, Banner: p.Banner,
+			PQ: strings.Join(p.PQKEX, ", "), KEX: strings.Join(p.KEX, ", "), HostKeys: strings.Join(p.HostKeys, ", "), Notes: p.Notes,
+		})
 	}
 	v.Limits = limits(r)
 	v.Facts = facts(r)
@@ -553,6 +566,9 @@ func facts(r *model.Result) []kv {
 	}
 	if len(r.Probes) > 0 {
 		out = append(out, kv{"TLS endpoints probed", strconv.Itoa(len(r.Probes))})
+	}
+	if len(r.SSHProbes) > 0 {
+		out = append(out, kv{"SSH endpoints probed", strconv.Itoa(len(r.SSHProbes))})
 	}
 	return out
 }

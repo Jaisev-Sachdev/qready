@@ -211,6 +211,29 @@ h2{break-after:avoid}.tile,.finding,tr{break-inside:avoid}.tiles{grid-template-c
 </section>
 {{- end}}
 
+{{- if .SSHProbes}}
+<section aria-label="SSH probes">
+<h2>SSH probes</h2>
+{{- range .SSHProbes}}
+<h3 class="mono">{{.Target}}{{if .Address}} <span class="count">({{.Address}})</span>{{end}}</h3>
+<p class="facts">{{if .Software}}<span>Software: {{.Software}}</span>{{end}}<span>Post-quantum key exchange: {{if .PQ}}{{.PQ}}{{else}}none offered{{end}}</span></p>
+<table>
+<thead><tr><th>Offered by the server</th><th>Methods, in the server's order</th></tr></thead>
+<tbody>
+<tr><td>Key exchange</td><td class="mono">{{.KEX}}</td></tr>
+<tr><td>Host keys</td><td class="mono">{{.HostKeys}}</td></tr>
+</tbody>
+</table>
+{{- if .Banner}}
+<p class="count">Banner: <span class="mono">{{.Banner}}</span> (self-reported by the server)</p>
+{{- end}}
+{{- range .Notes}}
+<p class="count">{{.}}</p>
+{{- end}}
+{{- end}}
+</section>
+{{- end}}
+
 <section aria-label="Limitations">
 <h2>What we could not see</h2>
 <div class="limits"><ul>

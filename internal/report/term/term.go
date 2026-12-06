@@ -166,6 +166,9 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	for _, pr := range r.Probes {
 		writeProbe(b, p, pr)
 	}
+	for _, pr := range r.SSHProbes {
+		writeSSHProbe(b, p, pr)
+	}
 
 	s := r.Score
 	fmt.Fprintf(b, "%s  (scoring %s)   KEX: %s   SIGNATURES: %s   VISIBILITY: %s\n",
@@ -265,6 +268,24 @@ func writeProbe(b *strings.Builder, p painter, pr model.ProbeResult) {
 	}
 	if pr.CDN != "" {
 		fmt.Fprintf(b, "  %s\n", p.yellow("CDN ("+safe(pr.CDN)+", heuristic): this measures the edge only; the origin leg is invisible"))
+	}
+	fmt.Fprintln(b)
+}
+
+func writeSSHProbe(b *strings.Builder, p painter, pr model.SSHProbeResult) {
+	sw := ""
+	if pr.Software != "" {
+		sw = " (" + safe(pr.Software) + ")"
+	}
+	fmt.Fprintf(b, "%s %s%s\n", p.bold("SSH ENDPOINT"), safe(pr.Target), sw)
+	if len(pr.PQKEX) > 0 {
+		fmt.Fprintf(b, "  post-quantum key exchange: %s\n", p.green(safe(strings.Join(pr.PQKEX, ", "))))
+	} else {
+		fmt.Fprintf(b, "  post-quantum key exchange: %s\n", p.red("none offered"))
+	}
+	fmt.Fprintf(b, "  offered: %s\n", safe(strings.Join(pr.KEX, ", ")))
+	for _, n := range pr.Notes {
+		fmt.Fprintf(b, "  %s\n", p.yellow(safe(n)))
 	}
 	fmt.Fprintln(b)
 }
