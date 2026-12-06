@@ -16,10 +16,12 @@ Ground truth `2026-10-29.1`, BF-CBOM commit [`60a8eee`](https://github.com/SEG-U
 | Project | Tier | Calls found, of 14 | Public-key calls found | Correct places | Precision | Decoys hit |
 |---|---|---:|---:|---:|---:|---:|
 | Go | AST | 5 | 5 of 5 | 8 of 8 | 1.00 | 0 of 8 |
-| Java | AST | 5 | 5 of 5 | 8 of 8 | 1.00 | 0 of 8 |
+| Java | AST | 5 | 5 of 5 | 9 of 9 | 1.00 | 0 of 8 |
 | Python | AST | 5 | 5 of 5 | 7 of 7 | 1.00 | 0 of 8 |
 
-Builds without cgo, where Python and Java fall back to the lexical tier, score the same: 5 of 5 public-key calls, precision 1.00 (7 of 7 places in Java), no decoys hit.
+Builds without cgo, where Python and Java fall back to the lexical tier, score the same: 5 of 5 public-key calls, precision 1.00 (8 of 8 places in Java), no decoys hit.
+
+Java's ninth place is line 42 of the ECDSA step, `String signatureAlgorithm = "SHA256withECDSA";`, which the call on line 45 takes through a variable. The algorithm-identifier inventory (QR806, a JCA standard name) reports it. The ground truth counts it as part of the ECDSA call.
 
 **What this shows.** qready finds every public-key call in all three languages: RSA and EC key generation, ECDSA signing (with the algorithm passed through a variable), Ed25519 signing and RSA-OAEP encryption. Every place it reports is correct, and it reports nothing on any decoy.
 

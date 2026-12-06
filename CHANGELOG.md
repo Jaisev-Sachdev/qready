@@ -4,6 +4,23 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+
+- An inventory of algorithm identifiers that no crypto call reveals (QR800 to QR807):
+  - SSH key-exchange method names, including the finite-field Diffie-Hellman that paramiko computes by hand;
+  - JOSE `alg` values in algorithm registries, JOSE algorithm types (`jose.SignatureAlgorithm("RS256")`, Nimbus `JWSAlgorithm`), `alg` keys and go-oidc constants;
+  - COSE and WebAuthn algorithm numbers (-7, -8, -257, ML-DSA's -48 to -50, RFC 9864's fully specified IDs) and library constants;
+  - XML Signature and XML Encryption URIs (SAML's `rsa-oaep` and `rsa-1_5` key transport) in source, in library constants (Santuario, OpenSAML, python-xmlsec, goxmldsig) and in `.xml` files;
+  - JCA standard names in Java constants and tables (`SHA256withECDSA`, `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`).
+
+  An identifier is reported only in a crypto context: a constant named after its value, an algorithm type, an `alg` or `algorithm` key, a list of identifiers, a library constant or, for JOSE names, a file that uses a JOSE library. Comments, docstrings and prose never count, and HMAC and symmetric algorithms are left out. An identifier inside a crypto call that qready already reports is not repeated. Post-quantum and hybrid identifiers (ML-DSA, ML-KEM, `mlkem768x25519-sha256`, `sntrup761x25519-sha512`) are QR807. The inventory has its own section in text output, one row per identifier, and appears in JSON (`identifier`), HTML and SARIF (as notes). In the CBOM, identifiers join the algorithm asset they name as occurrences and in a `qready:identifiers` property, with their own 1.7 citation. It is not scored: scores and verdicts are unchanged.
+- Inline `qready:ignore` directives in XML comments (`<!-- qready:ignore QR803 -->`).
+
+### Changed
+
+- The pre-commit hook also runs when an XML file changes.
+- BF-CBOM bar exam: Java now has 9 of 9 correct places (8 of 8 without cgo). The new place is the `"SHA256withECDSA"` constant that the ECDSA call takes through a variable, which the ground truth counts as part of that call. Calls found, precision and decoys are unchanged.
+
 ## [0.3.0] - 2026-12-06
 
 An inventory of the keys, certificates and keystores committed to a repository, in every report and in the CBOM. It is not scored: scoring stays at v1, so scores compare with v0.2.0.

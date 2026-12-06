@@ -2,6 +2,16 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-06: Algorithm identifiers are inventory, not scored
+
+**Decision.** The identifier tier reports algorithm names that no crypto call reveals: SSH key-exchange methods, JOSE `alg` values, COSE and WebAuthn algorithm numbers, XML Signature and Encryption URIs, and JCA names in Java. They are QR800 to QR807 with status INFO and no penalty class, in a new tier `identifier`. They have their own text section, appear in JSON, HTML and SARIF, and join the CBOM asset of the algorithm they name. They change neither the score nor a verdict, and a post-quantum identifier (QR807) earns no credit. Scoring v1 is unchanged.
+
+**Why.** These names were what qready missed in the head-to-head: paramiko's hand-written Diffie-Hellman, Keycloak's JOSE registry and JCA lookups, and SAML's RSA key transport. They belong in a cryptographic inventory, and the CBOM is where they are most useful. Scoring them would be wrong for v1. A registry lists every algorithm a library supports, not the ones a deployment uses, and the same RS256 written in a constant, a test and a lookup table would count three times. A penalty would also move every v1 score, and v1 is frozen.
+
+**Precision.** A name counts only in a crypto context (see [limitations](limitations.md#algorithm-identifiers)). It was checked on shallow clones of paramiko, Keycloak, go-jose, go-webauthn, py_webauthn and python3-saml, with flask as a control. Every visible finding read by hand was an algorithm identifier. Two kinds of false positive turned up and were fixed: Ed25519 and Ed448 as JWK and COSE curve names, and go-oidc's import read as an alias. flask gives none. On BF-CBOM's bar exam, the identifier tier adds one correct place in Java (the `"SHA256withECDSA"` constant behind the ECDSA call) and no decoy, so the committed baseline moved from 8 to 9 correct places.
+
+**Revisit if** a scoring v2 is cut. The first candidates for a penalty class are an XML Encryption `rsa-1_5` in production paths (recorded traffic, with a padding attack on top) and SSH finite-field Diffie-Hellman offered first in a preference list.
+
 ## 2026-12-06: Keys, certificates and keystores are inventory, not scored
 
 **Decision.** B1 reads certificates, certificate requests, public and private keys and keystores committed to the repository, as files and as PEM blocks or SSH keys inside source. They are reported under QR700 to QR705 with status INFO and no penalty class. They appear in their own text section, in the JSON and HTML reports and as CycloneDX certificate and related-crypto-material components, and they change neither the score nor a verdict. A post-quantum certificate earns no credit either.
