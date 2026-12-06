@@ -1,0 +1,90 @@
+# qready for GitLab CI/CD.
+#
+# Downloads the qready release binary, checks its SHA-256 against the
+# release's checksums.txt, scans the repository, and keeps the reports (text,
+# JSON, SARIF, CycloneDX CBOM, HTML and a markdown summary) as job artifacts,
+# linked from merge requests.
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/Jaisev-Sachdev/qready/<full commit sha>/integrations/gitlab/qready.gitlab-ci.yml
+#
+#   qready:
+#     variables:
+#       QREADY_VERSION: v0.1.0
+#       QREADY_FAIL_ON: hndl
+#
+# Pin the include to a full commit SHA: a branch can move under you.
+#
+# Variables:
+#   QREADY_VERSION      release tag, e.g. v0.1.0
+#   QREADY_PATH         directory to scan (default ".")
+#   QREADY_FAIL_ON      none | hndl | any | new. Default none: a first run
+#                       should not break the pipeline.
+#   QREADY_BASELINE     a previous qready.json; with QREADY_FAIL_ON=new only
+#                       findings missing from it fail the job
+#   QREADY_PROFILE      a policy profile: us-federal | nist-ir8547 | cnsa2 |
+#                       eu | ncsc | asd. The score is unchanged.
+#   QREADY_REPO_CONFIG  auto | true | false: honour .qready.yml, .gitignore and
+#                       inline qready:ignore comments. auto ignores them in
+#                       merge requests from forks, whose authors control them.
+#
+# Runs on amd64 and arm64 Linux runners with a Docker executor. No telemetry,
+# and qready never runs the code it scans.
+
+qready:
+  stage: test
+  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+  variables:
+    QREADY_VERSION: v0.1.0
+    QREADY_PATH: "."
+    QREADY_FAIL_ON: none
+    QREADY_BASELINE: ""
+    QREADY_PROFILE: ""
+    QREADY_REPO_CONFIG: auto
+  script:
+    - |
+      set -eu
+      case "$QREADY_VERSION" in
+        v[0-9]*.[0-9]*.[0-9]*) ;;
+        *) echo "QREADY_VERSION must look like v0.1.0, got '$QREADY_VERSION'"; exit 2 ;;
+      esac
+      case "$(uname -m)" in
+        x86_64) arch=amd64 ;;
+        aarch64 | arm64) arch=arm64 ;;
+        *) echo "no qready build for $(uname -m)"; exit 2 ;;
+      esac
+      asset="qready_${QREADY_VERSION#v}_linux_${arch}.tar.gz"
+      base="https://github.com/Jaisev-Sachdev/qready/releases/download/${QREADY_VERSION}"
+      bin="$(mktemp -d)"
+      wget -q -O "$bin/$asset" "$base/$asset"
+      wget -q -O "$bin/checksums.txt" "$base/checksums.txt"
+      expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1 }' "$bin/checksums.txt")"
+      actual="$(sha256sum "$bin/$asset" | awk '{ print $1 }')"
+      if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+        echo "SHA-256 check failed for $asset (expected '${expected:-not listed}', got $actual)"
+        exit 2
+      fi
+      echo "SHA-256 verified: $asset $actual"
+      tar -xzf "$bin/$asset" -C "$bin" ./qready
+
+      set -- scan "$QREADY_PATH" --format text --format json --format sarif --format cbom \
+        --format html --format markdown --out-dir qready-reports --fail-on "$QREADY_FAIL_ON" --no-color
+      if [ -n "$QREADY_BASELINE" ]; then set -- "$@" --baseline "$QREADY_BASELINE"; fi
+      if [ -n "$QREADY_PROFILE" ]; then set -- "$@" --profile "$QREADY_PROFILE"; fi
+      case "$QREADY_REPO_CONFIG" in
+        auto)
+          src="${CI_MERGE_REQUEST_SOURCE_PROJECT_ID:-}"
+          if [ -n "$src" ] && [ "$src" != "${CI_MERGE_REQUEST_PROJECT_ID:-}" ]; then
+            echo "Merge request from a fork: .qready.yml, .gitignore and inline qready:ignore are not honoured (set QREADY_REPO_CONFIG: \"true\" to override)."
+            set -- "$@" --no-repo-config
+          fi ;;
+        true) ;;
+        false) set -- "$@" --no-repo-config ;;
+        *) echo "QREADY_REPO_CONFIG must be auto, true or false"; exit 2 ;;
+      esac
+      "$bin/qready" "$@"
+  artifacts:
+    when: always
+    expose_as: qready reports
+    paths:
+      - qready-reports/

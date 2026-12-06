@@ -21,6 +21,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#install">Install</a> ·
   <a href="#github-action">GitHub Action</a> ·
+  <a href="#other-integrations">GitLab, pre-commit, Docker</a> ·
   <a href="#how-detection-works">How detection works</a> ·
   <a href="docs/limitations.md">Limitations</a>
 </p>
@@ -180,6 +181,37 @@ steps:
 Pin the action to a full commit SHA, as above, not a tag: a SHA can't be moved to point at different code. Releases from v0.1.1 on are also immutable on GitHub, so their tags and assets can't be changed after publication.
 
 The action downloads the release binary for the runner, verifies its SHA-256 against the release `checksums.txt` and, when `gh` is available, the GitHub artifact attestation (signed by this repository's release workflow for that tag). It then runs the scan, writes a step summary, and uploads SARIF. Outputs: `score`, `sarif-path`, `new-findings`. For pull requests from forks, `repo-config: auto` (the default) ignores `.qready.yml`, `.gitignore` and inline `qready:ignore`, so a PR can't suppress its own findings. Generate the baseline from the base branch, not from the PR's tree.
+
+## Other integrations
+
+**GitLab CI.** Include the template, pinned to a full commit SHA. It downloads the release binary, checks its SHA-256 against the release `checksums.txt`, scans, and keeps the HTML, JSON, SARIF, CBOM and markdown reports as artifacts linked from merge requests. Variables (`QREADY_FAIL_ON`, `QREADY_BASELINE`, `QREADY_PROFILE`, …) are listed in [the template](integrations/gitlab/qready.gitlab-ci.yml).
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/Jaisev-Sachdev/qready/<full commit sha>/integrations/gitlab/qready.gitlab-ci.yml
+
+qready:
+  variables:
+    QREADY_VERSION: v0.1.0
+```
+
+**pre-commit.** pre-commit builds qready from source with Go. By default the hook fails on key exchange exposed to recorded traffic (`--fail-on hndl`); see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) to gate on a baseline instead.
+
+```yaml
+repos:
+  - repo: https://github.com/Jaisev-Sachdev/qready
+    rev: <full commit sha>
+    hooks:
+      - id: qready
+```
+
+**Container image.** From the next release on, each published release is also an image for linux/amd64 and linux/arm64, built from that release's attested binaries and attested in turn:
+
+```sh
+docker run --rm -v "$PWD:/src" ghcr.io/jaisev-sachdev/qready:<version> scan /src
+```
+
+**AI coding agents.** [`integrations/agent-skill/qready/SKILL.md`](integrations/agent-skill/qready/SKILL.md) is an agent skill that tells an agent how to install qready, run it, read the JSON, and report findings in priority order. Copy the `qready` folder into your agent's skills directory (for Claude Code, `.claude/skills/`).
 
 ## Score
 

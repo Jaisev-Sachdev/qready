@@ -1,0 +1,27 @@
+# pre-commit hook (https://pre-commit.com). In .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/Jaisev-Sachdev/qready
+#       rev: <full commit sha>   # or a release tag that includes this file
+#       hooks:
+#         - id: qready
+#
+# pre-commit builds qready from source with Go (language: golang), so nothing
+# is downloaded at run time. Without a C compiler, Python and Java fall back
+# to the lexical tier. The hook scans the whole repository, not only the
+# staged files, because posture depends on files that did not change (go.mod,
+# a Dockerfile, a TLS config). It runs only when a file qready reads changes.
+#
+# By default it fails on key exchange exposed to recorded traffic (HNDL). To
+# gate on regressions instead, commit a JSON report and override args:
+#
+#         - id: qready
+#           args: [--baseline, qready-baseline.json, --fail-on, new, --no-color, .]
+- id: qready
+  name: qready (post-quantum readiness)
+  description: Fails on classical key exchange that recorded traffic exposes (harvest now, decrypt later).
+  entry: qready scan
+  args: [--fail-on, hndl, --no-color, .]
+  language: golang
+  pass_filenames: false
+  files: '(?i)(\.(go|py|java|c|h|cc|cpp|cxx|hpp|hh|hxx|ipp|js|mjs|cjs|jsx|ts|tsx|mts|cts|lockfile|dockerfile)|(^|/)(go\.mod|package(-lock)?\.json|requirements[^/]*\.txt|poetry\.lock|uv\.lock|pom\.xml|cargo\.lock|(dockerfile|containerfile)(\.[^/]*)?|\.qready\.ya?ml))$'

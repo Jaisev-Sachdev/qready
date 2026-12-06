@@ -1,0 +1,3 @@
+# The image copies only the release binaries that image.yml unpacks into dist/.
+*
+!dist/linux_*/qready

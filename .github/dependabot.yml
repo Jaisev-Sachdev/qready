@@ -23,3 +23,11 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: build
+
+  # The container image's base, pinned by digest in /Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
