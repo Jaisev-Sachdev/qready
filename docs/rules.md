@@ -668,11 +668,12 @@ appears where it can only be an algorithm: a constant named after it,
 a JOSE algorithm type (jose.SignatureAlgorithm("RS256")), an alg or
 algorithm key, other JOSE algorithms on nearby lines, a library
 constant (go-oidc's oidc.RS256), or a file that uses a JOSE or JWT
-library. Algorithm registries, and providers that look the JCA
-algorithm up by name, make no direct crypto call, so this is what
-reveals them. HMAC algorithms (HS256) are not public-key and are not
-listed. Listed for the inventory, not penalised; JOSE signing calls
-themselves are QR200.
+library. Ed25519 and Ed448 also name curves, so they need a JOSE
+algorithm type or a JOSE word (alg, jwt, signature) next to them.
+Algorithm registries, and providers that look the JCA algorithm up by
+name, make no direct crypto call, so this is what reveals them. HMAC
+algorithms (HS256) are not public-key and are not listed. Listed for
+the inventory, not penalised; JOSE signing calls themselves are QR200.
 
 **Fix:** Plan ML-DSA (RFC 9964: ML-DSA-44, ML-DSA-65, ML-DSA-87) where every verifier accepts it; most JWT verifiers do not yet.
 

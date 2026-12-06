@@ -375,12 +375,12 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 		if len(r.findings) == 0 {
 			return r
 		}
-		lines := lineindex.New(src)
+		inline := inlineDirectives(lineindex.New(src))
 		for i := range r.findings {
 			fi := &r.findings[i]
 			fi.Context = f.Context
 			if honourInline {
-				if ok, why := suppress.Inline(lines, fi.Loc.StartLine, fi.RuleID); ok {
+				if ok, why := inline(fi.Loc.StartLine, fi.RuleID); ok {
 					fi.Suppressed, fi.SuppressReason = true, why
 				}
 			}
@@ -433,17 +433,41 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	if out.Facts.Generated && ctxt == model.CtxProd {
 		ctxt = model.CtxGenerated
 	}
+	inline := inlineDirectives(lines)
 	for i := range out.Findings {
 		fi := &out.Findings[i]
 		fi.Context = ctxt
 		if honourInline {
-			if ok, why := suppress.Inline(lines, fi.Loc.StartLine, fi.RuleID); ok {
+			if ok, why := inline(fi.Loc.StartLine, fi.RuleID); ok {
 				fi.Suppressed, fi.SuppressReason = true, why
 			}
 		}
 	}
 	r.findings = out.Findings
 	return r
+}
+
+// inlineDirectives looks up qready:ignore directives once per line and
+// rule: a minified line can carry thousands of findings.
+func inlineDirectives(lines *lineindex.Index) func(line int, rule string) (bool, string) {
+	type key struct {
+		line int
+		rule string
+	}
+	type verdict struct {
+		ok  bool
+		why string
+	}
+	seen := map[key]verdict{}
+	return func(line int, rule string) (bool, string) {
+		k := key{line, rule}
+		v, ok := seen[k]
+		if !ok {
+			v.ok, v.why = suppress.Inline(lines, line, rule)
+			seen[k] = v
+		}
+		return v.ok, v.why
+	}
 }
 
 // Redacted replaces a snippet that could contain key material.

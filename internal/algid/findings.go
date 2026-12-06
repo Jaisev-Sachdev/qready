@@ -117,21 +117,30 @@ func Filter(ids, code []model.Finding) []model.Finding {
 	if len(ids) == 0 {
 		return ids
 	}
+	// Code findings by the lines they span: a minified file can hold
+	// thousands of each, and comparing every pair was quadratic.
+	byLine := map[int][]int{}
+	for i, c := range code {
+		if c.Tier != model.TierAST && c.Tier != model.TierLexical {
+			continue
+		}
+		for ln := c.Loc.StartLine; ln <= max(c.Loc.EndLine, c.Loc.StartLine); ln++ {
+			byLine[ln] = append(byLine[ln], i)
+		}
+	}
 	out := ids[:0]
 	for _, id := range ids {
-		if !covered(id, code) {
+		if !covered(id, code, byLine[id.Loc.StartLine]) {
 			out = append(out, id)
 		}
 	}
 	return out
 }
 
-func covered(id model.Finding, code []model.Finding) bool {
-	for _, c := range code {
-		if c.Tier != model.TierAST && c.Tier != model.TierLexical || c.Loc.File != id.Loc.File {
-			continue
-		}
-		if id.Loc.StartLine < c.Loc.StartLine || id.Loc.StartLine > max(c.Loc.EndLine, c.Loc.StartLine) {
+func covered(id model.Finding, code []model.Finding, onLine []int) bool {
+	for _, i := range onLine {
+		c := code[i]
+		if c.Loc.File != id.Loc.File {
 			continue
 		}
 		if c.Algorithm == id.Algorithm || id.Identifier != nil && strings.Contains(c.Params, id.Identifier.Value) {

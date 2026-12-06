@@ -372,13 +372,18 @@ func writeIdentifiers(b *strings.Builder, p painter, fs []model.Finding, maxN in
 	}
 	rows := map[string]*row{}
 	var keys []string
+	total := 0
 	for _, f := range fs {
+		// Dedupe has already merged the repeats of one finding in a file
+		// into its Lines.
+		n := max(1, len(f.Lines))
+		total += n
 		k := f.Identifier.Namespace + " " + f.Identifier.Value
 		if r := rows[k]; r != nil {
-			r.n++
+			r.n += n
 			continue
 		}
-		rows[k] = &row{first: f, n: 1}
+		rows[k] = &row{first: f, n: n}
 		keys = append(keys, k)
 	}
 	rank := map[string]int{}
@@ -404,8 +409,8 @@ func writeIdentifiers(b *strings.Builder, p painter, fs []model.Finding, maxN in
 		}
 	}
 	places := "1 place"
-	if len(fs) > 1 {
-		places = fmt.Sprintf("%d places", len(fs))
+	if total > 1 {
+		places = fmt.Sprintf("%d places", total)
 	}
 	title := "ALGORITHM IDENTIFIERS"
 	fmt.Fprintf(b, "%s%s %s\n", p.bold(title), strings.Repeat(" ", 42-len(title)), p.dim(strings.Join(parts, ", ")+" in "+places+" · inventory, not scored"))

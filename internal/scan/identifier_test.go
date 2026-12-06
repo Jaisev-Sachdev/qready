@@ -5,6 +5,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -165,5 +166,53 @@ func TestIdentifierInventory(t *testing.T) {
 	}
 	if !bytes.Contains(out, []byte(`"qready:identifiers"`)) || !bytes.Contains(out, []byte(`"location": "saml/idp-metadata.xml"`)) {
 		t.Error("CBOM lacks the identifier assets")
+	}
+}
+
+// A minified bundle is one line of hundreds of kilobytes. Reading the whole
+// line for each candidate made the identifier pass quadratic: an 89 KB line
+// of "v0=-7," took 160 s, and a 55 KB line of "a0=\"RS256\"," took 31 s.
+func TestIdentifierLongLineScalesLinearly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large input")
+	}
+	line := func(head, item string, size int) []byte {
+		var b strings.Builder
+		b.WriteString(head)
+		for i := 0; b.Len() < size; i++ {
+			b.WriteString("v")
+			b.WriteString(strconv.Itoa(i))
+			b.WriteString(item)
+		}
+		b.WriteString("0;")
+		return []byte(b.String())
+	}
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string][]byte{
+		"bundle.js":  line("var alg=1;var ", "=-7,", 400<<10),
+		"app.min.js": line("var jwt=1;var ", `="RS256",`, 400<<10),
+	})
+	start := time.Now()
+	res, err := Run(context.Background(), Options{Root: dir, Workers: 1, ToolVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("scan took %s; identifier context is not bounded", d)
+	}
+	var rs256 bool
+	for _, f := range res.Findings {
+		if f.Loc.File == "app.min.js" && f.RuleID == "QR801" {
+			rs256 = true
+			if len(f.Loc.Snippet) > 210 {
+				t.Errorf("snippet is %d bytes, want it capped", len(f.Loc.Snippet))
+			}
+		}
+		if f.Loc.File == "bundle.js" && f.Identifier != nil {
+			t.Errorf("bundle.js: -7 assigned to a minified name is not an identifier: %+v", f)
+		}
+	}
+	if !rs256 {
+		t.Error("app.min.js: the RS256 strings in a JWT file are not reported")
 	}
 }

@@ -118,6 +118,12 @@ enc = {"alg": "dir", "enc": "A256GCM"}
 	check(t, "bare RS256", "python", `
 x = "RS256"
 `)
+	// "none" and "dir" are configuration words, not a second algorithm.
+	check(t, "none and dir are no neighbours", "python", `
+key_type = "ES256"
+compression = "none"
+output = "dir"
+`)
 	check(t, "prose", "python", `
 def f():
     """Signs with RS256 and ES256."""
@@ -141,11 +147,31 @@ var curveNames = map[Curve]string{
 	check(t, "algorithm", "java", `
 jwk.setAlgorithm("Ed25519");
 `, "jose Ed25519 key")
-	check(t, "named algorithm constant", "go", `package p
+	// AlgEd25519 counts through its alg word, not as a constant's name.
+	check(t, "alg-named constant", "go", `package p
 var names = map[COSEAlgorithmIdentifier]string{
 	AlgEd25519: "Ed25519",
 }
-`, "jose Ed25519 registry")
+`, "jose Ed25519 key")
+	// A constant's name, a list or a JOSE file is not enough for a curve
+	// name.
+	check(t, "key type constant", "python", `
+import jwt
+KEY_TYPE_ED25519 = "Ed25519"
+ED448 = "Ed448"
+`)
+	check(t, "list of curves", "python", `
+supported_curves = "Ed25519,Ed448"
+other = "Ed25519, Ed448"
+`)
+	check(t, "a curve in a list of algorithms", "typescript", `
+const accepted = "RS256,Ed25519";
+const header = { alg: "EdDSA,Ed448" };
+`, "jose RS256 list", "jose EdDSA key", "jose Ed448 key")
+	check(t, "a curve as the neighbour", "python", `
+first = "Ed25519"
+second = "ES256"
+`)
 }
 
 func TestGoOIDCConstants(t *testing.T) {
@@ -302,6 +328,17 @@ func TestStripping(t *testing.T) {
 	// Template literals are strings too.
 	check(t, "template literal", "javascript", "const header = { alg: `ES256` };\n", "jose ES256 key")
 	check(t, "unsupported language", "ruby", `ALG = "RS256"`)
+	// A C/C++ branch that is never compiled holds no identifiers.
+	check(t, "c #if 0", "c", `#include <libssh/libssh.h>
+#if 0
+static const char *old_kex = "diffie-hellman-group1-sha1";
+#endif
+static const char *kex = "curve25519-sha256";
+`, "ssh-kex curve25519-sha256 literal")
+	hs := Inspect("c", []byte("#if 0\nconst char *k = \"diffie-hellman-group1-sha1\";\n#endif\n"))
+	if len(hs) != 0 {
+		t.Errorf("#if 0 string reported: %+v", hs)
+	}
 }
 
 func TestSupports(t *testing.T) {

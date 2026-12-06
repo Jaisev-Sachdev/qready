@@ -119,8 +119,10 @@ func TestWriteIdentifierSection(t *testing.T) {
 			Loc:        model.Location{File: file, StartLine: line, Snippet: "x"},
 			Identifier: &model.IdentifierInfo{Namespace: ns, Value: value, Name: name, PQ: pq}}
 	}
+	rs256 := id("QR801", "jose/Algorithm.java", 3, "RSA", model.RoleSIG, "jose", "RS256", "RS256", false)
+	rs256.Lines = []int{3, 5, 8} // Dedupe merged three lines into one finding
 	r.Findings = append(r.Findings,
-		id("QR801", "jose/Algorithm.java", 3, "RSA", model.RoleSIG, "jose", "RS256", "RS256", false),
+		rs256,
 		id("QR801", "jose/Other.java", 9, "RSA", model.RoleSIG, "jose", "RS256", "RS256", false),
 		id("QR805", "web/register.js", 2, "ECDSA", model.RoleSIG, "cose", "-7", "ES256", false),
 		id("QR803", "saml/Enc.java", 4, "RSA", model.RoleENC, "xmlenc", "http://www.w3.org/2001/04/xmlenc#rsa-1_5", "rsa-1_5", false),
@@ -134,9 +136,9 @@ func TestWriteIdentifierSection(t *testing.T) {
 	}
 	out := b.String()
 	for _, want := range []string{
-		"ALGORITHM IDENTIFIERS", "1 SSH KEX, 1 JOSE, 2 COSE, 1 XML Encryption in 6 places · inventory, not scored",
+		"ALGORITHM IDENTIFIERS", "1 SSH KEX, 1 JOSE, 2 COSE, 1 XML Encryption in 8 places · inventory, not scored",
 		"✓ cose -48 (ML-DSA-44)  web/register.js:3", "ML-DSA signature, post-quantum   QR807",
-		"jose RS256  jose/Algorithm.java:3 (+1)", "RSA signature   QR801",
+		"jose RS256  jose/Algorithm.java:3 (+3)", "RSA signature   QR801",
 		"cose -7 (ES256)  web/register.js:2",
 		"xmlenc xmlenc#rsa-1_5  saml/Enc.java:4", "RSA key transport   QR803",
 		"DH key exchange   QR800",

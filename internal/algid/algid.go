@@ -150,7 +150,10 @@ func (f *file) collectLiterals() {
 		}
 		if l, ok := f.literal(i, j); ok {
 			f.lits = append(f.lits, l)
-			if v := strings.TrimSpace(l.val); isJOSEName(v) {
+			// "none" and "dir" are words of any configuration, and Ed25519
+			// and Ed448 name curves too: as a neighbour they would make a
+			// lone name a list.
+			if v := strings.TrimSpace(l.val); isJOSEName(v) && v != "none" && v != "dir" && !joseCurves[v] {
 				if f.joseAt[l.line] == nil {
 					f.joseAt[l.line] = map[string]bool{}
 				}
@@ -186,15 +189,42 @@ func isJOSEName(v string) bool {
 }
 
 // around returns the code on the literal's line before its opening quote
-// and after its closing quote. Other strings on the line keep their text,
-// so a key written as "alg" is seen.
+// and after its closing quote, at most ctxWindow bytes each way. Other
+// strings on the line keep their text, so a key written as "alg" is seen.
 func (f *file) around(open, end int) (pre, post string) {
-	ls := bytes.LastIndexByte(f.code[:open], '\n') + 1
-	le := len(f.code)
-	if k := bytes.IndexByte(f.code[end:], '\n'); k >= 0 {
-		le = end + k
+	return string(f.code[lineStart(f.code, open):open]), string(f.code[end:lineEnd(f.code, end)])
+}
+
+// ctxWindow bounds how far from an identifier its context is looked for. A
+// minified bundle is one line of hundreds of kilobytes; reading the whole
+// line for each of its identifiers made a scan quadratic.
+const ctxWindow = 256
+
+// lineStart returns where off's line starts, or a point at most ctxWindow
+// bytes back if it starts further away. A word cut by the window is
+// dropped, so a cut "signalg" does not read as alg.
+func lineStart(b []byte, off int) int {
+	lo := max(0, off-ctxWindow)
+	if k := bytes.LastIndexByte(b[lo:off], '\n'); k >= 0 {
+		return lo + k + 1
 	}
-	return string(f.code[ls:open]), string(f.code[end:le])
+	for lo > 0 && lo < off && isWord(b[lo-1]) && isWord(b[lo]) {
+		lo++
+	}
+	return lo
+}
+
+// lineEnd returns where off's line ends, or a point at most ctxWindow bytes
+// on, dropping a word the window cuts.
+func lineEnd(b []byte, off int) int {
+	hi := min(len(b), off+ctxWindow)
+	if k := bytes.IndexByte(b[off:hi], '\n'); k >= 0 {
+		return off + k
+	}
+	for hi < len(b) && hi > off && isWord(b[hi-1]) && isWord(b[hi]) {
+		hi--
+	}
+	return hi
 }
 
 func (f *file) scanLiterals() {
@@ -219,7 +249,7 @@ func (f *file) scanLiteral(l lit) {
 	// XML held in a string: only URIs in an Algorithm attribute count.
 	if strings.Contains(l.val, "w3.org/20") {
 		for _, m := range xmlURI.FindAllStringIndex(l.val, -1) {
-			if !xmlAttr.MatchString(l.val[:m[0]]) {
+			if !xmlAttr.MatchString(l.val[max(0, m[0]-64):m[0]]) {
 				continue
 			}
 			if e, ok := xmlEntry(l.val[m[0]:m[1]]); ok {
@@ -267,6 +297,9 @@ func (f *file) scanLiteral(l lit) {
 	if allJOSE {
 		if ev, conf := f.joseContext(l, parts); ev != "" {
 			for _, p := range parts {
+				if joseCurves[p] && !curveEvidence(ev) {
+					continue // a curve name in a list: likely a list of curves
+				}
 				if e, ok := joseTable[p]; ok {
 					f.add(e, l.start, ev, conf)
 				}
@@ -303,44 +336,55 @@ var (
 // qready is. "" means no crypto context: the string is not reported.
 func (f *file) joseContext(l lit, parts []string) (string, model.Confidence) {
 	pre, post := f.around(l.open, l.end)
-	// Ed25519 and Ed448 are JWK curve names (crv) as well as algorithms:
-	// next to a curve they are a curve, and alone they need a stronger
-	// sign than a file that uses JOSE.
-	curve := len(parts) == 1 && joseCurves[parts[0]]
-	if curve && (hasWord(pre, curveWords) || hasWord(post, curveWords)) {
+	// Ed25519 and Ed448 are JWK curve names (crv) as well as algorithms.
+	// Next to a curve word they are curves. Otherwise they are algorithms
+	// only with a JOSE type or a JOSE word next to them: a constant's name
+	// (KEY_TYPE_ED25519), a list or a file that uses JOSE is not enough,
+	// and scanLiteral leaves them out of a string reported on that evidence.
+	curves := 0
+	for _, p := range parts {
+		if joseCurves[p] {
+			curves++
+		}
+	}
+	if curves > 0 && (hasWord(pre, curveWords) || hasWord(post, curveWords)) {
 		return "", ""
 	}
-	if len(parts) == 1 {
+	if len(parts) == 1 && curves == 0 {
 		for _, n := range registryNames(pre) {
-			nv, nn := norm(parts[0]), norm(n)
-			if nv != "" && strings.HasSuffix(nn, nv) && (!curve || nn != nv) {
+			if nv := norm(parts[0]); nv != "" && strings.HasSuffix(norm(n), nv) {
 				return EvRegistry, model.ConfHigh
 			}
 		}
 	}
-	if reJOSETyped.MatchString(pre) {
+	if strings.Contains(pre, "Algorithm") && reJOSETyped.MatchString(pre) {
 		return EvTyped, model.ConfHigh
 	}
 	if hasWord(pre, joseWords) || hasWord(post, joseWords) {
 		return EvKey, model.ConfMedium
 	}
-	if len(parts) > 1 || f.joseNeighbour(l.line, parts[0], curve) {
+	if curves == len(parts) {
+		return "", ""
+	}
+	if len(parts) > 1 || f.joseNeighbour(l.line, parts[0]) {
 		return EvList, model.ConfMedium
 	}
-	if !curve && f.usesJOSE() {
+	if f.usesJOSE() {
 		return EvImport, model.ConfMedium
 	}
 	return "", ""
 }
 
+// curveEvidence reports whether evidence ev is strong enough for a curve
+// name to count as an algorithm (see joseContext).
+func curveEvidence(ev string) bool { return ev == EvTyped || ev == EvKey }
+
 // joseNeighbour reports another JOSE name written as a string within two
-// lines: two of them together are a list of algorithms. For a curve name
-// the neighbour must not be a curve name too ("Ed25519", "Ed448" is a list
-// of curves).
-func (f *file) joseNeighbour(line int, v string, curve bool) bool {
+// lines: two of them together are a list of algorithms.
+func (f *file) joseNeighbour(line int, v string) bool {
 	for ln := line - 2; ln <= line+2; ln++ {
 		for o := range f.joseAt[ln] {
-			if o != v && (!curve || !joseCurves[o]) {
+			if o != v {
 				return true
 			}
 		}
@@ -357,7 +401,12 @@ var (
 )
 
 // registryNames returns the names a value just after pre is assigned to.
+// A name never spans a list element or a statement, so only the code after
+// the last comma, semicolon or brace is read.
 func registryNames(pre string) []string {
+	if i := strings.LastIndexAny(pre, ",;{}"); i >= 0 {
+		pre = pre[i+1:]
+	}
 	var out []string
 	for _, re := range []*regexp.Regexp{reRegAssign, reRegCall, reRegTyped, reRegDefine, reRegNew} {
 		if m := re.FindStringSubmatch(pre); m != nil {
@@ -392,14 +441,17 @@ func (f *file) scanNumbers() {
 		if !ok {
 			continue
 		}
-		ls := bytes.LastIndexByte(f.code[:off], '\n') + 1
-		pre := string(f.code[ls:off])
+		pre := string(f.code[lineStart(f.code, off):off])
+		// Both regexes below need a "cose" or an "alg" word: a cheap test
+		// first spares them on a minified line full of numbers.
+		low := strings.ToLower(pre)
+		cose := strings.Contains(low, "cose")
 		switch {
 		case anyCOSEName(registryNames(pre), c):
 			f.add(c.entry, off, EvRegistry, model.ConfHigh)
-		case reCOSECall.MatchString(pre):
+		case cose && reCOSECall.MatchString(pre):
 			f.add(c.entry, off, EvTyped, model.ConfHigh)
-		default:
+		case cose || strings.Contains(low, "alg"):
 			if k := reAlgKey.FindStringSubmatch(pre); k != nil && hasWord(k[1], coseWords) {
 				f.add(c.entry, off, EvKey, model.ConfMedium)
 			}

@@ -2,6 +2,7 @@ package cbom
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -122,5 +123,45 @@ func TestIdentifierAssets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The NIST-curve ML-KEM SSH methods are hybrids, not pure ML-KEM: each is
+// its own asset, marked hybrid.
+func TestSSHHybridIdentifierAssets(t *testing.T) {
+	src := []byte("package kex\n\nvar Kex = []string{\"mlkem768nistp256-sha256\", \"mlkem1024nistp384-sha384\"}\n")
+	r := &model.Result{Tool: model.ToolInfo{Name: "qready", Version: "test"}, Target: model.Target{Name: "repo"},
+		ScanTime: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}
+	rs := ruleset.Default()
+	for _, fi := range algid.Findings("kex/kex.go", "go", src, algid.Inspect("go", src)) {
+		fi.Context = model.CtxProd
+		if err := rs.Apply(&fi); err != nil {
+			t.Fatal(err)
+		}
+		r.Findings = append(r.Findings, fi)
+	}
+	out, err := Marshal(r, Spec16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		Components []jsonComp `json:"components"`
+	}
+	if err := json.Unmarshal(out, &d); err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]jsonComp{}
+	for _, c := range d.Components {
+		byName[c.Name] = c
+	}
+	for _, name := range []string{"mlkem768nistp256-sha256", "mlkem1024nistp384-sha384"} {
+		if c, ok := byName[name]; !ok || c.prop("qready:quantum") != "hybrid" {
+			t.Errorf("%s asset: %+v (all: %v)", name, c, slices.Collect(maps.Keys(byName)))
+		}
+	}
+	for name := range byName {
+		if strings.HasPrefix(name, "ML-KEM") {
+			t.Errorf("a hybrid SSH method became a pure ML-KEM asset: %s", name)
+		}
 	}
 }

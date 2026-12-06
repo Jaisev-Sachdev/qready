@@ -52,10 +52,10 @@ func sshEntry(v string) (entry, bool) {
 		e.alg = "X448"
 	case v == "rsa1024-sha1" || v == "rsa2048-sha256": // RFC 4432 RSA key exchange
 		e.alg, e.role = "RSA", model.RoleENC
-	case v == "mlkem768x25519-sha256":
-		e.alg, e.params, e.pq = "mlkem768x25519-sha256", "", true
-	case v == "mlkem768nistp256-sha256" || v == "mlkem1024nistp384-sha384":
-		e.alg, e.pq = "ML-KEM", true
+	case v == "mlkem768x25519-sha256" || v == "mlkem768nistp256-sha256" || v == "mlkem1024nistp384-sha384":
+		// hybrids: the method is the algorithm, so the CBOM does not count
+		// a hybrid as pure ML-KEM
+		e.alg, e.params, e.pq = v, "", true
 	case v == "sntrup761x25519-sha512" || v == "sntrup761x25519-sha512@openssh.com":
 		e.alg, e.params, e.pq = "sntrup761x25519-sha512", "", true
 	default:

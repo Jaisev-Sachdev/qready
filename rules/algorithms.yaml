@@ -34,4 +34,6 @@ algorithms:
   - {name: SecP384r1MLKEM1024, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 192, nist_quantum_level: 5}
   - {name: MLKEM768X25519, family: ML-KEM, primitive: kem,    quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
   - {name: mlkem768x25519-sha256, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
+  - {name: mlkem768nistp256-sha256, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 3}
+  - {name: mlkem1024nistp384-sha384, family: ML-KEM, primitive: kem, quantum: hybrid, classical_level: 192, nist_quantum_level: 5}
   - {name: sntrup761x25519-sha512, family: NTRU-Prime, primitive: kem, quantum: hybrid, classical_level: 128, nist_quantum_level: 2}
