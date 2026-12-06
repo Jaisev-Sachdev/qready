@@ -73,12 +73,12 @@ Download a release binary from [Releases](https://github.com/Jaisev-Sachdev/qrea
 
 ```sh
 # Linux / macOS
-curl -fsSLO https://github.com/Jaisev-Sachdev/qready/releases/download/v0.1.0/qready_0.1.0_linux_amd64.tar.gz
-curl -fsSLO https://github.com/Jaisev-Sachdev/qready/releases/download/v0.1.0/checksums.txt
+curl -fsSLO https://github.com/Jaisev-Sachdev/qready/releases/download/v0.2.0/qready_0.2.0_linux_amd64.tar.gz
+curl -fsSLO https://github.com/Jaisev-Sachdev/qready/releases/download/v0.2.0/checksums.txt
 sha256sum --check --ignore-missing checksums.txt
-gh attestation verify qready_0.1.0_linux_amd64.tar.gz --repo Jaisev-Sachdev/qready \
+gh attestation verify qready_0.2.0_linux_amd64.tar.gz --repo Jaisev-Sachdev/qready \
   --signer-workflow Jaisev-Sachdev/qready/.github/workflows/release.yml   # optional
-tar -xzf qready_0.1.0_linux_amd64.tar.gz
+tar -xzf qready_0.2.0_linux_amd64.tar.gz
 ```
 
 Or build from source. This needs Go 1.27+ and a C compiler; tree-sitter parses Python and Java through cgo:
@@ -192,7 +192,7 @@ include:
 
 qready:
   variables:
-    QREADY_VERSION: v0.1.0
+    QREADY_VERSION: v0.2.0
 ```
 
 **pre-commit.** pre-commit builds qready from source with Go. By default the hook fails on key exchange exposed to recorded traffic (`--fail-on hndl`); see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) to gate on a baseline instead.

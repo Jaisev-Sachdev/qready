@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+Policy profiles, a self-describing CBOM, an SSH probe, runtime-aware Dockerfile posture, measured accuracy on BF-CBOM, and GitLab, pre-commit, container and agent integrations. Scoring stays at v1, so scores compare with v0.1.0.
+
 ### Added
 
 - Runtime-aware Dockerfile posture. For an image whose runtime brings its own TLS stack (Node.js, Java, Envoy, Caddy, Traefik), the version in the image reference decides the default key exchange: QR507 when it offers hybrid X25519MLKEM768 by default, QR508 when it doesn't. Moving line tags (`node:22`, `caddy:2`) are credited at low confidence. Go images are left to the go.mod resolver.
@@ -13,7 +17,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Base images: Ubuntu 26.10 (OpenSSL 4.0) and Alpine 3.24 and 3.25.
 - OpenSSF Scorecard workflow and README badge.
 - Self-describing CBOM. Metadata properties now carry the key-exchange, signature and visibility verdicts, files seen and analysed per tier and per language, uncovered and skipped files, suppressed findings, `libs_as_of`, and the qready build commit. The scanned repository's URL becomes a `vcs` external reference. In CycloneDX 1.7, `citations` attribute every component, the dependency graph and the metadata to the detection method behind them. 1.7 output also names the FrodoKEM, HQC, Classic McEliece and Falcon families.
-- Policy profiles: `scan --profile us-federal|nist-ir8547|cnsa2|eu|ncsc|asd` (Action input `profile`) and `qready profiles`. A profile leaves the score alone. It adds key-exchange and signature verdicts dated with the policy's deadlines, plus advisories for PQ uses that fall short of it, such as an ML-KEM or ML-DSA parameter set below the one it specifies, a classical curve it does not list in a hybrid, or a non-NIST KEM. It also redraws the HTML timeline with the policy's milestones. Results appear in text, JSON (`profile`), markdown, HTML and CBOM metadata. Every date cites its primary source in `rules/profiles.yaml` and [docs/profiles.md](docs/profiles.md).
+- Policy profiles: `scan --profile us-federal|nist-ir8547|cnsa2|eu|ncsc|asd` (Action input `profile`) and `qready profiles`. A profile leaves the score alone. It adds key-exchange and signature verdicts dated with the policy's deadlines, plus advisories for PQ uses that fall short of it, such as an ML-KEM or ML-DSA parameter set below the one it specifies, a signature algorithm it does not allow, a classical curve it does not list in a hybrid, or a non-NIST KEM. It also redraws the HTML timeline with the policy's milestones. Results appear in text, JSON (`profile`), markdown, HTML and CBOM metadata. Every date cites its primary source in `rules/profiles.yaml` and [docs/profiles.md](docs/profiles.md).
 - Measured accuracy on BF-CBOM's bar exam, published in [docs/accuracy.md](docs/accuracy.md). qready finds all 5 public-key calls in each of the Java, Python and Go projects, with every reported place correct and no decoy hit. It finds 5 of the 14 calls overall, below the benchmark's bar of 7, because the other 9 are symmetric ciphers, hashes, MACs and key derivation, which qready does not report. `tools/bfcbom` scores a BF-CBOM checkout without copying its GPL data, and the `accuracy` workflow fails on any change from `tools/bfcbom/baseline.json`.
 - Integrations beyond the GitHub Action:
   - a GitLab CI template (`integrations/gitlab/qready.gitlab-ci.yml`) that checks the release binary's SHA-256 and keeps every report as a merge-request artifact;
@@ -26,6 +30,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 - The HTML timeline's EO 14412 and CNSSP 15 footnotes now cite the primary texts (the executive order and NSA's CNSA 2.0 FAQ v2.2) instead of secondary summaries. The NIST IR 8547 footnote now says it covers every quantum-vulnerable algorithm whatever the key size.
 - The README's Action example pins the action and `actions/checkout` to full commit SHAs. Dependabot also updates `action/action.yml`.
+- The Action's `profile` and `ssh-targets` inputs and the GitLab template's `QREADY_PROFILE` check that the release binary supports them, and say which release is needed instead of failing on an unknown flag.
 
 ### Fixed
 
@@ -34,6 +39,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - The JavaScript and TypeScript lexical tier recognises regex literals, so a regex such as `/^https?:\/\//` no longer hides the code after it on the same line.
 - A git URL with credentials in it (`https://user:token@host/…`) is no longer copied into the reports, the "cloning" message or git error text. Only the clone itself sees the credentials.
 - C and C++ `#if 0` groups and the `#else` of `#if 1` are no longer scanned. Includes inside them, or inside comments, no longer open a library gate (directly or through project headers).
+- The HTML timeline marks only a finding the verdicts count. An informational posture note (QR503, QR505) or a test file shown by `--include-tests` is no longer called "your worst finding", and a side whose verdict is not classical marks nothing.
 
 ## [0.1.0] - 2026-12-05
 
@@ -94,5 +100,6 @@ First public release.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
 
-[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.1.0
