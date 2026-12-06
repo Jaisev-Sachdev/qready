@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+An inventory of the keys, certificates and keystores committed to a repository, in every report and in the CBOM. It is not scored: scoring stays at v1, so scores compare with v0.2.0.
+
 ### Added
 
 - An inventory of the keys, certificates and keystores committed to the repository (QR700 to QR705). qready reads X.509 and OpenSSH certificates, certificate requests (PEM or DER), PEM, DER and OpenSSH public keys, and OpenPGP key blocks (by header), giving the algorithm, key size, signature algorithm, subject, issuer and validity. It reads them from key and certificate files and from PEM blocks and SSH public keys in source. ML-DSA, SLH-DSA and ML-KEM keys are recognised by OID. Private keys (PEM, DER, OpenSSH or OpenPGP) give their type only, and their bytes are never printed. JKS, JCEKS and PKCS#12 keystores (DER or BER) are recognised by their magic bytes and never opened. Certificates valid past 2030 are flagged as outliving NIST IR 8547's deprecation date. The inventory has its own section in text output and appears in JSON, HTML and SARIF (as notes). In the CBOM it becomes certificate and related-crypto-material components (certificate requests are related material, not certificates) linked to their algorithm assets, valid against CycloneDX 1.6 and 1.7. It is not scored: scores and verdicts are unchanged.
@@ -108,6 +112,7 @@ First public release.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
 
-[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.1.0
