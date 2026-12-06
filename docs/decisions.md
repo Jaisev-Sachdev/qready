@@ -109,7 +109,7 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 
 **Why.** BF-CBOM's decoy findings show that scanners lose precision on mentions that aren't uses. qready already ignored comments and strings, but code in `#if 0` was scanned as live, and a regex containing `//` (`/^https?:\/\//`) hid the rest of its line. The new fixtures fail on the old stripper and pass on the new one.
 
-**Bounds.** Both passes stay linear on hostile input. The regex search stops at the end of the line or after 1 KiB, and the preprocessor pass keeps a running count of dead frames instead of rescanning its stack. A test feeds a 1 MiB line of `/[` and 128 Ki nested `#ifdef`s.
+**Bounds.** Both passes stay linear on hostile input. The regex search stops at the end of the line or after 1 KiB, and a `/` inside the stretch a failed search already covered does not start another, so no byte is searched twice. The preprocessor pass keeps a running count of dead frames instead of rescanning its stack. A test feeds a 1 MiB line of `/[` and 128 Ki nested `#ifdef`s.
 
 ## 2026-12-06: The CBOM describes its own coverage; output is reproducible
 

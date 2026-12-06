@@ -146,6 +146,11 @@ type stripper struct {
 	java     bool
 	cfam     bool // C or C++
 	cpp      bool // C++ only (raw strings)
+
+	// regexFloor: a JS '/' before this index is not tried as the start of
+	// a regex literal, because a failed search already scanned past it.
+	// Each byte is then searched at most once, whatever the input.
+	regexFloor int
 }
 
 // lineCommentEnd returns the index of the newline ending a // comment that
@@ -242,7 +247,7 @@ func (s *stripper) code(i int, untilBrace bool) int {
 			i = s.quoted(i)
 		case c == '`' && s.js:
 			i = s.template(i)
-		case c == '/' && s.js && s.regexAllowed(i):
+		case c == '/' && s.js && i >= s.regexFloor && s.regexAllowed(i):
 			if end, ok := s.regex(i); ok {
 				i = end
 			} else {
@@ -306,25 +311,32 @@ func (s *stripper) regexAllowed(i int) bool {
 	return true
 }
 
-// maxRegexLen bounds the search for a regex literal's closing '/', so that
-// a line of unclosed "/[" stays linear.
+// maxRegexLen bounds the search for a regex literal's closing '/'. A failed
+// search sets regexFloor where it stopped, so the bound also limits how much
+// of a long minified line one misread division can exclude from regex
+// detection.
 const maxRegexLen = 1024
 
 // regex scans a JS regular expression literal starting at the '/' at i and
 // returns the index after its flags. ok is false when no closing '/' is
 // found on the same line (within maxRegexLen bytes), in which case the '/'
-// is a division after all.
+// is a division after all, and no '/' before the point where the search
+// stopped starts another one (regexFloor).
 func (s *stripper) regex(i int) (end int, ok bool) {
 	n := min(len(s.src), i+1+maxRegexLen)
+	fail := func(at int) (int, bool) {
+		s.regexFloor = at
+		return i, false
+	}
 	inClass := false
 	for j := i + 1; j < n; j++ {
 		switch s.src[j] {
 		case '\n', '\r':
-			return i, false
+			return fail(j)
 		case '\\':
 			j++
 			if j < n && (s.src[j] == '\n' || s.src[j] == '\r') {
-				return i, false
+				return fail(j)
 			}
 		case '[':
 			inClass = true
@@ -342,7 +354,7 @@ func (s *stripper) regex(i int) (end int, ok bool) {
 			return end, true
 		}
 	}
-	return i, false
+	return fail(n)
 }
 
 // digitSeparator reports whether the quote at i is a C++14/C23 digit
