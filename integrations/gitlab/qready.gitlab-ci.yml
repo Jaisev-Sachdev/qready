@@ -10,7 +10,7 @@
 #
 #   qready:
 #     variables:
-#       QREADY_VERSION: v0.1.0
+#       QREADY_VERSION: v0.2.0
 #       QREADY_FAIL_ON: hndl
 #
 # Pin the include to a full commit SHA: a branch can move under you.
@@ -36,7 +36,7 @@ qready:
   stage: test
   image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   variables:
-    QREADY_VERSION: v0.1.0
+    QREADY_VERSION: v0.2.0
     QREADY_PATH: "."
     QREADY_FAIL_ON: none
     QREADY_BASELINE: ""
