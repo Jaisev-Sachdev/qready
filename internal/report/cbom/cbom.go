@@ -1249,7 +1249,9 @@ func (b *builder) prepareMaterial(fs []model.Finding) []materialRefs {
 		}
 		m := materialRefs{f: f}
 		mi := f.Material
-		if f.Algorithm != "" && f.Algorithm != "unknown" {
+		// An algorithm qready could not name ("unknown", "unknown (<oid>)")
+		// gets no algorithm asset; the component keeps the name.
+		if f.Algorithm != "" && !strings.HasPrefix(f.Algorithm, "unknown") {
 			ka := b.asset(f.Algorithm, f.Params)
 			ka.tiers[model.TierMaterial] = true
 			role := f.Role
@@ -1270,7 +1272,7 @@ func (b *builder) prepareMaterial(fs []model.Finding) []materialRefs {
 				m.size = n
 			}
 		}
-		if mi.SigAlg != "" {
+		if mi.SigAlg != "" && !strings.HasPrefix(mi.SigAlg, "unknown") {
 			sa := b.asset(mi.SigAlg, "")
 			sa.tiers[model.TierMaterial] = true
 			sa.roles[model.RoleSIG] = true
@@ -1315,7 +1317,7 @@ func (b *builder) renderMaterial(m materialRefs) []component {
 	if f.Context != "" {
 		props = append(props, property{Name: "qready:contexts", Value: string(f.Context)})
 	}
-	keyName := "unknown"
+	keyName := firstNonEmpty(f.Algorithm, "unknown")
 	if m.keyAlg != nil {
 		keyName = assetName(f.Algorithm, f.Params)
 	}
@@ -1331,23 +1333,10 @@ func (b *builder) renderMaterial(m materialRefs) []component {
 		return rm
 	}
 
-	switch mi.Kind {
-	case "certificate", "csr":
-		cp := &certificateProperties{
-			SubjectName:       mi.Subject,
-			IssuerName:        mi.Issuer,
-			NotValidBefore:    mi.NotBefore,
-			NotValidAfter:     mi.NotAfter,
-			CertificateFormat: "X.509",
-		}
-		name := firstNonEmpty(mi.Subject, "certificate in "+where)
-		if mi.Kind == "csr" {
-			cp.CertificateFormat = "PKCS#10"
-			name = "certificate request: " + firstNonEmpty(mi.Subject, where)
-		}
-		certRef := b.uniqueRef("crypto/certificate/" + slugW)
+	// subjectKey is the public key inside a certificate or request.
+	subjectKey := func() (string, component) {
 		pkRef := b.uniqueRef("crypto/key/" + slugW)
-		pk := component{
+		return pkRef, component{
 			Type:             "cryptographic-asset",
 			BOMRef:           pkRef,
 			Name:             "public key: " + keyName + " (" + firstNonEmpty(mi.Subject, where) + ")",
@@ -1355,10 +1344,50 @@ func (b *builder) renderMaterial(m materialRefs) []component {
 			Evidence:         ev,
 			Properties:       props,
 		}
-		var sigRef string
-		if m.sigAlg != nil {
-			sigRef = m.sigAlg.ref
+	}
+	var sigRef string
+	if m.sigAlg != nil {
+		sigRef = m.sigAlg.ref
+	}
+
+	switch mi.Kind {
+	case "csr":
+		// A request is not a certificate: no issuer, no validity. It is
+		// signed material that carries a public key.
+		reqRef := b.uniqueRef("crypto/csr/" + slugW)
+		pkRef, pk := subjectKey()
+		rm := &relatedMaterial{Type: "other", Format: "PKCS#10"}
+		if b.ver == Spec16 {
+			rm.AlgorithmRef = sigRef
+		} else {
+			if sigRef != "" {
+				rm.RelatedCryptographicAssets = append(rm.RelatedCryptographicAssets, relatedAsset{Type: "algorithm", Ref: sigRef})
+			}
+			rm.RelatedCryptographicAssets = append(rm.RelatedCryptographicAssets, relatedAsset{Type: "publicKey", Ref: pkRef})
 		}
+		req := component{
+			Type:             "cryptographic-asset",
+			BOMRef:           reqRef,
+			Name:             "certificate request: " + firstNonEmpty(mi.Subject, where),
+			CryptoProperties: &cryptoProperties{AssetType: "related-crypto-material", RelatedCryptoMaterialProperties: rm},
+			Evidence:         ev,
+			Properties:       append(append([]property{}, props...), property{Name: "qready:encoding", Value: mi.Format}),
+		}
+		return []component{req, pk}
+	case "certificate":
+		cp := &certificateProperties{
+			SubjectName:       mi.Subject,
+			IssuerName:        mi.Issuer,
+			NotValidBefore:    mi.NotBefore,
+			NotValidAfter:     mi.NotAfter,
+			CertificateFormat: "X.509",
+		}
+		if mi.Format == "OpenSSH" {
+			cp.CertificateFormat = "OpenSSH"
+		}
+		name := firstNonEmpty(mi.Subject, "certificate in "+where)
+		certRef := b.uniqueRef("crypto/certificate/" + slugW)
+		pkRef, pk := subjectKey()
 		if b.ver == Spec16 {
 			cp.SignatureAlgorithmRef, cp.SubjectPublicKeyRef = sigRef, pkRef
 		} else {
@@ -1401,7 +1430,7 @@ func (b *builder) renderMaterial(m materialRefs) []component {
 		Evidence:         ev,
 		Properties:       props,
 	}
-	if mi.Kind == "private-key" {
+	if mi.Kind == "private-key" && mi.Format != "PGP" { // PGP protection is not checked
 		c.Properties = append(c.Properties, property{Name: "qready:passphrase_protected", Value: strconv.FormatBool(mi.Encrypted)})
 	}
 	return []component{c}

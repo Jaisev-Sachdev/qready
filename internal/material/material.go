@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Kind of material.
@@ -87,8 +88,18 @@ func Inspect(name string, src []byte) []Item {
 		items = append(items, pemItems(src)...)
 	}
 	items = append(items, sshPublicKeys(src)...)
-	if len(items) == 0 && (ext == ".der" || ext == ".cer" || ext == ".crt" || ext == ".cert") {
-		if it, ok := derItem(src); ok {
+	if len(items) == 0 {
+		var it Item
+		var ok bool
+		switch ext {
+		case ".der", ".cer", ".crt", ".cert":
+			it, ok = derItem(src)
+		case ".key":
+			it, ok = derPrivateKey(src)
+		case ".csr":
+			it, ok = csrItem(src, "DER")
+		}
+		if ok {
 			items = append(items, it)
 		}
 	}
@@ -112,38 +123,70 @@ func keystore(src []byte, ext string) (Item, bool) {
 	return Item{}, false
 }
 
-// isPKCS12 checks for PFX ::= SEQUENCE { version INTEGER (3), authSafe ContentInfo, ... }.
+// isPKCS12 checks the header of PFX ::= SEQUENCE { version INTEGER (3), ... }.
+// Only the header is read, so BER files with indefinite or non-minimal
+// lengths (as Windows exports them) are recognised as well as DER.
 func isPKCS12(src []byte) bool {
-	var pfx struct {
-		Version  int
-		AuthSafe asn1.RawValue
-		Rest     asn1.RawValue `asn1:"optional"`
+	if len(src) < 2 || src[0] != 0x30 {
+		return false
 	}
-	_, err := asn1.Unmarshal(src, &pfx)
-	return err == nil && pfx.Version == 3
+	i := 2
+	if l := src[1]; l > 0x80 { // long-form length: l&0x7f length bytes follow
+		i += int(l & 0x7f)
+	}
+	return len(src) >= i+3 && src[i] == 0x02 && src[i+1] == 0x01 && src[i+2] == 0x03
 }
 
+var (
+	pemBegin      = []byte("-----BEGIN ")
+	pemEnd        = []byte("-----END ")
+	pgpPrivateKey = []byte("-----BEGIN PGP PRIVATE KEY BLOCK-----")
+	pgpPublicKey  = []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----")
+)
+
+// pemItems finds PEM blocks in one linear pass: each "-----END " closes the
+// last "-----BEGIN " before it, the only header that can start that block,
+// so a stray or unclosed header never causes a rescan and never lends its
+// line number to a later block.
 func pemItems(src []byte) []Item {
 	var items []Item
-	off := 0
-	for {
-		i := bytes.Index(src[off:], []byte("-----BEGIN "))
-		if i < 0 {
+	off, line, lineAt := 0, 1, 0 // line is the line number at offset lineAt
+	for off < len(src) {
+		e := bytes.Index(src[off:], pemEnd)
+		if e < 0 {
 			return items
 		}
-		start := off + i
-		block, rest := pem.Decode(src[start:])
-		if block == nil {
-			off = start + len("-----BEGIN ")
-			continue
+		e += off
+		stop := len(src) // end of the END line
+		if nl := bytes.IndexByte(src[e:], '\n'); nl >= 0 {
+			stop = e + nl + 1
 		}
-		line := bytes.Count(src[:start], []byte("\n")) + 1
-		if it, ok := pemBlock(block); ok {
-			it.Line = line
-			items = append(items, it)
+		if b := bytes.LastIndex(src[off:e], pemBegin); b >= 0 {
+			b += off
+			var it Item
+			var ok bool
+			switch {
+			case bytes.HasPrefix(src[b:], pgpPrivateKey):
+				// OpenPGP armor is not PEM (its CRC line breaks base64), and
+				// its packets are not parsed: listed by header only.
+				it, ok = Item{Kind: KindPrivateKey, Format: "PGP"}, true
+			case bytes.HasPrefix(src[b:], pgpPublicKey):
+				it, ok = Item{Kind: KindPublicKey, Format: "PGP"}, true
+			default:
+				if block, _ := pem.Decode(src[b:stop]); block != nil {
+					it, ok = pemBlock(block)
+				}
+			}
+			if ok {
+				line += bytes.Count(src[lineAt:b], []byte("\n"))
+				lineAt = b
+				it.Line = line
+				items = append(items, it)
+			}
 		}
-		off = len(src) - len(rest)
+		off = stop
 	}
+	return items
 }
 
 func pemBlock(b *pem.Block) (Item, bool) {
@@ -151,7 +194,7 @@ func pemBlock(b *pem.Block) (Item, bool) {
 	case "CERTIFICATE", "X509 CERTIFICATE", "TRUSTED CERTIFICATE":
 		return certItem(b.Bytes, "PEM")
 	case "CERTIFICATE REQUEST", "NEW CERTIFICATE REQUEST":
-		return csrItem(b.Bytes)
+		return csrItem(b.Bytes, "PEM")
 	case "PUBLIC KEY":
 		it := Item{Kind: KindPublicKey, Format: "PEM"}
 		it.Algorithm, it.Params = spki(b.Bytes)
@@ -201,6 +244,33 @@ func derItem(src []byte) (Item, bool) {
 	return Item{}, false
 }
 
+// derPrivateKey recognises a binary private key: PKCS#8, encrypted PKCS#8,
+// PKCS#1 RSA or SEC 1 EC. It reports the type and size only.
+func derPrivateKey(src []byte) (Item, bool) {
+	it := Item{Kind: KindPrivateKey, Format: "DER"}
+	if alg, params := pkcs8(src); alg != "" {
+		it.Algorithm, it.Params = alg, params
+		return finish(it), true
+	}
+	if k, err := x509.ParsePKCS1PrivateKey(src); err == nil {
+		it.Algorithm, it.Params = "RSA", strconv.Itoa(k.N.BitLen())
+		return it, true
+	}
+	if k, err := x509.ParseECPrivateKey(src); err == nil {
+		it.Algorithm, it.Params = "ECDSA", k.Curve.Params().Name
+		return it, true
+	}
+	var enc struct { // EncryptedPrivateKeyInfo
+		Algorithm pkix.AlgorithmIdentifier
+		Data      []byte
+	}
+	if rest, err := asn1.Unmarshal(src, &enc); err == nil && len(rest) == 0 {
+		it.Encrypted = true
+		return it, true
+	}
+	return Item{}, false
+}
+
 func certItem(der []byte, format string) (Item, bool) {
 	c, err := x509.ParseCertificate(der)
 	if err != nil {
@@ -215,12 +285,12 @@ func certItem(der []byte, format string) (Item, bool) {
 	return finish(it), true
 }
 
-func csrItem(der []byte) (Item, bool) {
+func csrItem(der []byte, format string) (Item, bool) {
 	c, err := x509.ParseCertificateRequest(der)
 	if err != nil {
 		return Item{}, false
 	}
-	it := Item{Kind: KindCSR, Format: "PEM", Subject: name(c.Subject)}
+	it := Item{Kind: KindCSR, Format: format, Subject: name(c.Subject)}
 	it.Algorithm, it.Params = spki(c.RawSubjectPublicKeyInfo)
 	it.SigAlg = sigAlg(c.SignatureAlgorithm, nil)
 	return finish(it), true
@@ -232,7 +302,11 @@ func name(n pkix.Name) string {
 		s = n.String()
 	}
 	if len(s) > 120 {
-		s = s[:120]
+		n := 120
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n-- // never cut a multi-byte character in half
+		}
+		s = s[:n]
 	}
 	return s
 }
@@ -365,8 +439,10 @@ func isPQ(alg string) bool {
 }
 
 // sshLine matches an OpenSSH public key: an optional options or host field,
-// the key type and its base64 blob.
-var sshLine = regexp.MustCompile(`(?m)(?:^|\s)((?:ssh-(?:rsa|dss|ed25519|ed448)|ecdsa-sha2-nistp(?:256|384|521)|sk-(?:ecdsa-sha2-nistp256|ssh-ed25519)@openssh\.com|ssh-mldsa\d+-ed25519)(?:-cert-v01@openssh\.com)?) (AAAA[A-Za-z0-9+/]+={0,2})`)
+// the key type and its base64 blob. In source the key usually sits in a
+// string literal or an assignment, so a quote, backtick, '=', ':', ',', '['
+// or '(' may come before the type as well as whitespace.
+var sshLine = regexp.MustCompile(`(?m)(?:^|[\s"'\x60=:,\[(])((?:ssh-(?:rsa|dss|ed25519|ed448)|ecdsa-sha2-nistp(?:256|384|521)|sk-(?:ecdsa-sha2-nistp256|ssh-ed25519)@openssh\.com|ssh-mldsa\d+-ed25519)(?:-cert-v01@openssh\.com)?) (AAAA[A-Za-z0-9+/]+={0,2})`)
 
 var sshAlgs = map[string]string{
 	"ssh-rsa": "RSA", "ssh-dss": "DSA", "ssh-ed25519": "Ed25519", "ssh-ed448": "Ed448",
@@ -376,6 +452,7 @@ var sshAlgs = map[string]string{
 
 func sshPublicKeys(src []byte) []Item {
 	var items []Item
+	line, lineAt := 1, 0 // running line count: matches come in order
 	for _, m := range sshLine.FindAllSubmatchIndex(src, -1) {
 		typ := string(src[m[2]:m[3]])
 		blob, err := base64.StdEncoding.DecodeString(string(src[m[4]:m[5]]))
@@ -386,8 +463,14 @@ func sshPublicKeys(src []byte) []Item {
 		if !ok || !strings.HasPrefix(typ, string(inner)) {
 			continue // the blob must name the same key type
 		}
+		isCert := strings.HasSuffix(typ, "-cert-v01@openssh.com")
+		if isCert {
+			_, rest, _ = sshString(rest) // a certificate's nonce precedes the key fields
+		}
+		line += bytes.Count(src[lineAt:m[2]], []byte("\n"))
+		lineAt = m[2]
 		base := strings.TrimSuffix(typ, "-cert-v01@openssh.com")
-		it := Item{Kind: KindPublicKey, Format: "OpenSSH", Line: bytes.Count(src[:m[2]], []byte("\n")) + 1}
+		it := Item{Kind: KindPublicKey, Format: "OpenSSH", Line: line}
 		switch {
 		case strings.HasPrefix(base, "ssh-mldsa"):
 			// Composite ML-DSA + Ed25519 (OpenSSH 10.6+).
@@ -408,7 +491,7 @@ func sshPublicKeys(src []byte) []Item {
 		case strings.HasPrefix(base, "sk-ecdsa"):
 			it.Params = "P-256"
 		}
-		if strings.HasSuffix(typ, "-cert-v01@openssh.com") {
+		if isCert {
 			it.Kind = KindCertificate
 		}
 		items = append(items, it)

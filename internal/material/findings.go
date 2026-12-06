@@ -42,6 +42,17 @@ func Findings(rel, lang string, items []Item) []model.Finding {
 		if f.Algorithm == "" && it.Kind != KindKeystore {
 			f.Algorithm = "unknown"
 		}
+		if unrecognised(f.Algorithm) {
+			// QR700/QR701 titles say "classical"; an algorithm qready cannot
+			// name (a composite or draft PQ OID, a PGP key) may not be.
+			switch f.RuleID {
+			case RuleCertificate:
+				f.Title = "Certificate with an unrecognised key algorithm"
+			case RulePublicKey:
+				f.Title = "Public key with an unrecognised algorithm"
+			}
+			f.Message = f.Title
+		}
 		out = append(out, f)
 	}
 	return out
@@ -63,13 +74,29 @@ func ruleFor(it Item) string {
 	return RulePublicKey
 }
 
-// symbolFor keeps certificates in one bundle apart (the subject), so
-// deduplication does not merge two RSA-2048 certificates into one.
+// unrecognised reports an algorithm qready could not name: "unknown" or
+// "unknown (<oid>)".
+func unrecognised(alg string) bool { return strings.HasPrefix(alg, "unknown") }
+
+// symbolFor keeps certificates in one bundle apart (subject, issuer and
+// expiry), so deduplication does not merge two RSA-2048 certificates, not
+// even a cross-signed intermediate that shares subject and key. None of
+// these change when lines move, so fingerprints stay stable.
 func symbolFor(it Item) string {
-	if (it.Kind == KindCertificate || it.Kind == KindCSR) && it.Subject != "" {
-		return it.Kind + " " + it.Subject
+	if it.Kind != KindCertificate && it.Kind != KindCSR {
+		return it.Kind
 	}
-	return it.Kind
+	s := it.Kind
+	if it.Subject != "" {
+		s += " " + it.Subject
+	}
+	if it.Issuer != "" {
+		s += " issued by " + it.Issuer
+	}
+	if !it.NotAfter.IsZero() {
+		s += " until " + it.NotAfter.UTC().Format("2006-01-02")
+	}
+	return s
 }
 
 func info(it Item) *model.MaterialInfo {
@@ -141,8 +168,11 @@ func Summary(it Item) string {
 		parts = append(parts, head, alg)
 	case KindPrivateKey:
 		state := "unencrypted"
-		if it.Encrypted {
+		switch {
+		case it.Encrypted:
 			state = "passphrase-protected"
+		case it.Format == "PGP":
+			state = "protection not checked" // OpenPGP packets are not parsed
 		}
 		parts = append(parts, "private key", alg, it.Format+", "+state)
 	case KindKeystore:

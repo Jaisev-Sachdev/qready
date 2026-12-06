@@ -24,7 +24,10 @@ func materialResult(t *testing.T) *model.Result {
 			{Kind: material.KindCertificate, Format: "PEM", Subject: "CN=pq", Issuer: "CN=pq", Algorithm: "ML-DSA-65",
 				SigAlg: "ML-DSA-65", NotBefore: nb, NotAfter: na, IsCA: true, SelfSigned: true, PQ: true, Line: 40},
 		}},
-		{"certs/req.csr", []material.Item{{Kind: material.KindCSR, Format: "PEM", Subject: "CN=req", Algorithm: "ECDSA", Params: "P-256", Line: 1}}},
+		{"certs/req.csr", []material.Item{{Kind: material.KindCSR, Format: "PEM", Subject: "CN=req", Algorithm: "ECDSA", Params: "P-256", SigAlg: "ECDSA-SHA256", Line: 1}}},
+		{"deploy/user-cert.pub", []material.Item{{Kind: material.KindCertificate, Format: "OpenSSH", Algorithm: "Ed25519", Line: 1}}},
+		{"certs/composite.pem", []material.Item{{Kind: material.KindCertificate, Format: "PEM", Subject: "CN=composite",
+			Algorithm: "unknown (2.16.840.1.114027.80.8.1.1)", SigAlg: "unknown (2.16.840.1.114027.80.8.1.1)", Line: 1}}},
 		{"deploy/id_ed25519.pub", []material.Item{{Kind: material.KindPublicKey, Format: "OpenSSH", Algorithm: "Ed25519", Line: 1}}},
 		{"secrets/old.key", []material.Item{{Kind: material.KindPrivateKey, Format: "PEM", Encrypted: true, Line: 1}}},
 		{"conf/trust.jks", []material.Item{{Kind: material.KindKeystore, Format: "JKS", Encrypted: true}}},
@@ -139,9 +142,36 @@ func TestMaterialComponents(t *testing.T) {
 			if pq := byName["CN=pq"]; pq.prop("qready:quantum") != "pq" || pq.prop("qready:is_ca") != "true" || pq.prop("qready:rules") != "QR705" {
 				t.Errorf("PQ certificate: %+v", pq.Properties)
 			}
-			if csr := byName["certificate request: CN=req"]; csr.CryptoProperties.CertificateProperties == nil ||
-				csr.CryptoProperties.CertificateProperties.CertificateFormat != "PKCS#10" {
+			// A request is related material, not a certificate.
+			csr := byName["certificate request: CN=req"]
+			if rm := csr.CryptoProperties.RelatedMaterial; csr.CryptoProperties.AssetType != "related-crypto-material" ||
+				rm == nil || rm.Type != "other" || rm.Format != "PKCS#10" {
 				t.Errorf("CSR: %+v", csr)
+			} else if v == Spec16 && byRef[rm.AlgorithmRef].Name != "ECDSA-SHA256" {
+				t.Errorf("CSR algorithm ref %q", rm.AlgorithmRef)
+			} else if v == Spec17 && len(rm.RelatedCryptographicAssets) != 2 {
+				t.Errorf("CSR related assets: %+v", rm.RelatedCryptographicAssets)
+			}
+
+			if oc := byName["certificate in deploy/user-cert.pub"]; oc.CryptoProperties.CertificateProperties == nil ||
+				oc.CryptoProperties.CertificateProperties.CertificateFormat != "OpenSSH" {
+				t.Errorf("OpenSSH certificate: %+v", oc)
+			}
+
+			// An unrecognised algorithm gets no algorithm asset and no ref.
+			comp := byName["CN=composite"]
+			if cp := comp.CryptoProperties.CertificateProperties; cp == nil || cp.SignatureAlgorithmRef != "" ||
+				(v == Spec17 && len(cp.RelatedCryptographicAssets) != 1) {
+				t.Errorf("composite certificate: %+v", comp)
+			}
+			if pk := byName["public key: unknown (2.16.840.1.114027.80.8.1.1) (CN=composite)"]; pk.CryptoProperties.RelatedMaterial == nil ||
+				algRef(pk.CryptoProperties.RelatedMaterial) != "" {
+				t.Errorf("composite public key: %+v", pk)
+			}
+			for _, c := range d.Components {
+				if c.CryptoProperties.AssetType == "algorithm" && strings.HasPrefix(c.Name, "unknown") {
+					t.Errorf("algorithm asset for an unrecognised algorithm: %s", c.Name)
+				}
 			}
 
 			ssh := byName["public key: Ed25519 (deploy/id_ed25519.pub)"]

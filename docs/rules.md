@@ -533,12 +533,14 @@ from 9.0).
 
 - Role: CERT · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
 
-An X.509 certificate or certificate request in the repository
-carries an RSA, ECDSA, EdDSA or DSA key. The key
+An X.509 certificate, certificate request or OpenSSH certificate in
+the repository carries an RSA, ECDSA, EdDSA or DSA key. The key
 algorithm and size, the signature algorithm, the subject and the
 validity come from parsing the file; nothing is fetched or verified.
-Listed for the inventory (CBOM), not penalised. Certificates in test
-and example paths are hidden unless --include-tests is set.
+A certificate whose key algorithm qready does not recognise is listed
+here too, titled as unrecognised rather than classical. Listed for
+the inventory (CBOM), not penalised. Certificates in test and example
+paths are hidden unless --include-tests is set.
 
 **Fix:** Plan to re-issue with ML-DSA where every relying party accepts it (private PKI first; the WebPKI cannot yet). A certificate valid past 2030 outlives NIST's deprecation date for RSA and ECDSA.
 
@@ -553,10 +555,11 @@ and example paths are hidden unless --include-tests is set.
 - Role: IDENTITY · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
 
 A PEM, DER or OpenSSH public key in the repository uses a classical
-algorithm (an OpenSSH certificate is listed as its key). Committed
-public keys are usually trust anchors: release signing keys, SSH
-authorized_keys, JWT verification keys. Listed for the inventory
-(CBOM), not penalised.
+algorithm. Committed public keys are usually trust anchors: release
+signing keys, SSH authorized_keys, JWT verification keys. OpenPGP
+public key blocks, and keys whose algorithm qready does not
+recognise, are listed here too, titled as unrecognised. Listed for
+the inventory (CBOM), not penalised.
 
 **Fix:** Inventory item: find what trusts this key (signature verification, SSH authorisation, token verification) and plan its ML-DSA replacement.
 
@@ -587,9 +590,10 @@ the key is reported by its own rules.
 
 - Role: IDENTITY · Exposure: FORGERY · Status: INFO · Penalty class: none · Fix availability: library-upgrade
 
-A private key is committed. qready reads only its type, from the PEM
-header, the PKCS#8 algorithm identifier or the unencrypted public half
-of an OpenSSH key, and never prints key material. Test keys are common
+A private key is committed (PEM, DER, OpenSSH or OpenPGP). qready
+parses the key only to learn its type and size, and never stores or
+prints it. An OpenSSH key is read from its unencrypted public half;
+an OpenPGP key is listed by its armor header only. Test keys are common
 and are hidden unless --include-tests is set. Listed for the inventory
 (CBOM), not penalised; a committed private key is a secrets problem
 first and a post-quantum problem second.
