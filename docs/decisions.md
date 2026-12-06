@@ -82,3 +82,15 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 **Why.** The seed run found oqs-provider with no PQ credit and libssh2 with no classical findings at all: both include their crypto library only from a private header, so the per-file gate never opened. A compiler sees those includes, so the gate should too.
 
 **Cost.** A gate can now open on a file that doesn't call the library. That costs nothing by itself, because a finding still needs a library-specific pattern (`RSA_generate_key_ex(`, `OQS_KEM_new(`) to match in the file. Include lines inside `/* */` or `#if 0` count, which only widens gates further in the same way.
+
+## 2026-12-06: Runtime images are judged by the runtime's TLS, not the distro's
+
+**Decision.** `data/images.yaml` has a `runtimes:` table. When a Dockerfile's runtime image is Node.js, Java, Envoy, Caddy or Traefik, the version in the image reference decides the posture: QR507 (hybrid by default) or QR508 (not). The distro's OpenSSL, and any OpenSSL package pin, is then not reported. OpenSSH still comes from the distro. Go images (`golang:*`) only suppress the distro finding and leave the verdict to the go.mod resolver, which knows the `go` line and GODEBUG settings.
+
+**Why.** The resolver credited `node:20-trixie` with Debian 13's OpenSSL 3.5, but Node.js 20 bundles OpenSSL 3.0. Java uses JSSE and Envoy uses BoringSSL, so neither uses the distro's libssl at all. Every threshold was checked against a primary source on 2026-12-06 (release notes, JEP 527, the Oracle 25.0.5 notes, Envoy's changelog, Traefik's go.mod at each tag). `sources:` in images.yaml records each one.
+
+**Edges.**
+- A moving line tag (`node:22`, `eclipse-temurin:25`, `caddy:2`) is credited at LOW confidence. The line's current releases have the default, but a cached or mirrored older release doesn't. With a digest (`node:22@sha256:…`) nothing is claimed.
+- A tag with no version (`node:lts`, `node:latest`) gets no runtime finding.
+- A Go binary copied into `distroless/base` or `debian:*` still gets the distro's OpenSSL finding. Telling that the binary is Go would mean following `COPY --from` back to a `golang` build stage, which is not done yet.
+- The Java 21 and 17 backports are scheduled for 2027-01-19 and not shipped, so they are not in the table. Add them when they ship.

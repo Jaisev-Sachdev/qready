@@ -817,11 +817,11 @@
                 "text": "rustls with aws-lc-rs: hybrid ML-KEM by default"
               },
               "fullDescription": {
-                "text": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified)."
+                "text": "rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by\ndefault, at low priority until 0.23.27, which prefers it. The ring\nprovider has no post-quantum key exchange. Cargo.lock does not show\nenabled features, so confidence is MEDIUM."
               },
               "help": {
-                "text": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified).",
-                "markdown": "rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its\ndefault key-exchange groups (exact first patch release not verified)."
+                "text": "rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by\ndefault, at low priority until 0.23.27, which prefers it. The ring\nprovider has no post-quantum key exchange. Cargo.lock does not show\nenabled features, so confidence is MEDIUM.",
+                "markdown": "rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by\ndefault, at low priority until 0.23.27, which prefers it. The ring\nprovider has no post-quantum key exchange. Cargo.lock does not show\nenabled features, so confidence is MEDIUM.\n\n**References:**\n- rustls release notes: 0.23.22 X25519MLKEM768 on by default with aws-lc-rs (low priority), 0.23.27 preferred. https://github.com/rustls/rustls/releases\n"
               },
               "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr506",
               "defaultConfiguration": {
@@ -838,6 +838,99 @@
                   "posture",
                   "rust",
                   "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR507",
+              "name": "RuntimeDefaultHybridOn",
+              "shortDescription": {
+                "text": "Runtime image with hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,\nEnvoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version\nin its image reference offers hybrid X25519MLKEM768 by default. A\nmoving line tag (node:22) is credited at low confidence: its current\nreleases have the default, but a cached or mirrored older release of\nthe line does not. The base image's OpenSSL is not used by such\nruntimes, so it is not reported for them. Go images are left to the\ngo.mod resolver (QR500/QR501)."
+              },
+              "help": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,\nEnvoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version\nin its image reference offers hybrid X25519MLKEM768 by default. A\nmoving line tag (node:22) is credited at low confidence: its current\nreleases have the default, but a cached or mirrored older release of\nthe line does not. The base image's OpenSSL is not used by such\nruntimes, so it is not reported for them. Go images are left to the\ngo.mod resolver (QR500/QR501).",
+                "markdown": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,\nEnvoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version\nin its image reference offers hybrid X25519MLKEM768 by default. A\nmoving line tag (node:22) is credited at low confidence: its current\nreleases have the default, but a cached or mirrored older release of\nthe line does not. The base image's OpenSSL is not used by such\nruntimes, so it is not reported for them. Go images are left to the\ngo.mod resolver (QR500/QR501).\n\n**References:**\n- Node.js 24.5.0 and 22.20.0 bundle OpenSSL 3.5. https://nodejs.org/en/blog/release/v24.5.0 https://nodejs.org/en/blog/release/v22.20.0\n- JEP 527: hybrid X25519MLKEM768 first in JSSE's default groups (JDK 27; backported to 25.0.5). https://openjdk.org/jeps/527\n- Envoy 1.40.0: X25519MLKEM768 added to the default ECDH curves. https://github.com/envoyproxy/envoy/blob/main/changelogs/1.40.0.yaml\n- Caddy 2.10.0: x25519mlkem768 by default. https://github.com/caddyserver/caddy/releases/tag/v2.10.0\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr507",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "docker",
+                  "positive"
+                ]
+              }
+            },
+            {
+              "id": "QR508",
+              "name": "RuntimeDefaultHybridOff",
+              "shortDescription": {
+                "text": "Runtime image without hybrid ML-KEM by default"
+              },
+              "fullDescription": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack, and the version in its image reference does\nnot offer hybrid ML-KEM by default (for example Node.js 20, which\nbundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'\nlist; not penalised because qready cannot see whether the image\nterminates TLS."
+              },
+              "help": {
+                "text": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack, and the version in its image reference does\nnot offer hybrid ML-KEM by default (for example Node.js 20, which\nbundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'\nlist; not penalised because qready cannot see whether the image\nterminates TLS.\n\nFix: Move the runtime image to a version that offers hybrid ML-KEM by default (the message names the versions).",
+                "markdown": "The Dockerfile's runtime image is a language runtime or proxy that\nbrings its own TLS stack, and the version in its image reference does\nnot offer hybrid ML-KEM by default (for example Node.js 20, which\nbundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'\nlist; not penalised because qready cannot see whether the image\nterminates TLS.\n\n**Fix:** Move the runtime image to a version that offers hybrid ML-KEM by default (the message names the versions).\n\n**References:**\n- Node.js 24.5.0 and 22.20.0 bundle OpenSSL 3.5. https://nodejs.org/en/blog/release/v24.5.0 https://nodejs.org/en/blog/release/v22.20.0\n- JEP 527: hybrid X25519MLKEM768 first in JSSE's default groups (JDK 27; backported to 25.0.5). https://openjdk.org/jeps/527\n- Envoy 1.40.0: X25519MLKEM768 added to the default ECDH curves. https://github.com/envoyproxy/envoy/blob/main/changelogs/1.40.0.yaml\n- Caddy 2.10.0: x25519mlkem768 by default. https://github.com/caddyserver/caddy/releases/tag/v2.10.0\n- Go 1.24 crypto/tls enables X25519MLKEM768 by default; GODEBUG tlsmlkem=0 reverts. https://github.com/golang/go/issues/69985\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr508",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "docker"
+                ]
+              }
+            },
+            {
+              "id": "QR509",
+              "name": "RustlsPqDowngrade",
+              "shortDescription": {
+                "text": "rustls < 0.23.46: hybrid key share can be downgraded"
+              },
+              "fullDescription": {
+                "text": "GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client\nbefore 0.23.46 still offers X25519MLKEM768, but an unauthenticated\nServerHello can make its later handshakes to that server name send\nonly a classical X25519 key share. Reported next to QR506 when the\nCargo.lock resolves an affected rustls with aws-lc-rs; not penalised."
+              },
+              "help": {
+                "text": "GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client\nbefore 0.23.46 still offers X25519MLKEM768, but an unauthenticated\nServerHello can make its later handshakes to that server name send\nonly a classical X25519 key share. Reported next to QR506 when the\nCargo.lock resolves an affected rustls with aws-lc-rs; not penalised.\n\nFix: Upgrade rustls to 0.23.46 or later.",
+                "markdown": "GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client\nbefore 0.23.46 still offers X25519MLKEM768, but an unauthenticated\nServerHello can make its later handshakes to that server name send\nonly a classical X25519 key share. Reported next to QR506 when the\nCargo.lock resolves an affected rustls with aws-lc-rs; not penalised.\n\n**Fix:** Upgrade rustls to 0.23.46 or later.\n\n**References:**\n- GHSA-w44r-93j7-qv28 / RUSTSEC-2026-0349: rustls < 0.23.46 clients can be pushed to a classical-only key share. https://github.com/advisories/GHSA-w44r-93j7-qv28\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr509",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "security-severity": "7.5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "posture",
+                  "rust"
                 ]
               }
             },
@@ -1527,7 +1620,7 @@
       ],
       "properties": {
         "headline": "Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.",
-        "rulesAsOf": "2026-12-04",
+        "rulesAsOf": "2026-12-06",
         "score": 57,
         "scoringVersion": "v1"
       }

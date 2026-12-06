@@ -1,7 +1,7 @@
 # qready rule definitions. Data, not code: a standards change (FIPS 206,
 # HQC, a new IETF group) is an edit here. Every rule carries citations.
 # as_of is the date the facts below were last checked.
-as_of: "2026-12-04"
+as_of: "2026-12-06"
 
 references:
   ir8547: "NIST IR 8547 (final, Oct 2026): RSA/ECDSA deprecated after 2030, disallowed after 2035. https://csrc.nist.gov/pubs/ir/8547/final"
@@ -12,6 +12,12 @@ references:
   openssl35: "OpenSSL 3.5.0 defaults TLS key shares to X25519MLKEM768 + X25519. https://github.com/openssl/openssl/releases/tag/openssl-3.5.0"
   opensshpq: "OpenSSH post-quantum page. https://www.openssh.org/pq.html"
   cfpq: "Cloudflare PQC support. https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-support/"
+  rustlsrel: "rustls release notes: 0.23.22 X25519MLKEM768 on by default with aws-lc-rs (low priority), 0.23.27 preferred. https://github.com/rustls/rustls/releases"
+  ghsaw44r: "GHSA-w44r-93j7-qv28 / RUSTSEC-2026-0349: rustls < 0.23.46 clients can be pushed to a classical-only key share. https://github.com/advisories/GHSA-w44r-93j7-qv28"
+  node35: "Node.js 24.5.0 and 22.20.0 bundle OpenSSL 3.5. https://nodejs.org/en/blog/release/v24.5.0 https://nodejs.org/en/blog/release/v22.20.0"
+  jep527: "JEP 527: hybrid X25519MLKEM768 first in JSSE's default groups (JDK 27; backported to 25.0.5). https://openjdk.org/jeps/527"
+  envoy140: "Envoy 1.40.0: X25519MLKEM768 added to the default ECDH curves. https://github.com/envoyproxy/envoy/blob/main/changelogs/1.40.0.yaml"
+  caddy210: "Caddy 2.10.0: x25519mlkem768 by default. https://github.com/caddyserver/caddy/releases/tag/v2.10.0"
 
 rules:
   # ---- QR1xx: key exchange / encryption (harvest-now-decrypt-later) ----
@@ -465,10 +471,71 @@ rules:
     availability: now
     fix: ""
     help: |
-      rustls 0.23 with the aws-lc-rs provider includes X25519MLKEM768 in its
-      default key-exchange groups (exact first patch release not verified).
-    references: []
+      rustls 0.23.22+ with the aws-lc-rs provider offers X25519MLKEM768 by
+      default, at low priority until 0.23.27, which prefers it. The ring
+      provider has no post-quantum key exchange. Cargo.lock does not show
+      enabled features, so confidence is MEDIUM.
+    references: [rustlsrel]
     tags: [pqc, posture, rust, positive]
+
+  - id: QR507
+    name: runtime-default-hybrid-on
+    title: "Runtime image with hybrid ML-KEM by default"
+    role: KEX
+    exposure: NONE
+    status: HYBRID
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      The Dockerfile's runtime image is a language runtime or proxy that
+      brings its own TLS stack (Node.js's bundled OpenSSL, Java's JSSE,
+      Envoy's BoringSSL, Caddy's and Traefik's Go crypto/tls), and the version
+      in its image reference offers hybrid X25519MLKEM768 by default. A
+      moving line tag (node:22) is credited at low confidence: its current
+      releases have the default, but a cached or mirrored older release of
+      the line does not. The base image's OpenSSL is not used by such
+      runtimes, so it is not reported for them. Go images are left to the
+      go.mod resolver (QR500/QR501).
+    references: [node35, jep527, envoy140, caddy210, go69985]
+    tags: [pqc, posture, docker, positive]
+
+  - id: QR508
+    name: runtime-default-hybrid-off
+    title: "Runtime image without hybrid ML-KEM by default"
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: ""
+    availability: library-upgrade
+    fix: "Move the runtime image to a version that offers hybrid ML-KEM by default (the message names the versions)."
+    help: |
+      The Dockerfile's runtime image is a language runtime or proxy that
+      brings its own TLS stack, and the version in its image reference does
+      not offer hybrid ML-KEM by default (for example Node.js 20, which
+      bundles OpenSSL 3.0, or Java 21). Reported for the 'free upgrades'
+      list; not penalised because qready cannot see whether the image
+      terminates TLS.
+    references: [node35, jep527, envoy140, caddy210, go69985]
+    tags: [pqc, posture, docker]
+
+  - id: QR509
+    name: rustls-pq-downgrade
+    title: "rustls < 0.23.46: hybrid key share can be downgraded"
+    role: KEX
+    exposure: HNDL
+    status: VULNERABLE
+    class: ""
+    availability: library-upgrade
+    fix: "Upgrade rustls to 0.23.46 or later."
+    help: |
+      GHSA-w44r-93j7-qv28 (RUSTSEC-2026-0349, low severity): a rustls client
+      before 0.23.46 still offers X25519MLKEM768, but an unauthenticated
+      ServerHello can make its later handshakes to that server name send
+      only a classical X25519 key share. Reported next to QR506 when the
+      Cargo.lock resolves an affected rustls with aws-lc-rs; not penalised.
+    references: [ghsaw44r]
+    tags: [pqc, posture, rust]
 
   # ---- QR6xx: post-quantum adoption (positive) ----
   - id: QR600

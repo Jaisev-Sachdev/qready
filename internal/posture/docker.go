@@ -8,6 +8,7 @@ package posture
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,12 +33,41 @@ type dockerImageRule struct {
 	Distro string `yaml:"distro"`
 }
 
+// dockerRuntime is a language runtime or proxy whose TLS does not come from
+// the distro's libssl (Node's bundled OpenSSL, Java's JSSE, Go's crypto/tls,
+// Envoy's BoringSSL). For its images the runtime version decides the default
+// key exchange, not the distro.
+type dockerRuntime struct {
+	ID    string `yaml:"id"`
+	Label string `yaml:"label"`
+	Stack string `yaml:"stack"`
+	// Images are globs over the normalised reference. "{v}" in a pattern
+	// captures the runtime version from the image name
+	// (gcr.io/distroless/nodejs{v}-*); otherwise it is read from the tag.
+	Images []string `yaml:"images"`
+	// Since is the first version from which every release offers hybrid
+	// ML-KEM by default. Lines lists older release lines that gained it
+	// mid-line: line prefix ("22", "1.38") -> first version in that line.
+	Since string            `yaml:"since"`
+	Lines map[string]string `yaml:"lines"`
+	// Override names the settings that disable or narrow the default.
+	Override string `yaml:"override"`
+	// Defer names another resolver that owns this runtime's posture ("go":
+	// the go.mod resolver); the image then only stops the distro's OpenSSL
+	// from being credited or blamed.
+	Defer    string `yaml:"defer"`
+	Source   string `yaml:"source"`
+	Verified bool   `yaml:"verified"`
+	pats     []*regexp.Regexp
+}
+
 type dockerImageDB struct {
-	AsOf    string            `yaml:"as_of"`
-	Sources map[string]string `yaml:"sources"`
-	Distros []dockerDistro    `yaml:"distros"`
-	Images  []dockerImageRule `yaml:"images"`
-	byID    map[string]*dockerDistro
+	AsOf     string            `yaml:"as_of"`
+	Sources  map[string]string `yaml:"sources"`
+	Distros  []dockerDistro    `yaml:"distros"`
+	Images   []dockerImageRule `yaml:"images"`
+	Runtimes []dockerRuntime   `yaml:"runtimes"`
+	byID     map[string]*dockerDistro
 }
 
 var (
@@ -74,7 +104,201 @@ func dockerParseDB(b []byte) (*dockerImageDB, error) {
 			return nil, fmt.Errorf("images.yaml: %s refers to unknown distro %q", r.Match, r.Distro)
 		}
 	}
+	for i := range db.Runtimes {
+		rt := &db.Runtimes[i]
+		if rt.Defer == "" && rt.Since == "" && len(rt.Lines) == 0 {
+			return nil, fmt.Errorf("images.yaml: runtime %s needs since, lines or defer", rt.ID)
+		}
+		if rt.Since != "" && runtimeVersion(rt.Since) == nil {
+			return nil, fmt.Errorf("images.yaml: runtime %s: bad since %q", rt.ID, rt.Since)
+		}
+		for k, v := range rt.Lines {
+			if runtimeVersion(k) == nil || runtimeVersion(v) == nil {
+				return nil, fmt.Errorf("images.yaml: runtime %s: bad line %q: %q", rt.ID, k, v)
+			}
+		}
+		for _, p := range rt.Images {
+			rt.pats = append(rt.pats, dockerRuntimePattern(p))
+		}
+	}
 	return db, nil
+}
+
+// dockerRuntimePattern compiles a runtime image glob; "{v}" captures a
+// dotted version.
+func dockerRuntimePattern(glob string) *regexp.Regexp {
+	var b strings.Builder
+	b.WriteString("^")
+	for i := 0; i < len(glob); i++ {
+		switch {
+		case strings.HasPrefix(glob[i:], "{v}"):
+			b.WriteString(`(\d+(?:\.\d+)*)`)
+			i += 2
+		case glob[i] == '*':
+			b.WriteString(".*")
+		case glob[i] == '?':
+			b.WriteString(".")
+		default:
+			b.WriteString(regexp.QuoteMeta(glob[i : i+1]))
+		}
+	}
+	b.WriteString("$")
+	return regexp.MustCompile(b.String())
+}
+
+// dockerRuntimeFor returns the runtime whose images match the normalised
+// ref, and its version from the image name or else the tag ("" if neither
+// carries one: node:lts, node:latest).
+func (db *dockerImageDB) dockerRuntimeFor(ref string) (*dockerRuntime, string) {
+	for i := range db.Runtimes {
+		for _, re := range db.Runtimes[i].pats {
+			m := re.FindStringSubmatch(ref)
+			if m == nil {
+				continue
+			}
+			if len(m) > 1 && m[1] != "" {
+				return &db.Runtimes[i], m[1]
+			}
+			return &db.Runtimes[i], tagVersion(ref)
+		}
+	}
+	return nil, ""
+}
+
+var reTagVersion = regexp.MustCompile(`^v?(\d+(?:\.\d+){0,2})(?:[^.\d]|$)`)
+
+// runtimeVersion parses "22", "22.20" or "v22.20.0-alpine" into its numeric
+// parts, or nil.
+func runtimeVersion(s string) []int {
+	m := reTagVersion.FindStringSubmatch(s)
+	if m == nil {
+		return nil
+	}
+	var out []int
+	for _, p := range strings.Split(m[1], ".") {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return nil
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// tagVersion is the version at the start of a normalised ref's tag
+// ("node:22.20.0-bookworm" -> "22.20.0"), or "".
+func tagVersion(ref string) string {
+	tag := ref[strings.LastIndex(ref, ":")+1:]
+	if m := reTagVersion.FindStringSubmatch(tag); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// cmpVersion compares a with b. ok is false when a is a less precise prefix
+// of b, so the order can't be told (tag "22" against 22.20.0); missing parts
+// count as zero otherwise ("22.20" == 22.20.0).
+func cmpVersion(a, b []int) (c int, ok bool) {
+	for i := range b {
+		if i >= len(a) {
+			for _, x := range b[i:] {
+				if x != 0 {
+					return 0, false
+				}
+			}
+			return 0, true
+		}
+		if a[i] != b[i] {
+			if a[i] < b[i] {
+				return -1, true
+			}
+			return 1, true
+		}
+	}
+	return 0, true
+}
+
+type rtVerdict int
+
+const (
+	rtUnknown rtVerdict = iota // no version, or too imprecise to tell
+	rtNo                       // this version has no hybrid default
+	rtYes                      // this version has a hybrid default
+	rtMoving                   // a moving line tag ("node:22") whose current releases have it
+)
+
+// hybridDefault decides whether runtime version v (as written in the image
+// reference) offers hybrid ML-KEM by default; threshold is the version that
+// decided it, for the message ("22.20.0+").
+func (rt *dockerRuntime) hybridDefault(v []int) (verdict rtVerdict, threshold string) {
+	if len(v) == 0 {
+		return rtUnknown, ""
+	}
+	sinceOK := true
+	if rt.Since != "" {
+		c, ok := cmpVersion(v, runtimeVersion(rt.Since))
+		if ok && c >= 0 {
+			return rtYes, rt.Since + "+"
+		}
+		sinceOK = ok
+	}
+	// the longest line prefix that v starts with
+	bestKey, bestLen := "", 0
+	for k := range rt.Lines {
+		kp := runtimeVersion(k)
+		if len(kp) <= bestLen || len(v) < len(kp) {
+			continue
+		}
+		match := true
+		for i := range kp {
+			if v[i] != kp[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			bestKey, bestLen = k, len(kp)
+		}
+	}
+	if bestKey != "" {
+		first := rt.Lines[bestKey]
+		c, ok := cmpVersion(v, runtimeVersion(first))
+		switch {
+		case !ok:
+			return rtMoving, first + "+"
+		case c >= 0:
+			return rtYes, first + "+"
+		default:
+			return rtNo, first + "+"
+		}
+	}
+	if !sinceOK {
+		// a tag less precise than since (caddy:2 against 2.10): the line's
+		// current releases are past since
+		return rtMoving, rt.Since + "+"
+	}
+	return rtNo, rt.firstVersions()
+}
+
+// firstVersions lists every threshold, oldest first, naming the line of a
+// mid-line one ("22.20.0+ in 22.x, 24.5.0+ in 24.x, 25+").
+func (rt *dockerRuntime) firstVersions() string {
+	keys := make([]string, 0, len(rt.Lines))
+	for k := range rt.Lines {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		c, _ := cmpVersion(runtimeVersion(rt.Lines[keys[i]]), runtimeVersion(rt.Lines[keys[j]]))
+		return c < 0
+	})
+	var parts []string
+	for _, k := range keys {
+		parts = append(parts, rt.Lines[k]+"+ in "+k+".x")
+	}
+	if rt.Since != "" {
+		parts = append(parts, rt.Since+"+")
+	}
+	return strings.Join(parts, ", ")
 }
 
 // dockerLookup maps a normalised image reference to its distro.
@@ -536,8 +760,55 @@ func Dockerfile(rel string, src []byte) []model.Finding {
 		out = append(out, f)
 	}
 
+	// ---- runtime with its own TLS ----
+	// Node, Java, Go, Envoy, ... do not use the distro's libssl, so neither
+	// the base image's OpenSSL nor an OpenSSL package pin says anything about
+	// the application's key exchange; the runtime's version does.
+	var rt *dockerRuntime
+	rtVer := ""
+	if ref != "" {
+		rt, rtVer = db.dockerRuntimeFor(ref)
+	}
+	if rt != nil && rt.Defer == "" {
+		rtConf := model.ConfMedium
+		if !rt.Verified {
+			rtConf = model.ConfLow
+		}
+		verdict, th := rt.hybridDefault(runtimeVersion(rtVer))
+		if verdict == rtMoving && strings.Contains(root.ref, "@") {
+			// a digest pins some unknown release of the line
+			verdict = rtUnknown
+		}
+		name := strings.TrimSpace(rt.Label + " " + rtVer)
+		params := name + " (" + rt.Stack + ")"
+		sym := "FROM " + root.ref
+		narrow := ""
+		if rt.Override != "" {
+			narrow = "; can be turned off by " + rt.Override
+		}
+		switch verdict {
+		case rtYes:
+			mk("QR507", "X25519MLKEM768", params, sym,
+				fmt.Sprintf("runtime image %s: %s (%s) offers hybrid X25519MLKEM768 by default (default since %s)%s",
+					root.ref, name, rt.Stack, strings.TrimSuffix(th, "+"), narrow),
+				root.fromLine, rtConf)
+		case rtMoving:
+			mk("QR507", "X25519MLKEM768", params, sym,
+				fmt.Sprintf("runtime image %s is a moving %s tag: current releases (%s) offer hybrid X25519MLKEM768 by default, an older cached or mirrored release of the line does not; pin %s or later to be sure%s",
+					root.ref, name, th, strings.TrimSuffix(th, "+"), narrow),
+				root.fromLine, model.ConfLow)
+		case rtNo:
+			mk("QR508", "TLS-groups", params, sym,
+				fmt.Sprintf("runtime image %s: %s (%s) does not offer hybrid ML-KEM by default (versions with the default: %s); the base image's OpenSSL is not what it uses",
+					root.ref, name, rt.Stack, th),
+				root.fromLine, rtConf)
+		}
+	}
+
 	// ---- OpenSSL ----
 	switch {
+	case rt != nil:
+		// the runtime decides (above, or the go.mod resolver for Go)
 	case ssl != nil:
 		params := "OpenSSL " + ssl.version + " (pinned " + ssl.pkg + " " + ssl.full + ")"
 		if dockerVerAtLeast(ssl.version, 3, 5) {

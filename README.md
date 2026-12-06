@@ -52,7 +52,7 @@ Findings never fail a first run: `--fail-on` defaults to `none`. Use `--fail-on 
 
 Most crypto scanners grep for `RSA` and stop there. qready aims to be right about three things they usually get wrong:
 
-1. **Effective posture, not just call sites.** A Go 1.24+ service that uses `crypto/tls` already negotiates hybrid ML-KEM by default, unless something pins `CurvePreferences`, sets `GODEBUG=tlsmlkem=0`, or caps TLS at 1.2. qready resolves this from `go.mod`, `godebug` lines, `//go:debug` directives and the code itself. It applies the same idea to OpenSSL ≥ 3.5 and OpenSSH ≥ 10 base images, and to rustls with aws-lc-rs.
+1. **Effective posture, not just call sites.** A Go 1.24+ service that uses `crypto/tls` already negotiates hybrid ML-KEM by default, unless something pins `CurvePreferences`, sets `GODEBUG=tlsmlkem=0`, or caps TLS at 1.2. qready resolves this from `go.mod`, `godebug` lines, `//go:debug` directives and the code itself. It applies the same idea to OpenSSL ≥ 3.5 and OpenSSH ≥ 10 base images, to runtime images that bring their own TLS (Node.js, Java, Envoy, Caddy and Traefik, judged by their version rather than the distro), and to rustls with aws-lc-rs.
 2. **Exposure before inventory.** Harvest-now-decrypt-later (HNDL) key exchange is urgent today. Signatures only matter once a quantum computer exists, and only for keys that live long. Findings carry an `exposure` (HNDL / FORGERY) and the score weights them that way.
 3. **No false positives on PQ code.** ML-KEM, ML-DSA, Kyber and Dilithium classes are recognised first, so Bouncy Castle's `MLKEMKeyPairGenerator` is a positive finding, not "a key pair generator".
 

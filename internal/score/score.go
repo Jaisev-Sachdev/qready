@@ -156,6 +156,8 @@ func describePositive(f model.Finding) string {
 		return "OpenSSH PQ default (" + f.Loc.File + ")"
 	case "QR506":
 		return "rustls + aws-lc-rs default"
+	case "QR507":
+		return f.Params + " default (" + f.Loc.File + ")"
 	case "QR602":
 		return "endpoint negotiates " + f.Algorithm + " (" + strings.TrimPrefix(f.Loc.File, "tls://") + ")"
 	}

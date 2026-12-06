@@ -19,4 +19,4 @@ Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go
 | QR201 | `java/src/main/java/com/example/Tokens.java:8` | ECDSA SHA256withECDSA | FORGERY | HIGH |
 | QR401 | `web/package.json:7` | RSA/ECDSA/Ed25519/ECDH/X25519 5.9.6 | NONE | HIGH |
 
-<sub>qready test · rules as of 2026-12-04 · scoring v1 · 10 files analysed</sub>
+<sub>qready test · rules as of 2026-12-06 · scoring v1 · 10 files analysed</sub>

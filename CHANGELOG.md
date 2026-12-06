@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [semantic versioning](https://semver.org/). Scores are comparable only within one `scoring_version`.
 
+## [Unreleased]
+
+### Added
+
+- Runtime-aware Dockerfile posture. For an image whose runtime brings its own TLS stack (Node.js, Java, Envoy, Caddy, Traefik), the version in the image reference decides the default key exchange: QR507 when it offers hybrid X25519MLKEM768 by default, QR508 when it doesn't. Moving line tags (`node:22`, `caddy:2`) are credited at low confidence. Go images are left to the go.mod resolver.
+- QR509: rustls below 0.23.46 with aws-lc-rs (GHSA-w44r-93j7-qv28, key-share downgrade). Informational; QR506 credit is unchanged.
+- Base images: Ubuntu 26.10 (OpenSSL 4.0) and Alpine 3.24 and 3.25.
+- OpenSSF Scorecard workflow and README badge.
+
+### Changed
+
+- The README's Action example pins the action and `actions/checkout` to full commit SHAs. Dependabot also updates `action/action.yml`.
+
+### Fixed
+
+- `node:20-trixie` and similar runtime images no longer get credit, or a QR503, for the distro's OpenSSL. Node.js bundles its own OpenSSL, and Java, Go and Envoy don't use libssl.
+- QR506 help no longer says rustls's first release with the default was unverified.
+
 ## [0.1.0] - 2026-12-05
 
 First public release.
@@ -61,4 +79,5 @@ First public release.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
 
+[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.1.0
