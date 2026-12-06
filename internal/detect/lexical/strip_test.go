@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStripPreservesLayout(t *testing.T) {
@@ -86,6 +87,45 @@ func TestStripCases(t *testing.T) {
 		{"python triple quoted", "python",
 			"d = \"\"\"\n# not a comment\n\"\"\"  # gone\n",
 			[]string{"# not a comment"}, []string{"gone"}},
+		{"js regex with // is not a comment", "javascript",
+			`u = s.replace(/\/\//g, "/"); crypto.createSign("RSA-SHA256"); // gone`,
+			[]string{`/\/\//g`, `crypto.createSign("RSA-SHA256");`}, []string{"gone"}},
+		{"js regex after return with a slash in a class", "javascript",
+			"function f(){ return /[/]+$/.test(x) } generateKeyPairSync('rsa') // gone",
+			[]string{"generateKeyPairSync('rsa')"}, []string{"gone"}},
+		{"js regex quote does not open a string", "typescript",
+			`const q = /["']/; ecdh.computeSecret(k); // gone`,
+			[]string{"ecdh.computeSecret(k);"}, []string{"gone"}},
+		{"js division is not a regex", "javascript",
+			"const r = a / b; const s = c / 2; // gone\nnext();",
+			[]string{"a / b;", "c / 2;", "next();"}, []string{"gone"}},
+		{"js division after call and index", "javascript",
+			"x = f(a) / g[1] / 2; // gone\n",
+			[]string{"x = f(a) / g[1] / 2;"}, []string{"gone"}},
+		{"js unclosed slash on a line stays code", "javascript",
+			"if (a) /x\nRSA(); // gone",
+			[]string{"RSA();"}, []string{"gone"}},
+		{"c #if 0 block", "c",
+			"int a;\n#if 0\nRSA_public_encrypt(x);\n#  ifdef FOO\nRSA_sign(y);\n#  endif\n#endif\nint b;",
+			[]string{"int a;", "int b;", "#endif"}, []string{"RSA_public_encrypt", "RSA_sign"}},
+		{"c #if 0 with comment and #else", "c",
+			"#if 0 /* disabled */\nold_rsa();\n#else\nnew_kem();\n#endif\n",
+			[]string{"new_kem();"}, []string{"old_rsa", "disabled"}},
+		{"c #if 1 drops the #else", "cpp",
+			"#if 1\nlive();\n#else\nECDSA_sign(z);\n#endif\n",
+			[]string{"live();"}, []string{"ECDSA_sign"}},
+		{"c #elif chain", "c",
+			"#if 0\na0();\n#elif 1\na1();\n#elif defined(X)\na2();\n#else\na3();\n#endif\n",
+			[]string{"a1();"}, []string{"a0();", "a2();", "a3();"}},
+		{"c unknown condition keeps both branches", "c",
+			"#if defined(OPENSSL)\nRSA_sign(a);\n#else\nECDSA_sign(b);\n#endif\n",
+			[]string{"RSA_sign(a);", "ECDSA_sign(b);"}, nil},
+		{"c #if 0 inside a string is not a directive", "cpp",
+			"auto s = R\"(\n#if 0\n)\";\nRSA_sign(a);\n",
+			[]string{"RSA_sign(a);"}, nil},
+		{"c unterminated #if 0 runs to the end", "c",
+			"int a;\n#if 0\nRSA_sign(a);\n",
+			[]string{"int a;"}, []string{"RSA_sign"}},
 	}
 	for _, c := range cases {
 		out, _ := Strip([]byte(c.src), c.lang)
@@ -115,5 +155,29 @@ func TestStripInStringMask(t *testing.T) {
 	}
 	if in[strings.Index(src, "g(")] {
 		t.Error("code after string must not be marked")
+	}
+}
+
+// Hostile input must strip in linear time: lines of unclosed "/[" (each
+// '/' may start a regex) and deeply nested #if groups.
+func TestStripPathologicalLinear(t *testing.T) {
+	for name, c := range map[string]struct {
+		lang string
+		src  []byte
+	}{
+		"regex-classes":  {"javascript", append([]byte("("), bytes.Repeat([]byte("/["), 1<<19)...)},
+		"regex-slashes":  {"typescript", bytes.Repeat([]byte("(/"), 1<<19)},
+		"nested-if":      {"c", bytes.Repeat([]byte("#if 0\n"), 1<<17)},
+		"nested-unknown": {"c", append(bytes.Repeat([]byte("#ifdef X\n"), 1<<17), bytes.Repeat([]byte("#else\n"), 1<<17)...)},
+		"if-else":        {"cpp", bytes.Repeat([]byte("#if 1\n#else\n#endif\n"), 1<<16)},
+	} {
+		start := time.Now()
+		out, _ := Strip(c.src, c.lang)
+		if len(out) != len(c.src) {
+			t.Errorf("%s: length changed", name)
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%s: %v for %d bytes", name, d, len(c.src))
+		}
 	}
 }

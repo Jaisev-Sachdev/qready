@@ -373,3 +373,60 @@ func TestManyFindingsScaleLinearly(t *testing.T) {
 		t.Errorf("scan took %s; line handling is not linear", d)
 	}
 }
+
+// Every go.mod in a monorepo is its own module: each gets its own posture
+// verdict, files belong to the innermost module, and each module's
+// dependencies are read (BF-CBOM found tools that read only the root one).
+func TestMonorepoEveryGoModScanned(t *testing.T) {
+	const tlsMain = "package main\n\nimport \"crypto/tls\"\n\nfunc main() { _, _ = tls.Dial(\"tcp\", \"example.com:443\", &tls.Config{}) }\n"
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":                        "module example.com/root\n\ngo 1.22\n",
+		"cmd/root/main.go":              tlsMain,
+		"services/edge/go.mod":          "module example.com/edge\n\ngo 1.25\n\nrequire golang.org/x/crypto v0.31.0\n",
+		"services/edge/main.go":         tlsMain,
+		"services/legacy/go.mod":        "module example.com/legacy\n\ngo 1.23\n\nrequire github.com/cloudflare/circl v1.3.7\n",
+		"services/legacy/main.go":       tlsMain,
+		"services/legacy/inner/go.mod":  "module example.com/inner\n\ngo 1.24\n",
+		"services/legacy/inner/main.go": tlsMain,
+	}
+	for rel, src := range files {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Run(context.Background(), Options{Root: dir, Workers: 2, ToolVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	posture := map[string]string{}
+	for _, f := range res.Findings {
+		if f.RuleID == "QR500" || f.RuleID == "QR501" {
+			posture[f.Loc.File] = f.RuleID
+		}
+	}
+	want := map[string]string{
+		"go.mod":                       "QR501", // go 1.22: no hybrid default
+		"services/edge/go.mod":         "QR500",
+		"services/legacy/go.mod":       "QR501", // go 1.23
+		"services/legacy/inner/go.mod": "QR500", // its own module, not legacy's
+	}
+	for f, r := range want {
+		if posture[f] != r {
+			t.Errorf("%s: got %q, want %s (all: %v)", f, posture[f], r, posture)
+		}
+	}
+	manifests := map[string]bool{}
+	for _, d := range res.Dependencies {
+		manifests[d.Manifest] = true
+	}
+	for _, m := range []string{"services/edge/go.mod", "services/legacy/go.mod"} {
+		if !manifests[m] {
+			t.Errorf("dependencies of %s not read (manifests: %v)", m, manifests)
+		}
+	}
+}

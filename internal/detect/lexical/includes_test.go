@@ -20,7 +20,7 @@ func TestInheritedFollowsProjectHeaders(t *testing.T) {
 		"src/kex.c":          "#include \"libssh2_priv.h\"\nint f(void);\n",
 		"src/libssh2_priv.h": "#include <stdio.h>\n#include \"crypto.h\"\n",
 		"src/crypto.h":       "  #  include \"openssl.h\"\n",
-		"src/openssl.h":      "#include <openssl/evp.h>\n// #include <openssl/commented.h>\n",
+		"src/openssl.h":      "#include <openssl/evp.h>\n// #include <openssl/commented.h>\n/*\n#include <openssl/block_commented.h>\n*/\n#if 0\n#include <openssl/disabled.h>\n#endif\n",
 	})
 	got := string(g.Inherited("src/kex.c"))
 	for _, want := range []string{"#include <openssl/evp.h>", "#include <stdio.h>", `#include "openssl.h"`} {
@@ -28,8 +28,8 @@ func TestInheritedFollowsProjectHeaders(t *testing.T) {
 			t.Errorf("Inherited missing %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "commented") {
-		t.Errorf("a commented-out include was inherited:\n%s", got)
+	if strings.Contains(got, "commented") || strings.Contains(got, "disabled") {
+		t.Errorf("a commented-out or #if 0 include was inherited:\n%s", got)
 	}
 	if strings.Contains(got, "libssh2_priv.h") {
 		t.Errorf("the file's own includes are not inherited:\n%s", got)

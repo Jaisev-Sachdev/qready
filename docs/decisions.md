@@ -102,3 +102,11 @@ Interop is still thin: most JWT verifiers and SSH libraries can't accept these y
 **Why.** A server the user asked qready to measure that offers only classical key exchange exposes every recorded session, the same exposure as a TLS endpoint without hybrid ML-KEM. Leaving it unscored would let the Key exchange verdict read "protected" for a classical SSH fleet. The change is additive. The class can only come from `--ssh-target` or `qready ssh`, which did not exist before, so no earlier scan's score changes, and v1 scores stay comparable.
 
 **How it measures.** One TCP connection: qready sends `SSH-2.0-qready_probe`, reads the server's identification line and its SSH_MSG_KEXINIT (sent in the clear before any key exchange), and closes. It sends nothing else: no KEXINIT of its own, no key exchange, no authentication. The banner is self-reported, so it only feeds a note ("OpenSSH 9.6 offers sntrup761x25519 by default; KexAlgorithms removed it"), never the finding.
+
+## 2026-12-06: Dead preprocessor branches and JS regex literals are stripped
+
+**Decision.** The lexical stripper blanks C and C++ `#if 0` groups, the `#else` of `#if 1`, and `#elif 0`/`#elif 1` chains. Every other condition keeps all branches scanned. The include graph reads includes from the stripped source, so includes in comments or dead branches no longer open a gate. This replaces the 2026-12-05 note that such includes only widen a gate. The JavaScript and TypeScript stripper recognises regex literals by the token before the `/`.
+
+**Why.** BF-CBOM's decoy findings show that scanners lose precision on mentions that aren't uses. qready already ignored comments and strings, but code in `#if 0` was scanned as live, and a regex containing `//` (`/^https?:\/\//`) hid the rest of its line. The new fixtures fail on the old stripper and pass on the new one.
+
+**Bounds.** Both passes stay linear on hostile input. The regex search stops at the end of the line or after 1 KiB, and the preprocessor pass keeps a running count of dead frames instead of rescanning its stack. A test feeds a 1 MiB line of `/[` and 128 Ki nested `#ifdef`s.

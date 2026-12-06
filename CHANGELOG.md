@@ -9,6 +9,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 - Runtime-aware Dockerfile posture. For an image whose runtime brings its own TLS stack (Node.js, Java, Envoy, Caddy, Traefik), the version in the image reference decides the default key exchange: QR507 when it offers hybrid X25519MLKEM768 by default, QR508 when it doesn't. Moving line tags (`node:22`, `caddy:2`) are credited at low confidence. Go images are left to the go.mod resolver.
 - `qready ssh host[:port]` and `scan --ssh-target` (Action input `ssh-targets`): one ordinary connection reads the SSH server's cleartext KEXINIT. QR603 when it offers a post-quantum hybrid (mlkem768x25519, sntrup761x25519, the NIST-curve ML-KEM hybrids), QR312 when it offers none. It never performs a key exchange or logs in. Results appear in text, JSON (`ssh_probes`) and HTML, and in the Key exchange and Visibility verdicts.
 - QR509: rustls below 0.23.46 with aws-lc-rs (GHSA-w44r-93j7-qv28, key-share downgrade). Informational; QR506 credit is unchanged.
+- Decoy fixtures in the style of the BF-CBOM benchmark (algorithm names in logs, errors, strings, regexes, doc comments and dead preprocessor branches), and a test that every `go.mod` in a monorepo is read.
 - Base images: Ubuntu 26.10 (OpenSSL 4.0) and Alpine 3.24 and 3.25.
 - OpenSSF Scorecard workflow and README badge.
 
@@ -20,6 +21,8 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 - `node:20-trixie` and similar runtime images no longer get credit, or a QR503, for the distro's OpenSSL. Node.js bundles its own OpenSSL, and Java, Go and Envoy don't use libssl.
 - QR506 help no longer says rustls's first release with the default was unverified.
+- The JavaScript and TypeScript lexical tier recognises regex literals, so a regex such as `/^https?:\/\//` no longer hides the code after it on the same line.
+- C and C++ `#if 0` groups and the `#else` of `#if 1` are no longer scanned. Includes inside them, or inside comments, no longer open a library gate (directly or through project headers).
 
 ## [0.1.0] - 2026-12-05
 
