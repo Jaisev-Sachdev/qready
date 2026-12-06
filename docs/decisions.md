@@ -2,6 +2,28 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-06: Plan A stands after the head-to-head
+
+**Decision.** Stay on plan A: qready stays its own scanner, and its posture and probe work is not moved into CBOMkit (plan B). Next comes B1, an inventory of certificates, keys and keystores. After that comes an inventory of algorithm identifiers.
+
+**Why.** Spec §13 risk 1 set the bar. qready's posture resolver and precision had to be visibly better than two other PQ scanners on at least 3 of 5 seed repos: wireguard-go, paramiko, cosign, bitcoin and keycloak. The comparison ran on 2026-12-06 on a throwaway GitHub-hosted runner, with every repo and tool version pinned. Each disagreement was checked against the source. qready cleared the bar on 4 of 5, every repo except keycloak, so the decision is plan A. The per-tool results stay private until one tool's license terms are reviewed.
+
+**What qready missed.** These are the useful part:
+- **Key, certificate and keystore files:** committed public keys and certificates, and JKS and PKCS12 keystores. B1 covers these.
+- **Algorithm identifiers that no crypto call reveals:**
+  - SSH method names for hand-written finite-field DH. paramiko's `kex_group14`, `kex_group16` and `kex_gex` compute `pow(g, x, p)` themselves.
+  - A JOSE algorithm registry and JWS providers that pick the JCA algorithm through a lookup. Keycloak's main token signing shows up only as "key pair, use not resolved".
+  - SAML XML Encryption RSA key transport (`rsa-oaep`, `rsa-1_5`), which is a recorded-traffic exposure, and XML-DSig signature URIs.
+  - WebAuthn and COSE algorithm lists.
+  - go-jose `jose.SignatureAlgorithm{"RS256"}`.
+
+  The identifier inventory covers these.
+- **Precision:**
+  - The X25519 half of paramiko's own `mlkem768x25519-sha256` hybrid is reported as classical key exchange to migrate.
+  - The NaCl sealed box that cosign uses for GitHub Actions secrets gets "fix: now", but GitHub's API dictates that format.
+
+**Revisit if** labelled seed results show the identifier gap costs more recall than B1 recovers, or CBOMkit gains posture resolution.
+
 ## 2026-12-06: Immutable releases, SHA-pinned action docs, OpenSSF Scorecard
 
 **Decision.** GitHub immutable releases are on for the repository, so a published release's tag and assets can't change (from v0.1.1; v0.1.0 was published before the switch). The README's action example pins `actions/checkout` and the qready action to full commit SHAs. A Scorecard workflow publishes results for the README badge, and Dependabot also watches `action/`, so the composite action's own pinned `upload-sarif` gets updates.
@@ -53,10 +75,6 @@ Short records of choices that shape qready, with the reason and what would chang
 **Decision.** Written in Go. Licensed Apache-2.0.
 
 **Why.** It ships as a single static binary for the GitHub Action, `go/parser` gives the Go AST tier for free, and the TLS probe can use Go's own hybrid key exchange. Apache-2.0 matches the main comparable tools (CBOMkit, qScan) and has a patent grant.
-
-## Pending: plan A or plan B (decide after the 2026-12-10 head-to-head)
-
-Spec §13 risk 1: run qScan and Hard Keel as black boxes on five seed repos (wireguard-go, paramiko, cosign, bitcoin, keycloak) and compare. Both run through `npx`, which executes third-party packages, so this needs an explicit go-ahead and should run in a throwaway VM or container. If qready's posture resolver and precision story are not visibly better on at least 3 of 5, switch to plan B: upstream the posture and probe work to CBOMkit.
 
 ## Rule and scoring data are versioned files, not code
 
