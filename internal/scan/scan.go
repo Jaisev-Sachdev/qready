@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Jaisev-Sachdev/qready/internal/algid"
 	"github.com/Jaisev-Sachdev/qready/internal/deps"
 	"github.com/Jaisev-Sachdev/qready/internal/detect"
 	"github.com/Jaisev-Sachdev/qready/internal/detect/golang"
@@ -369,6 +370,22 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 			r.findings[i].Context = f.Context
 		}
 		return r
+	case walk.KindXML:
+		r.findings = algid.Findings(f.Rel, "xml", src, algid.Inspect("xml", src))
+		if len(r.findings) == 0 {
+			return r
+		}
+		lines := lineindex.New(src)
+		for i := range r.findings {
+			fi := &r.findings[i]
+			fi.Context = f.Context
+			if honourInline {
+				if ok, why := suppress.Inline(lines, fi.Loc.StartLine, fi.RuleID); ok {
+					fi.Suppressed, fi.SuppressReason = true, why
+				}
+			}
+		}
+		return r
 	case walk.KindManifest:
 		ds, err := deps.Parse(f.Rel, src)
 		if err != nil {
@@ -406,6 +423,11 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	if bytes.Contains(src, []byte("-----BEGIN ")) || bytes.Contains(src, []byte(" AAAA")) {
 		// Certificates, public keys and SSH keys embedded in source.
 		out.Findings = append(out.Findings, material.Findings(f.Rel, f.Lang, material.Inspect(f.Rel, src))...)
+	}
+	// Algorithm identifiers no crypto call reveals. One that a code finding
+	// on the same line already reports is dropped.
+	if ids := algid.Findings(f.Rel, f.Lang, src, algid.Inspect(f.Lang, src)); len(ids) > 0 {
+		out.Findings = append(out.Findings, algid.Filter(ids, out.Findings)...)
 	}
 	r.facts = out.Facts
 	if out.Facts.Generated && ctxt == model.CtxProd {

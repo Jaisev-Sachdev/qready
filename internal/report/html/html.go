@@ -333,6 +333,9 @@ func mkRow(f model.Finding) row {
 	if f.Params != "" {
 		alg += " " + f.Params
 	}
+	if f.Identifier != nil {
+		alg += " · " + f.Identifier.Namespace // which registry: jose, cose, ssh-kex
+	}
 	return row{
 		Loc: loc, Snippet: f.Loc.Snippet, Title: title, RuleID: f.RuleID, Algorithm: alg,
 		Fix: f.Fix.Target, Avail: string(f.Fix.Availability), Confidence: string(f.Confidence),

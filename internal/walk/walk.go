@@ -29,6 +29,10 @@ const (
 	KindDockerfile Kind = "dockerfile"
 	// KindMaterial is a key, certificate or keystore file (by name).
 	KindMaterial Kind = "material"
+	// KindXML is an XML file other than a manifest (pom.xml), read only for
+	// XML Signature and Encryption algorithm URIs (SAML metadata and
+	// configuration).
+	KindXML Kind = "xml"
 )
 
 // File is one file selected for analysis.
@@ -36,7 +40,7 @@ type File struct {
 	Abs     string
 	Rel     string // slash-separated, relative to root
 	Size    int64
-	Lang    string // go, python, java, c, cpp, javascript, typescript; "" for manifests and material
+	Lang    string // go, python, java, c, cpp, javascript, typescript; "" for manifests, material and XML
 	Kind    Kind
 	Context model.Context
 }
@@ -180,6 +184,8 @@ func Walk(root string, opts Options) (*Result, error) {
 			f = File{Kind: KindDockerfile}
 		case material.IsCandidate(base):
 			f = File{Kind: KindMaterial}
+		case strings.EqualFold(filepath.Ext(base), ".xml"):
+			f = File{Kind: KindXML}
 		default:
 			ext := strings.ToLower(filepath.Ext(base))
 			lang, ok := sourceExt[ext]

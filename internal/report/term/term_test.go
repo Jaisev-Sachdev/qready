@@ -108,3 +108,55 @@ func TestWriteMaterialSection(t *testing.T) {
 		t.Errorf("material listed outside its section:\n%s", kex)
 	}
 }
+
+// Algorithm identifiers get their own section, one row per identifier,
+// listed even without --verbose and never counted as hidden informational
+// findings.
+func TestWriteIdentifierSection(t *testing.T) {
+	r := testutil.Result()
+	id := func(rule, file string, line int, alg string, role model.Role, ns, value, name string, pq bool) model.Finding {
+		return model.Finding{RuleID: rule, Algorithm: alg, Role: role, Tier: model.TierIdentifier, Status: model.StatusInfo, Context: model.CtxProd,
+			Loc:        model.Location{File: file, StartLine: line, Snippet: "x"},
+			Identifier: &model.IdentifierInfo{Namespace: ns, Value: value, Name: name, PQ: pq}}
+	}
+	r.Findings = append(r.Findings,
+		id("QR801", "jose/Algorithm.java", 3, "RSA", model.RoleSIG, "jose", "RS256", "RS256", false),
+		id("QR801", "jose/Other.java", 9, "RSA", model.RoleSIG, "jose", "RS256", "RS256", false),
+		id("QR805", "web/register.js", 2, "ECDSA", model.RoleSIG, "cose", "-7", "ES256", false),
+		id("QR803", "saml/Enc.java", 4, "RSA", model.RoleENC, "xmlenc", "http://www.w3.org/2001/04/xmlenc#rsa-1_5", "rsa-1_5", false),
+		id("QR807", "web/register.js", 3, "ML-DSA", model.RoleSIG, "cose", "-48", "ML-DSA-44", true),
+		id("QR800", "kex.py", 7, "DH", model.RoleKEX, "ssh-kex", "diffie-hellman-group14-sha256\x1b[2J", "", false),
+	)
+	r.Score = score.Compute(r.Findings, r.Stats, nil, ruleset.Default())
+	var b strings.Builder
+	if err := Write(&b, r, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		"ALGORITHM IDENTIFIERS", "1 SSH KEX, 1 JOSE, 2 COSE, 1 XML Encryption in 6 places · inventory, not scored",
+		"✓ cose -48 (ML-DSA-44)  web/register.js:3", "ML-DSA signature, post-quantum   QR807",
+		"jose RS256  jose/Algorithm.java:3 (+1)", "RSA signature   QR801",
+		"cose -7 (ES256)  web/register.js:2",
+		"xmlenc xmlenc#rsa-1_5  saml/Enc.java:4", "RSA key transport   QR803",
+		"DH key exchange   QR800",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "\x1b") {
+		t.Error("an identifier reached the terminal as a control sequence")
+	}
+	if strings.Contains(out, "informational (--verbose)") {
+		t.Errorf("identifiers counted as hidden informational findings:\n%s", out)
+	}
+	// post-quantum first, then SSH before JOSE
+	if i, j, k := strings.Index(out, "-48 (ML-DSA-44)"), strings.Index(out, "ssh-kex"), strings.Index(out, "jose RS256"); i >= j || j >= k {
+		t.Errorf("identifier rows out of order:\n%s", out)
+	}
+	kex := out[strings.Index(out, "KEY EXCHANGE"):strings.Index(out, "ALGORITHM IDENTIFIERS")]
+	if strings.Contains(kex, "register.js") || strings.Contains(kex, "Enc.java") {
+		t.Errorf("identifiers listed outside their section:\n%s", kex)
+	}
+}

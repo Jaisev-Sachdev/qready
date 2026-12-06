@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:87fcd353-e7aa-5b2f-85b5-93f8dc7d8f1d",
+  "serialNumber": "urn:uuid:4f8403d3-451a-5ff6-814d-eb11c620dd42",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T12:00:00Z",
@@ -55,7 +55,7 @@
       },
       {
         "name": "qready:files_seen",
-        "value": "14"
+        "value": "15"
       },
       {
         "name": "qready:files_analysed",
@@ -167,6 +167,51 @@
         {
           "name": "qready:contexts",
           "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-es256",
+      "name": "ECDSA (ES256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "web/src/server.ts",
+            "line": 12,
+            "symbol": "cose -7",
+            "additionalContext": "{ type: 'public-key', alg: -7 },"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR805"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "cose:-7"
         }
       ]
     },
@@ -385,13 +430,19 @@
             "line": 6,
             "symbol": "jwt.SigningMethodRS256",
             "additionalContext": "t := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{\"sub\": sub})"
+          },
+          {
+            "location": "web/src/server.ts",
+            "line": 13,
+            "symbol": "cose -257",
+            "additionalContext": "{ type: 'public-key', alg: -257 },"
           }
         ]
       },
       "properties": [
         {
           "name": "qready:rules",
-          "value": "QR200"
+          "value": "QR200,QR805"
         },
         {
           "name": "qready:quantum",
@@ -400,6 +451,10 @@
         {
           "name": "qready:contexts",
           "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "cose:-257"
         }
       ]
     },
@@ -440,6 +495,97 @@
         {
           "name": "qready:contexts",
           "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-rsa-oaep-mgf1p",
+      "name": "RSA (rsa-oaep-mgf1p)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "padding": "oaep",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/saml-sp.xml",
+            "line": 5,
+            "symbol": "xmlenc http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p",
+            "additionalContext": "<md:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p\"/>"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR803"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "xmlenc:http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-rsa-sha256",
+      "name": "RSA (rsa-sha256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/saml-sp.xml",
+            "line": 8,
+            "symbol": "xmldsig http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            "additionalContext": "<alg:SigningMethod xmlns:alg=\"urn:oasis:names:tc:SAML:metadata:algsupport\" Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"/>"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR804"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "xmldsig:http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
         }
       ]
     },

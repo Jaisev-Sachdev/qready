@@ -113,11 +113,15 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	fmt.Fprintln(b)
 
 	vis := r.Visible()
-	var kex, sig, dep, mat []model.Finding
+	var kex, sig, dep, mat, ids []model.Finding
 	infoHidden := 0
 	for _, f := range vis {
 		if f.Tier == model.TierMaterial {
 			mat = append(mat, f)
+			continue
+		}
+		if f.Tier == model.TierIdentifier && f.Identifier != nil {
+			ids = append(ids, f)
 			continue
 		}
 		if isInfo(f) && !o.Verbose {
@@ -169,6 +173,9 @@ func Write(w io.Writer, r *model.Result, o Options) error {
 	}
 	if len(mat) > 0 {
 		writeMaterial(b, p, mat, o.MaxPerGroup)
+	}
+	if len(ids) > 0 {
+		writeIdentifiers(b, p, ids, o.MaxPerGroup)
 	}
 	for _, pr := range r.Probes {
 		writeProbe(b, p, pr)
@@ -342,6 +349,109 @@ func writeMaterial(b *strings.Builder, p painter, fs []model.Finding, maxN int) 
 		fmt.Fprintf(b, p.dim("  … and %d more (see --format json or cbom)\n"), len(fs)-len(shown))
 	}
 	fmt.Fprintln(b)
+}
+
+// identifierSpaces orders and names the namespaces in the identifier
+// summary.
+var identifierSpaces = []struct{ ns, label string }{
+	{"ssh-kex", "SSH KEX"},
+	{"jose", "JOSE"},
+	{"cose", "COSE"},
+	{"xmlenc", "XML Encryption"},
+	{"xmldsig", "XML Signature"},
+	{"jca", "JCA"},
+}
+
+// writeIdentifiers lists the algorithm identifiers found in the repository,
+// one row per identifier with the number of places it appears. They are
+// inventory: never scored, so no verdict and no ✗.
+func writeIdentifiers(b *strings.Builder, p painter, fs []model.Finding, maxN int) {
+	type row struct {
+		first model.Finding
+		n     int
+	}
+	rows := map[string]*row{}
+	var keys []string
+	for _, f := range fs {
+		k := f.Identifier.Namespace + " " + f.Identifier.Value
+		if r := rows[k]; r != nil {
+			r.n++
+			continue
+		}
+		rows[k] = &row{first: f, n: 1}
+		keys = append(keys, k)
+	}
+	rank := map[string]int{}
+	for i, s := range identifierSpaces {
+		rank[s.ns] = i
+	}
+	// post-quantum first, then by namespace; within one, first seen first
+	sort.SliceStable(keys, func(i, j int) bool {
+		a, c := rows[keys[i]].first.Identifier, rows[keys[j]].first.Identifier
+		if a.PQ != c.PQ {
+			return a.PQ
+		}
+		return rank[a.Namespace] < rank[c.Namespace]
+	})
+	count := map[string]int{}
+	for _, k := range keys {
+		count[rows[k].first.Identifier.Namespace]++
+	}
+	var parts []string
+	for _, s := range identifierSpaces {
+		if n := count[s.ns]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, s.label))
+		}
+	}
+	places := "1 place"
+	if len(fs) > 1 {
+		places = fmt.Sprintf("%d places", len(fs))
+	}
+	title := "ALGORITHM IDENTIFIERS"
+	fmt.Fprintf(b, "%s%s %s\n", p.bold(title), strings.Repeat(" ", 42-len(title)), p.dim(strings.Join(parts, ", ")+" in "+places+" · inventory, not scored"))
+	shown := keys
+	if len(shown) > maxN {
+		shown = shown[:maxN]
+	}
+	for _, k := range shown {
+		r := rows[k]
+		f, id := r.first, r.first.Identifier
+		locs := safe(f.Loc.File)
+		if f.Loc.StartLine > 0 {
+			locs = fmt.Sprintf("%s:%d", locs, f.Loc.StartLine)
+		}
+		if r.n > 1 {
+			locs += fmt.Sprintf(" (+%d)", r.n-1)
+		}
+		mark := " "
+		if id.PQ {
+			mark = p.green("✓")
+		}
+		fmt.Fprintf(b, "%s %s %s  %s\n", mark, p.dim(id.Namespace), safe(id.Display()), p.dim(locs))
+		fmt.Fprintf(b, "        ↳ %s   %s\n", safe(identifierMeaning(f)), p.dim(f.RuleID))
+	}
+	if len(keys) > len(shown) {
+		fmt.Fprintf(b, p.dim("  … and %d more (see --format json or cbom)\n"), len(keys)-len(shown))
+	}
+	fmt.Fprintln(b)
+}
+
+// identifierMeaning says what an identifier names: "RSA signature",
+// "ML-KEM key exchange, post-quantum".
+func identifierMeaning(f model.Finding) string {
+	s := f.Algorithm
+	switch f.Role {
+	case model.RoleSIG:
+		s += " signature"
+	case model.RoleENC:
+		s += " key transport"
+	case model.RoleKEX:
+		s += " key exchange"
+	}
+	if f.Identifier.PQ {
+		s += ", post-quantum"
+	}
+	return s
 }
 
 func writeProbe(b *strings.Builder, p painter, pr model.ProbeResult) {

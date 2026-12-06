@@ -45,8 +45,8 @@
       ],
       "in_scope": 5,
       "in_scope_hits": 5,
-      "sites_in_file": 8,
-      "sites_correct": 8,
+      "sites_in_file": 9,
+      "sites_correct": 9,
       "false_sites": [],
       "decoys": 8,
       "decoys_hit": []

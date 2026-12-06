@@ -131,7 +131,7 @@ func Inline(lines *lineindex.Index, n int, ruleID string) (bool, string) {
 // commentOnly reports whether a line holds nothing but a comment.
 func commentOnly(s string) bool {
 	s = strings.TrimSpace(s)
-	for _, p := range []string{"//", "#", "/*", "*", "--", ";"} {
+	for _, p := range []string{"//", "#", "/*", "*", "--", ";", "<!--"} {
 		if strings.HasPrefix(s, p) {
 			return true
 		}
