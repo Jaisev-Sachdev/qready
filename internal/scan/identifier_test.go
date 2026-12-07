@@ -3,6 +3,7 @@ package scan
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strconv"
@@ -214,5 +215,62 @@ func TestIdentifierLongLineScalesLinearly(t *testing.T) {
 	}
 	if !rs256 {
 		t.Error("app.min.js: the RS256 strings in a JWT file are not reported")
+	}
+}
+
+// An SSH hybrid named in C (the lexical tier, QR600) and in Go (the
+// identifier inventory, QR807) is one CBOM asset, named by its method and
+// marked hybrid, never pure ML-KEM.
+func TestSSHHybridOneAssetAcrossTiers(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string][]byte{
+		"c/kex.c":   []byte("static const char *kex = \"mlkem768nistp256-sha256,mlkem1024nistp384-sha384\";\n"),
+		"go/kex.go": []byte("package kex\n\nvar Kex = []string{\"mlkem768nistp256-sha256\", \"mlkem1024nistp384-sha384\"}\n"),
+	})
+	res, err := Run(context.Background(), Options{Root: dir, Workers: 1, ToolVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cbom.Marshal(res, cbom.Spec16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		Components []struct {
+			Name       string `json:"name"`
+			Properties []struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			} `json:"properties"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(out, &d); err != nil {
+		t.Fatal(err)
+	}
+	count, rules := map[string]int{}, map[string]string{}
+	for _, c := range d.Components {
+		if strings.HasPrefix(c.Name, "ML-KEM") {
+			t.Errorf("a hybrid SSH method became an ML-KEM asset: %s", c.Name)
+		}
+		if !strings.HasPrefix(c.Name, "mlkem") {
+			continue
+		}
+		count[c.Name]++
+		for _, p := range c.Properties {
+			if p.Name == "qready:quantum" && p.Value != "hybrid" {
+				t.Errorf("%s: quantum %q, want hybrid", c.Name, p.Value)
+			}
+			if p.Name == "qready:rules" {
+				rules[c.Name] = p.Value
+			}
+		}
+	}
+	for _, name := range []string{"mlkem768nistp256-sha256", "mlkem1024nistp384-sha384"} {
+		if count[name] != 1 {
+			t.Errorf("%s: %d assets, want 1 (all: %v)", name, count[name], count)
+		}
+		if rules[name] != "QR600,QR807" {
+			t.Errorf("%s: rules %q, want the lexical and identifier findings in one asset", name, rules[name])
+		}
 	}
 }

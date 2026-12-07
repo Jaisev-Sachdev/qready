@@ -19,6 +19,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 ### Changed
 
 - The pre-commit hook also runs when an XML file changes.
+- QR600 in C, C++, JavaScript and TypeScript strings now names `mlkem768nistp256-sha256` and `mlkem1024nistp384-sha384` by their method instead of `ML-KEM`, so in the CBOM each is one hybrid asset with the identifier inventory's finding.
 - Many findings on one long line, as in a minified bundle, no longer make a scan quadratic: snippets are cut before they are copied, and inline `qready:ignore` is looked up once per line and rule.
 - BF-CBOM bar exam: Java now has 9 of 9 correct places (8 of 8 without cgo). The new place is the `"SHA256withECDSA"` constant that the ECDSA call takes through a variable, which the ground truth counts as part of that call. Calls found, precision and decoys are unchanged.
 

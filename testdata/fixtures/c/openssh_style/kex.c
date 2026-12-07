@@ -30,3 +30,4 @@ sign(void)
 }
 
 /* "mlkem1024nistp384-sha384" in a comment never counts */
+static const char *nist_kex = "mlkem768nistp256-sha256,mlkem1024nistp384-sha384";

@@ -6,5 +6,7 @@
   {"rule_id": "QR101", "algorithm": "X25519", "line": 21},
   {"rule_id": "QR600", "algorithm": "ML-KEM", "line": 22, "params": "ML-KEM-768"},
   {"rule_id": "QR201", "algorithm": "Ed25519", "line": 28},
-  {"rule_id": "QR601", "algorithm": "ML-DSA", "line": 29, "params": "ML-DSA-44"}
+  {"rule_id": "QR601", "algorithm": "ML-DSA", "line": 29, "params": "ML-DSA-44"},
+  {"rule_id": "QR600", "algorithm": "mlkem768nistp256-sha256", "line": 33},
+  {"rule_id": "QR600", "algorithm": "mlkem1024nistp384-sha384", "line": 33}
 ]
