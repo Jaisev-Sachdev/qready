@@ -2,6 +2,30 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-07: A hybrid's classical half and GitHub's sealed box are not sites to migrate
+
+**Decision.** These are the two precision misses from the head-to-head. Both are fixed by reading the file around a key-agreement call. Scoring v1's rules, weights and penalty classes are unchanged.
+- **Hybrid halves.** The classical half of a hybrid the project implements itself is now QR604, with status INFO and no penalty class. A QR101 finding becomes QR604 only when its file does three things:
+  - it computes ML-KEM;
+  - it names a hybrid that pairs ML-KEM with that curve: `mlkem768x25519-sha256`, `X25519MLKEM768`, X-Wing, or the P-256 and P-384 hybrids;
+  - it names no classical-only method on that curve.
+- **GitHub sealed boxes.** A sealed box (`box.SealAnonymous`, PyNaCl `SealedBox`, `crypto_box_seal`) in a file that uses GitHub's secrets API stays QR101 and stays visible. Its fix is "none-yet", and its message says GitHub mandates the format.
+
+**Score and verdict changes.** One score and one verdict change. Measured on shallow clones of both repos:
+- **cosign** (a6a11ac): the score goes from 91 to 100, and the KEX verdict from "at risk" to "protected" (Go's default hybrid ML-KEM, plus 1 informational classical item). The sealed box was cosign's only `kex-classical` site, and a none-yet finding is not penalised under v1, as for every rule with no PQ path yet. Signatures stay "migrate", with 7 classical signing paths. Their 9-point penalty is smaller than the +10 credit for Go's TLS default, so the score caps at 100. cosign would score the same with no sealed box at all.
+- **paramiko** (e930732): the score stays 86. Its 7 remaining `kex-classical` sites still hit the 3× site cap. KEX stays "at risk", now with "3 classical key-exchange sites" instead of 5.
+
+**Why.**
+- **paramiko:** the X25519 inside `mlkem768x25519-sha256` is not a site the project can migrate. Replacing it would break the hybrid, and the hybrid as a whole is what resists a quantum attacker. Its ML-KEM half is already credited (QR600), so reporting the X25519 half as classical key exchange told paramiko to do work it had already done.
+- **cosign:** GitHub accepts Actions, Dependabot and Codespaces secrets only as a libsodium sealed box to its own X25519 key. No client can choose a PQ format until GitHub offers one, which is what none-yet means, so "fix: now" was wrong.
+- **cosign's 100:** a 100 with seven classical signing paths is how v1 weighs short-lived signatures (weight 3) against a hybrid TLS default. This change did not introduce that weighting.
+
+**Edges.** Both checks work per file, without dataflow (see [limitations](limitations.md#detection)).
+- A file that implements an ML-KEM hybrid next to a standalone X25519 key exchange whose method it never names would have both calls read as the hybrid's half.
+- A GitHub client reached through a wrapper in another file is not recognised.
+
+**Revisit if** labelled results show a QR604 that hides a standalone classical key exchange, or GitHub's secrets API accepts a post-quantum format. In the second case the sealed box gets a fix target again.
+
 ## 2026-12-06: Algorithm identifiers are inventory, not scored
 
 **Decision.** The identifier tier reports algorithm names that no crypto call reveals: SSH key-exchange methods, JOSE `alg` values, COSE and WebAuthn algorithm numbers, XML Signature and Encryption URIs, and JCA names in Java. They are QR800 to QR807 with status INFO and no penalty class, in a new tier `identifier`. They have their own text section, appear in JSON, HTML and SARIF, and join the CBOM asset of the algorithm they name. They change neither the score nor a verdict, and a post-quantum identifier (QR807) earns no credit. Scoring v1 is unchanged.

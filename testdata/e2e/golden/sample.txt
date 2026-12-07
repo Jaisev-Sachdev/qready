@@ -1,4 +1,4 @@
-qready test  scanning sample  (go: AST, 7 files; java: AST, 1 files; python: AST, 1 files; typescript: lexical, 1 files; deps: go.mod, web/package.json)
+qready test  scanning sample  (go: AST, 8 files; java: AST, 1 files; python: AST, 1 files; typescript: lexical, 1 files; deps: go.mod, web/package.json)
 
 KEY EXCHANGE (recorded traffic)            at risk: hybrid default overridden (internal/tlsconf/client.go:9)
 ! Dockerfile:6  runtime base image debian:bookworm-slim, Debian 12 bookworm ships OpenSSL 3.0: no hybrid ML-KEM by default; a base with OpenSSL >= 3.5 (e.g. Debian 13, Ubuntu 25.10+, Alpine 3.22+) gets it for free  [posture]
@@ -6,6 +6,9 @@ KEY EXCHANGE (recorded traffic)            at risk: hybrid default overridden (i
           Move to a base image / package with OpenSSL >= 3.5 (free upgrade of the TLS default).
   go.mod:3  go 1.24 → TLS (via crypto/tls) offers X25519MLKEM768 by default where CurvePreferences is nil; default overridden at internal/tlsconf/client.go:9  [posture]
         ↳ Go toolchain default offers hybrid ML-KEM   QR500
+! internal/ci/secrets.go:25  sealed, err := box.SealAnonymous(nil, value, &peer, rand.Reader)
+        ↳ Sealed box (X25519) that GitHub's secrets API requires: protocol-mandated   QR101  fix: none-yet
+          None in this code: GitHub accepts secrets only as a libsodium sealed box to its X25519 public key. Move when GitHub offers a post-quantum format.
 ✗ internal/tlsconf/client.go:9  CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},
         ↳ TLS key-exchange groups pinned to classical-only   QR301  fix: now
           Remove CurvePreferences (nil = Go's default, hybrid since 1.24) or add tls.X25519MLKEM768.
@@ -45,7 +48,7 @@ ALGORITHM IDENTIFIERS                      2 COSE, 1 XML Encryption, 1 XML Signa
   xmldsig xmldsig-more#rsa-sha256  deploy/saml-sp.xml:8
         ↳ RSA signature   QR804
 
-Score 57/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 90% · lexical 10%
+Score 57/100  (scoring v1)   KEX: at risk   SIGNATURES: migrate   VISIBILITY: AST 91% · lexical 9%
 Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.
 2 in test omitted (--include-tests).   1 in vendor omitted.   3 informational (--verbose).   2 suppressed.
 note: using repository config .qready.yml

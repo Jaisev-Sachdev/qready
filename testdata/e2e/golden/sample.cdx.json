@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:4f8403d3-451a-5ff6-814d-eb11c620dd42",
+  "serialNumber": "urn:uuid:3647f40d-397a-555d-a091-c9abc89510b9",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T12:00:00Z",
@@ -51,19 +51,19 @@
       },
       {
         "name": "qready:verdict:visibility_reason",
-        "value": "AST 90% · lexical 10%"
+        "value": "AST 91% · lexical 9%"
       },
       {
         "name": "qready:files_seen",
-        "value": "15"
+        "value": "16"
       },
       {
         "name": "qready:files_analysed",
-        "value": "10"
+        "value": "11"
       },
       {
         "name": "qready:files_by_tier:ast",
-        "value": "9"
+        "value": "10"
       },
       {
         "name": "qready:files_by_tier:lexical",
@@ -71,7 +71,7 @@
       },
       {
         "name": "qready:files_by_language:go",
-        "value": "7"
+        "value": "8"
       },
       {
         "name": "qready:files_by_language:java",
@@ -752,6 +752,47 @@
         {
           "name": "qready:quantum",
           "value": "vulnerable"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/x25519-nacl-box",
+      "name": "X25519 (NaCl box)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "other/Curve25519",
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "internal/ci/secrets.go",
+            "line": 25,
+            "symbol": "box.SealAnonymous",
+            "additionalContext": "sealed, err := box.SealAnonymous(nil, value, &peer, rand.Reader)"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR101"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
         }
       ]
     },

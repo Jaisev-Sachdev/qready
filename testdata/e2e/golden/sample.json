@@ -27,7 +27,7 @@
     },
     "visibility": {
       "state": "full",
-      "reason": "AST 90% · lexical 10%",
+      "reason": "AST 91% · lexical 9%",
       "level": "good"
     },
     "headline": "Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go:9). Signatures: 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1.",
@@ -328,6 +328,34 @@
       "fingerprint": "61c12502c9fafd407612cac1",
       "hidden": true,
       "hidden_reason": "context:test"
+    },
+    {
+      "rule_id": "QR101",
+      "title": "Classical key agreement (ECDH / DH / X25519 / X448)",
+      "message": "Sealed box (X25519) that GitHub's secrets API requires: protocol-mandated",
+      "algorithm": "X25519",
+      "params": "NaCl box",
+      "symbol": "box.SealAnonymous",
+      "role": "KEX",
+      "exposure": "HNDL",
+      "status": "VULNERABLE",
+      "confidence": "HIGH",
+      "tier": "ast",
+      "class": "kex-classical",
+      "fix": {
+        "availability": "none-yet",
+        "target": "None in this code: GitHub accepts secrets only as a libsodium sealed box to its X25519 public key. Move when GitHub offers a post-quantum format."
+      },
+      "location": {
+        "file": "internal/ci/secrets.go",
+        "start_line": 25,
+        "start_col": 17,
+        "end_line": 25,
+        "snippet": "sealed, err := box.SealAnonymous(nil, value, &peer, rand.Reader)"
+      },
+      "context": "prod",
+      "language": "go",
+      "fingerprint": "bb034ea8e55a8d60701afd8d"
     },
     {
       "rule_id": "QR201",
@@ -741,16 +769,16 @@
     }
   ],
   "stats": {
-    "files_seen": 15,
-    "files_analysed": 10,
+    "files_seen": 16,
+    "files_analysed": 11,
     "by_language": {
-      "go": 7,
+      "go": 8,
       "java": 1,
       "python": 1,
       "typescript": 1
     },
     "tier_files": {
-      "ast": 9,
+      "ast": 10,
       "lexical": 1
     },
     "language_tier": {

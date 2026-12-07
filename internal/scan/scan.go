@@ -31,6 +31,7 @@ import (
 	"github.com/Jaisev-Sachdev/qready/internal/model"
 	"github.com/Jaisev-Sachdev/qready/internal/posture"
 	"github.com/Jaisev-Sachdev/qready/internal/profile"
+	"github.com/Jaisev-Sachdev/qready/internal/protocol"
 	"github.com/Jaisev-Sachdev/qready/internal/ruleset"
 	"github.com/Jaisev-Sachdev/qready/internal/score"
 	"github.com/Jaisev-Sachdev/qready/internal/suppress"
@@ -429,6 +430,9 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	if ids := algid.Findings(f.Rel, f.Lang, src, algid.Inspect(f.Lang, src)); len(ids) > 0 {
 		out.Findings = append(out.Findings, algid.Filter(ids, out.Findings)...)
 	}
+	// The file decides what some key agreements are: the classical half of
+	// an in-code hybrid, or a format GitHub's API mandates.
+	protocol.Refine(src, out.Findings)
 	r.facts = out.Facts
 	if out.Facts.Generated && ctxt == model.CtxProd {
 		ctxt = model.CtxGenerated

@@ -9,7 +9,13 @@ qready is a static inventory and posture tool. It is useful because it is honest
 - **Languages not covered.** Rust, C#, Kotlin, Swift, Ruby, PHP, Scala, Elixir and others have no source tier in v0.1. Rust is covered through `Cargo.lock` only. The Visibility verdict reports the share of files qready could not analyse, so a "protected" verdict on a mostly-Rust repository says little.
 - **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`, libgcrypt's `gcry_pk_sign`), the finding says "key type unresolved" and names the most likely family.
 - **Git subtrees and copied-in libraries.** Only conventional vendor directories (`vendor/`, `third_party/`, `node_modules/`, `deps/` and similar) count as vendored. A subtree like bitcoin's `src/secp256k1/` is scored as the project's own code. Use `exclude_paths` in `.qready.yml` if that is wrong for you.
-- **Protocol-mandated primitives.** A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet. It also cannot tell that a call such as `box.SealAnonymous` is required by a third-party API (GitHub's secrets endpoint).
+- **Protocol-mandated primitives.**
+  - *JWE.* A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet.
+  - *GitHub secrets.* A sealed box (`box.SealAnonymous`, PyNaCl `SealedBox`, `crypto_box_seal`) is reported as protocol-mandated, with fix "none-yet" and no penalty, only when its own file shows GitHub's secrets API. That means the `secrets/public-key` endpoint, go-github's or Octokit's public-key calls, or `github.EncryptedSecret`. A GitHub client behind a wrapper in another file is not seen.
+  - *Other APIs.* Other third-party APIs that dictate a classical format are not recognised.
+- **Hybrid halves are judged per file.** The classical half of a hybrid the project implements itself (QR604, not scored) is recognised when one file computes ML-KEM, names the hybrid, and names no classical-only method on that curve. This has two edges:
+  - *Unnamed classical method.* If the same file also runs a standalone X25519 key exchange without naming its method, that call is taken for the half too.
+  - *Hybrid split across files.* The classical half keeps its QR101.
 - **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.
 
 ## Untrusted pull requests

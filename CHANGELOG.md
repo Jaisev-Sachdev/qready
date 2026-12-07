@@ -15,8 +15,19 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
   An identifier is reported only in a crypto context: a constant named after its value, an algorithm type, an `alg` or `algorithm` key, a list of identifiers, a library constant or, for JOSE names, a file that uses a JOSE library. `Ed25519` and `Ed448`, which also name curves, need a JOSE algorithm type or a JOSE word next to them. Comments, docstrings, prose and C/C++ `#if 0` branches never count, and HMAC and symmetric algorithms are left out. Context is read at most 256 bytes either side of an identifier on its line, so a minified bundle scans in linear time. An identifier inside a crypto call that qready already reports is not repeated. Post-quantum and hybrid identifiers (ML-DSA, ML-KEM, the SSH hybrids `mlkem768x25519-sha256`, `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384` and `sntrup761x25519-sha512`) are QR807; each SSH hybrid is its own hybrid CBOM asset, never pure ML-KEM. The inventory has its own section in text output, one row per identifier, and appears in JSON (`identifier`), HTML and SARIF (as notes). In the CBOM, identifiers join the algorithm asset they name as occurrences and in a `qready:identifiers` property, with their own 1.7 citation. It is not scored: scores and verdicts are unchanged.
 - Inline `qready:ignore` directives in XML comments (`<!-- qready:ignore QR803 -->`).
+- QR604 marks the classical half of a hybrid key exchange that the project implements itself, such as the X25519 inside paramiko's `mlkem768x25519-sha256`. Such a call was reported as QR101, classical key exchange to migrate. It is now listed for the inventory and not scored. A QR101 finding becomes QR604 when its file does all three of these:
+  - computes ML-KEM;
+  - names a hybrid that pairs ML-KEM with that curve (`mlkem768x25519-sha256`, `X25519MLKEM768`, X-Wing, or the P-256 and P-384 hybrids);
+  - names no classical-only method on that curve.
 
 ### Changed
+
+- A sealed box for GitHub's secrets API is protocol-mandated. A file that uses the API (its `secrets/public-key` endpoint, go-github's or Octokit's public-key calls, or `github.EncryptedSecret`) can contain a sealed box: `box.SealAnonymous`, PyNaCl `SealedBox` or `crypto_box_seal`. That sealed box stays QR101 and visible, but its fix is now "none-yet" instead of "now", with a message saying GitHub requires the format. Like every finding with no PQ path yet, it is no longer penalised.
+  - **Score and verdict changes:**
+    - cosign goes from 91 to 100, and its KEX verdict from "at risk" to "protected". The sealed box was its only classical key-exchange site.
+    - paramiko keeps 86, and its KEX reason now counts 3 sites instead of 5.
+  - Scoring v1's rules and weights are unchanged. See `docs/decisions.md`.
+- Text output no longer prints "fix: now" next to informational findings that have nothing to fix (post-quantum identifiers, hybrid halves).
 
 - The pre-commit hook also runs when an XML file changes.
 - QR600 in C, C++, JavaScript and TypeScript strings now names `mlkem768nistp256-sha256` and `mlkem1024nistp384-sha384` by their method instead of `ML-KEM`, so in the CBOM each is one hybrid asset with the identifier inventory's finding.

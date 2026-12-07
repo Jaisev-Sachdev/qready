@@ -6,7 +6,7 @@ Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go
 |---|---|---|
 | Recorded traffic (key exchange) | 🔴 at risk | hybrid default overridden (internal/tlsconf/client.go:9) |
 | Signatures | 🔴 migrate | 3 classical signing paths, 1 long-lived, ML-DSA path for 2, no PQ path in the ecosystem yet for 1 |
-| Visibility | 🟢 full | AST 90% · lexical 10% |
+| Visibility | 🟢 full | AST 91% · lexical 9% |
 
 ### Actionable findings (6)
 
@@ -19,4 +19,4 @@ Recorded traffic: at risk: hybrid default overridden (internal/tlsconf/client.go
 | QR201 | `java/src/main/java/com/example/Tokens.java:8` | ECDSA SHA256withECDSA | FORGERY | HIGH |
 | QR401 | `web/package.json:7` | RSA/ECDSA/Ed25519/ECDH/X25519 5.9.6 | NONE | HIGH |
 
-<sub>qready test · rules as of 2026-12-06 · scoring v1 · 10 files analysed</sub>
+<sub>qready test · rules as of 2026-12-06 · scoring v1 · 11 files analysed</sub>

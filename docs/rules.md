@@ -527,6 +527,24 @@ from 9.0).
 **References:**
 - OpenSSH post-quantum page. https://www.openssh.org/pq.html
 
+## qr604
+
+**QR604: Classical half of an in-code hybrid key exchange** (`hybrid-kex-classical-half`)
+
+- Role: KEX · Exposure: NONE · Status: INFO · Penalty class: none · Fix availability: now
+
+The project implements a hybrid key exchange itself (for example
+paramiko's mlkem768x25519-sha256), and this classical key agreement is
+its classical half: the file computes ML-KEM, names a hybrid that
+pairs ML-KEM with this curve, and has no classical-only method on the
+same curve. The hybrid as a whole resists a quantum attacker, so this
+call is not a site to migrate. It is listed for the inventory (CBOM)
+and is not penalised; the ML-KEM half is credited as QR600.
+
+**References:**
+- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
+- OpenSSH post-quantum page. https://www.openssh.org/pq.html
+
 ## qr700
 
 **QR700: Certificate with a classical key** (`certificate-classical`)
