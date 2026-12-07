@@ -329,3 +329,17 @@ func htmlEscape(s string) string {
 	}
 	return b.String()
 }
+
+// An identifier row names the registry it came from, and sits with the
+// informational rows.
+func TestIdentifierRow(t *testing.T) {
+	f := model.Finding{RuleID: "QR805", Algorithm: "ECDSA", Params: "ES256", Status: model.StatusInfo, Tier: model.TierIdentifier,
+		Loc:        model.Location{File: "web/register.js", StartLine: 2},
+		Identifier: &model.IdentifierInfo{Namespace: "cose", Value: "-7", Name: "ES256"}}
+	if r := mkRow(f); r.Algorithm != "ECDSA ES256 · cose" || r.Tier != "identifier" || r.Status != "info" {
+		t.Errorf("row: %+v", r)
+	}
+	if g := groupOf(f); g != 2 {
+		t.Errorf("identifier in group %d, want informational", g)
+	}
+}

@@ -161,6 +161,23 @@ func TestStripInStringMask(t *testing.T) {
 	}
 }
 
+// Strings in a branch that is never compiled are blanked and no longer
+// marked, so nothing reads their value back from the source.
+func TestStripDeadBranchClearsInString(t *testing.T) {
+	src := `#if 0
+const char *a = "old";
+#endif
+const char *b = "new";
+`
+	_, in := Strip([]byte(src), "c")
+	if in[strings.Index(src, "old")] {
+		t.Error("string in #if 0 is still marked")
+	}
+	if !in[strings.Index(src, "new")] {
+		t.Error("live string is not marked")
+	}
+}
+
 // Hostile input must strip in linear time: lines of unclosed "/[" (each
 // '/' may start a regex) and deeply nested #if groups.
 func TestStripPathologicalLinear(t *testing.T) {

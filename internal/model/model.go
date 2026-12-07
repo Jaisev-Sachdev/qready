@@ -125,6 +125,11 @@ const (
 	// TierMaterial is a key, certificate or keystore parsed from a file in
 	// the repository (or a PEM block or SSH key inside a source file).
 	TierMaterial Tier = "material"
+	// TierIdentifier is an algorithm identifier written in the repository
+	// (an SSH key-exchange name, a JOSE or COSE algorithm, an XML Signature
+	// or Encryption URI, a JCA name in a table) in a crypto context, where
+	// no crypto call reveals the algorithm.
+	TierIdentifier Tier = "identifier"
 )
 
 // Penalty classes (scoring v1). Empty class means "never penalised".
@@ -203,6 +208,41 @@ type Finding struct {
 	// Material describes the key, certificate or keystore behind a
 	// TierMaterial finding. It never holds key bytes.
 	Material *MaterialInfo `json:"material,omitempty"`
+
+	// Identifier describes the algorithm identifier behind a TierIdentifier
+	// finding.
+	Identifier *IdentifierInfo `json:"identifier,omitempty"`
+}
+
+// IdentifierInfo is an algorithm identifier and how qready knew it was
+// one: an identifier is only reported in a crypto context.
+type IdentifierInfo struct {
+	Namespace string `json:"namespace"` // ssh-kex | jose | cose | xmldsig | xmlenc | jca
+	Value     string `json:"value"`     // as registered: "RS256", "-7", a URI, "diffie-hellman-group14-sha256"
+	Name      string `json:"name"`      // registry name: "ES256" for COSE -7, the URI's fragment
+	// Evidence says what made the context a crypto one: registry (a
+	// constant named after its value), typed (a JOSE algorithm type),
+	// constant (a library's algorithm constant), key (an alg/algorithm
+	// key or call), list (next to other identifiers of its kind), import
+	// (a JOSE library in the file), literal (an identifier that cannot be
+	// anything else) or attribute (an XML Algorithm attribute).
+	Evidence string `json:"evidence"`
+	PQ       bool   `json:"pq,omitempty"`
+}
+
+// Display is the identifier as reports show it: a COSE integer with its
+// name ("-7 (ES256)"), an XML URI from its last path segment
+// ("xmldsig-more#rsa-sha256"), anything else as registered.
+func (i IdentifierInfo) Display() string {
+	switch i.Namespace {
+	case "cose":
+		return i.Value + " (" + i.Name + ")"
+	case "xmldsig", "xmlenc":
+		if k := strings.LastIndexByte(i.Value, '/'); k >= 0 {
+			return i.Value[k+1:]
+		}
+	}
+	return i.Value
 }
 
 // MaterialInfo is what qready could read about a piece of key material

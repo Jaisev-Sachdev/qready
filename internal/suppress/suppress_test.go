@@ -120,3 +120,14 @@ func TestConfigNoLongerAcceptsFailOn(t *testing.T) {
 		t.Error("fail_on in .qready.yml should be rejected as an unknown key")
 	}
 }
+
+// An XML comment on the line above suppresses, as in source files.
+func TestInlineXMLComment(t *testing.T) {
+	src := []byte("<md:KeyDescriptor>\n  <!-- qready:ignore QR803 reason=\"legacy IdP, removed in Q3\" -->\n  <md:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#rsa-1_5\"/>\n</md:KeyDescriptor>\n")
+	if ok, r := Inline(lineindex.New(src), 3, "QR803"); !ok || r != "legacy IdP, removed in Q3" {
+		t.Errorf("XML comment above: %v %q", ok, r)
+	}
+	if ok, _ := Inline(lineindex.New(src), 3, "QR804"); ok {
+		t.Error("directive names QR803 only")
+	}
+}

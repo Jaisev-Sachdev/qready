@@ -154,3 +154,42 @@ func TestArtifactURIEncoded(t *testing.T) {
 		t.Errorf("schema: %v", err)
 	}
 }
+
+// Identifier findings are notes that say which registry and value they
+// found, and the log stays schema-valid.
+func TestIdentifierProperties(t *testing.T) {
+	r := testutil.Result()
+	f := model.Finding{RuleID: "QR801", Algorithm: "RSA", Params: "RS256", Role: model.RoleSIG, Tier: model.TierIdentifier,
+		Confidence: model.ConfHigh, Context: model.CtxProd, Fingerprint: "abc",
+		Loc:        model.Location{File: "jose/Algorithm.java", StartLine: 3, StartCol: 18, Snippet: `String RS256 = "RS256";`},
+		Identifier: &model.IdentifierInfo{Namespace: "jose", Value: "RS256", Name: "RS256", Evidence: "registry"}}
+	if err := ruleset.Default().Apply(&f); err != nil {
+		t.Fatal(err)
+	}
+	r.Findings = append(r.Findings, f)
+	log := Build(r, ruleset.Default(), Options{})
+	var got *Result
+	for i, res := range log.Runs[0].Results {
+		if res.RuleID == "QR801" {
+			got = &log.Runs[0].Results[i]
+		}
+	}
+	if got == nil {
+		t.Fatal("no QR801 result")
+	}
+	if got.Level != "note" || got.Properties["identifier"] != "RS256" || got.Properties["identifierNamespace"] != "jose" ||
+		got.Properties["identifierEvidence"] != "registry" || got.Properties["tier"] != "identifier" {
+		t.Errorf("result: level %s properties %v", got.Level, got.Properties)
+	}
+	var buf bytes.Buffer
+	if err := Write(&buf, r, ruleset.Default(), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	var doc any
+	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := schema(t).Validate(doc); err != nil {
+		t.Errorf("SARIF with identifiers is not schema-valid: %v", err)
+	}
+}

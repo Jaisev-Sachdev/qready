@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:499aaae2-484f-5117-b12c-9915f0a08a92",
+  "serialNumber": "urn:uuid:8f7c5ec0-658b-58ad-9966-ed2b1b2efdd6",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-04T12:00:00Z",
@@ -55,7 +55,7 @@
       },
       {
         "name": "qready:files_seen",
-        "value": "14"
+        "value": "15"
       },
       {
         "name": "qready:files_analysed",
@@ -169,6 +169,52 @@
         {
           "name": "qready:contexts",
           "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-es256",
+      "name": "ECDSA (ES256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "algorithmFamily": "ECDSA",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "web/src/server.ts",
+            "line": 12,
+            "symbol": "cose -7",
+            "additionalContext": "{ type: 'public-key', alg: -7 },"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR805"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "cose:-7"
         }
       ]
     },
@@ -392,13 +438,19 @@
             "line": 6,
             "symbol": "jwt.SigningMethodRS256",
             "additionalContext": "t := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{\"sub\": sub})"
+          },
+          {
+            "location": "web/src/server.ts",
+            "line": 13,
+            "symbol": "cose -257",
+            "additionalContext": "{ type: 'public-key', alg: -257 },"
           }
         ]
       },
       "properties": [
         {
           "name": "qready:rules",
-          "value": "QR200"
+          "value": "QR200,QR805"
         },
         {
           "name": "qready:quantum",
@@ -407,6 +459,10 @@
         {
           "name": "qready:contexts",
           "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "cose:-257"
         }
       ]
     },
@@ -448,6 +504,99 @@
         {
           "name": "qready:contexts",
           "value": "prod"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-rsa-oaep-mgf1p",
+      "name": "RSA (rsa-oaep-mgf1p)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "algorithmFamily": "RSAES-OAEP",
+          "padding": "oaep",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/saml-sp.xml",
+            "line": 5,
+            "symbol": "xmlenc http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p",
+            "additionalContext": "<md:EncryptionMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p\"/>"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR803"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "xmlenc:http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-rsa-sha256",
+      "name": "RSA (rsa-sha256)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "algorithmFamily": "RSASSA-PKCS1",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "deploy/saml-sp.xml",
+            "line": 8,
+            "symbol": "xmldsig http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            "additionalContext": "<alg:SigningMethod xmlns:alg=\"urn:oasis:names:tc:SAML:metadata:algsupport\" Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"/>"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "qready:rules",
+          "value": "QR804"
+        },
+        {
+          "name": "qready:quantum",
+          "value": "vulnerable"
+        },
+        {
+          "name": "qready:contexts",
+          "value": "prod"
+        },
+        {
+          "name": "qready:identifiers",
+          "value": "xmldsig:http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
         }
       ]
     },
@@ -802,13 +951,13 @@
     {
       "pointers": [
         "/components/1",
-        "/components/2",
         "/components/3",
-        "/components/5",
+        "/components/4",
         "/components/6",
         "/components/7",
         "/components/8",
-        "/components/12"
+        "/components/9",
+        "/components/15"
       ],
       "timestamp": "2026-12-04T12:00:00Z",
       "attributedTo": "tool/qready",
@@ -816,7 +965,7 @@
     },
     {
       "pointers": [
-        "/components/11"
+        "/components/14"
       ],
       "timestamp": "2026-12-04T12:00:00Z",
       "attributedTo": "tool/qready",
@@ -824,8 +973,8 @@
     },
     {
       "pointers": [
-        "/components/10",
-        "/components/14"
+        "/components/13",
+        "/components/17"
       ],
       "timestamp": "2026-12-04T12:00:00Z",
       "attributedTo": "tool/qready",
@@ -833,16 +982,27 @@
     },
     {
       "pointers": [
+        "/components/2",
+        "/components/8",
+        "/components/10",
+        "/components/11"
+      ],
+      "timestamp": "2026-12-04T12:00:00Z",
+      "attributedTo": "tool/qready",
+      "note": "Found as an algorithm identifier written in the repository in a crypto context (a JOSE or COSE algorithm, an SSH key-exchange name, an XML Signature or Encryption URI, a JCA standard name); inventory, not scored."
+    },
+    {
+      "pointers": [
         "/components/0",
         "/components/1",
-        "/components/3",
         "/components/4",
-        "/components/9",
-        "/components/13",
-        "/components/15",
+        "/components/5",
+        "/components/12",
         "/components/16",
-        "/components/17",
         "/components/18",
+        "/components/19",
+        "/components/20",
+        "/components/21",
         "/dependencies"
       ],
       "timestamp": "2026-12-04T12:00:00Z",

@@ -99,7 +99,11 @@ var reasonRe = regexp.MustCompile(`reason\s*=\s*"([^"]*)"`)
 // every rule on that line. lines indexes the file (see lineindex).
 func Inline(lines *lineindex.Index, n int, ruleID string) (bool, string) {
 	for _, ln := range []int{n, n - 1} {
-		text := string(lines.Line(ln))
+		raw := lines.Line(ln)
+		if !bytes.Contains(raw, []byte("qready:ignore")) {
+			continue // most lines; a minified one is not copied for nothing
+		}
+		text := string(raw)
 		// A directive on the line above applies only when that line is a
 		// comment on its own, not a trailing comment on another statement.
 		if ln != n && !commentOnly(text) {
@@ -131,7 +135,7 @@ func Inline(lines *lineindex.Index, n int, ruleID string) (bool, string) {
 // commentOnly reports whether a line holds nothing but a comment.
 func commentOnly(s string) bool {
 	s = strings.TrimSpace(s)
-	for _, p := range []string{"//", "#", "/*", "*", "--", ";"} {
+	for _, p := range []string{"//", "#", "/*", "*", "--", ";", "<!--"} {
 		if strings.HasPrefix(s, p) {
 			return true
 		}

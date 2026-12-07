@@ -132,7 +132,9 @@ groups:
     gate: ['\b(?:mlkem768x25519-sha256|mlkem768nistp256-sha256|mlkem1024nistp384-sha384|sntrup761x25519-sha512)\b']
     patterns:
       - {re: '\bmlkem768x25519-sha256\b', rule: QR600, alg: mlkem768x25519-sha256, status: HYBRID, params: SSH KEX name}
-      - {re: '\b(mlkem768nistp256-sha256|mlkem1024nistp384-sha384)\b', rule: QR600, alg: ML-KEM, status: HYBRID, params: '{1}'}
+      # A hybrid is named by its method, not as ML-KEM, and with no params so
+      # it is one CBOM asset with the identifier inventory's finding (QR807).
+      - {re: '\b(mlkem768nistp256-sha256|mlkem1024nistp384-sha384)\b', rule: QR600, alg: '{1}', status: HYBRID}
       - {re: '\bsntrup761x25519-sha512(?:@openssh\.com)?', rule: QR600, alg: sntrup761x25519-sha512, status: HYBRID, params: SSH KEX name}
 
   - name: gnutls
