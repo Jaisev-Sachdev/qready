@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+This release adds an inventory of algorithm identifiers that no crypto call reveals, in every report and in the CBOM, and fixes the two precision misses from the head-to-head. Scoring stays at v1, so scores still compare with v0.3.0, with one exception. A sealed box that GitHub's secrets API requires is no longer penalised, so a repository like cosign gains up to 10 points (91 to 100).
+
 ### Added
 
 - An inventory of algorithm identifiers that no crypto call reveals (QR800 to QR807):
@@ -142,7 +146,8 @@ First public release.
 
 See [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md) and [docs/decisions.md](docs/decisions.md).
 
-[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Jaisev-Sachdev/qready/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Jaisev-Sachdev/qready/releases/tag/v0.1.0
