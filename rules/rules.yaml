@@ -627,6 +627,26 @@ rules:
     references: [opensshpq]
     tags: [pqc, ssh, positive]
 
+  - id: QR604
+    name: hybrid-kex-classical-half
+    title: Classical half of an in-code hybrid key exchange
+    role: KEX
+    exposure: NONE
+    status: INFO
+    class: ""
+    availability: now
+    fix: ""
+    help: |
+      The project implements a hybrid key exchange itself (for example
+      paramiko's mlkem768x25519-sha256), and this classical key agreement is
+      its classical half: the file computes ML-KEM, names a hybrid that
+      pairs ML-KEM with this curve, and has no classical-only method on the
+      same curve. The hybrid as a whole resists a quantum attacker, so this
+      call is not a site to migrate. It is listed for the inventory (CBOM)
+      and is not penalised; the ML-KEM half is credited as QR600.
+    references: [fips203, opensshpq]
+    tags: [pqc, hybrid, inventory]
+
   # ---- QR7xx: keys, certificates and keystores in the repository (inventory) ----
   # Parsed from key, certificate and keystore files, and from PEM blocks and
   # SSH keys inside source files. Never penalised and never credited in

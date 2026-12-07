@@ -284,7 +284,9 @@ func writeFinding(b *strings.Builder, p painter, f model.Finding) {
 	if snip == f.Message {
 		detail = f.Title
 	}
-	if f.IsPositive() {
+	// Nothing to fix: a positive, or an informational item with no fix text
+	// (a PQ identifier, a hybrid's classical half).
+	if f.IsPositive() || (f.Status == model.StatusInfo && f.Fix.Target == "") {
 		fmt.Fprintf(b, "        ↳ %s   %s\n", safe(detail), p.dim(f.RuleID))
 		return
 	}

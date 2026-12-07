@@ -1084,6 +1084,36 @@
               }
             },
             {
+              "id": "QR604",
+              "name": "HybridKexClassicalHalf",
+              "shortDescription": {
+                "text": "Classical half of an in-code hybrid key exchange"
+              },
+              "fullDescription": {
+                "text": "The project implements a hybrid key exchange itself (for example\nparamiko's mlkem768x25519-sha256), and this classical key agreement is\nits classical half: the file computes ML-KEM, names a hybrid that\npairs ML-KEM with this curve, and has no classical-only method on the\nsame curve. The hybrid as a whole resists a quantum attacker, so this\ncall is not a site to migrate. It is listed for the inventory (CBOM)\nand is not penalised; the ML-KEM half is credited as QR600."
+              },
+              "help": {
+                "text": "The project implements a hybrid key exchange itself (for example\nparamiko's mlkem768x25519-sha256), and this classical key agreement is\nits classical half: the file computes ML-KEM, names a hybrid that\npairs ML-KEM with this curve, and has no classical-only method on the\nsame curve. The hybrid as a whole resists a quantum attacker, so this\ncall is not a site to migrate. It is listed for the inventory (CBOM)\nand is not penalised; the ML-KEM half is credited as QR600.",
+                "markdown": "The project implements a hybrid key exchange itself (for example\nparamiko's mlkem768x25519-sha256), and this classical key agreement is\nits classical half: the file computes ML-KEM, names a hybrid that\npairs ML-KEM with this curve, and has no classical-only method on the\nsame curve. The hybrid as a whole resists a quantum attacker, so this\ncall is not a site to migrate. It is listed for the inventory (CBOM)\nand is not penalised; the ML-KEM half is credited as QR600.\n\n**References:**\n- FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final\n- OpenSSH post-quantum page. https://www.openssh.org/pq.html\n"
+              },
+              "helpUri": "https://github.com/Jaisev-Sachdev/qready/blob/main/docs/rules.md#qr604",
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "precision": "high",
+                "qready-class": "",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "pqc",
+                  "hybrid",
+                  "inventory"
+                ]
+              }
+            },
+            {
               "id": "QR700",
               "name": "CertificateClassical",
               "shortDescription": {
@@ -1577,7 +1607,7 @@
         },
         {
           "ruleId": "QR803",
-          "ruleIndex": 44,
+          "ruleIndex": 45,
           "level": "note",
           "message": {
             "text": "XML Encryption method xmlenc#rsa-oaep-mgf1p: RSA key transport (an XML Algorithm attribute)"
@@ -1619,7 +1649,7 @@
         },
         {
           "ruleId": "QR804",
-          "ruleIndex": 45,
+          "ruleIndex": 46,
           "level": "note",
           "message": {
             "text": "XML Signature method xmldsig-more#rsa-sha256: RSA signature (an XML Algorithm attribute)"
@@ -1804,6 +1834,45 @@
             "fixAvailability": "none-yet",
             "params": "RS256",
             "role": "SIG",
+            "status": "VULNERABLE",
+            "tier": "ast"
+          }
+        },
+        {
+          "ruleId": "QR101",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "Sealed box (X25519) that GitHub's secrets API requires: protocol-mandated Fix (none-yet): None in this code: GitHub accepts secrets only as a libsodium sealed box to its X25519 public key. Move when GitHub offers a post-quantum format."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "internal/ci/secrets.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 25,
+                  "startColumn": 17,
+                  "snippet": {
+                    "text": "sealed, err := box.SealAnonymous(nil, value, &peer, rand.Reader)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "qreadyFingerprint/v1": "bb034ea8e55a8d60701afd8d"
+          },
+          "properties": {
+            "algorithm": "X25519",
+            "confidence": "HIGH",
+            "context": "prod",
+            "exposure": "HNDL",
+            "fixAvailability": "none-yet",
+            "params": "NaCl box",
+            "role": "KEX",
             "status": "VULNERABLE",
             "tier": "ast"
           }
@@ -2205,7 +2274,7 @@
         },
         {
           "ruleId": "QR805",
-          "ruleIndex": 46,
+          "ruleIndex": 47,
           "level": "note",
           "message": {
             "text": "COSE alg -7 (ES256): ECDSA signature (an algorithm key)"
@@ -2247,7 +2316,7 @@
         },
         {
           "ruleId": "QR805",
-          "ruleIndex": 46,
+          "ruleIndex": 47,
           "level": "note",
           "message": {
             "text": "COSE alg -257 (RS256): RSA signature (an algorithm key)"
