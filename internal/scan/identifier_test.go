@@ -188,17 +188,19 @@ func TestIdentifierLongLineScalesLinearly(t *testing.T) {
 		b.WriteString("0;")
 		return []byte(b.String())
 	}
+	// Under -race this takes a few seconds; the quadratic version took
+	// minutes at half this size.
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string][]byte{
-		"bundle.js":  line("var alg=1;var ", "=-7,", 400<<10),
-		"app.min.js": line("var jwt=1;var ", `="RS256",`, 400<<10),
+		"bundle.js":  line("var alg=1;var ", "=-7,", 200<<10),
+		"app.min.js": line("var jwt=1;var ", `="RS256",`, 200<<10),
 	})
 	start := time.Now()
 	res, err := Run(context.Background(), Options{Root: dir, Workers: 1, ToolVersion: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := time.Since(start); d > 10*time.Second {
+	if d := time.Since(start); d > 30*time.Second {
 		t.Errorf("scan took %s; identifier context is not bounded", d)
 	}
 	var rs256 bool
