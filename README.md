@@ -171,9 +171,9 @@ steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     with:
       persist-credentials: false
-  - uses: Jaisev-Sachdev/qready/action@de63681ec5924d74480872949a3d899a31e4cc25 # v0.3.0
+  - uses: Jaisev-Sachdev/qready/action@6166b3bdd0329b2444aab91ef73e126eddd2c4bc # v0.4.0
     with:
-      version: v0.3.0
+      version: v0.4.0
       fail-on: new
       baseline: .qready/baseline.json
 ```
