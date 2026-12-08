@@ -256,10 +256,18 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	extra = append(extra, depFindings...)
 	extra = append(extra, posture.Rust(res.Dependencies)...)
 	extra = append(extra, opts.ProbeFindings...)
+	// A finding on a walked file (a lockfile, a go.mod) takes that file's
+	// context, which Walk may have refined beyond the path rules.
+	walked := make(map[string]model.Context, len(w.Files))
+	for _, f := range w.Files {
+		walked[f.Rel] = f.Context
+	}
 	for i := range extra {
 		if extra[i].Context == "" {
 			if strings.Contains(extra[i].Loc.File, "://") {
 				extra[i].Context = model.CtxProd
+			} else if c, ok := walked[extra[i].Loc.File]; ok {
+				extra[i].Context = c
 			} else {
 				extra[i].Context = walk.ClassifyContext(extra[i].Loc.File)
 			}

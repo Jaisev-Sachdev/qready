@@ -725,7 +725,27 @@ func DockerfileNotForProduction(src []byte) bool {
 		head.WriteString(strings.TrimLeft(trim, "# \t"))
 		head.WriteByte(' ')
 	}
-	return reNotForProduction.MatchString(head.String())
+	text := head.String()
+	for _, m := range reNotForProduction.FindAllStringIndex(text, -1) {
+		if !reConditional.MatchString(sentenceAfter(text, m[1])) {
+			return true
+		}
+	}
+	return false
+}
+
+// reConditional is a condition after a "not for production" warning: "Do
+// not use in production without changing the default credentials" warns
+// about a production image; it does not say there is none.
+var reConditional = regexp.MustCompile(`(?i)\b(?:without|unless|until|before|if)\b`)
+
+// sentenceAfter is the rest of the sentence that text[i] is in.
+func sentenceAfter(text string, i int) string {
+	rest := text[i:]
+	if j := strings.IndexAny(rest, ".!?;"); j >= 0 {
+		rest = rest[:j]
+	}
+	return rest
 }
 
 // Dockerfile reports the runtime image's OpenSSL and OpenSSH posture.

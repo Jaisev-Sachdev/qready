@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"strings"
 	"testing"
 
@@ -18,6 +20,12 @@ func TestTestMaterialOutsideTestPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p8, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: p8})
+	const kexSrc = "\n\nconst kexAlgoDH1SHA1 = \"diffie-hellman-group1-sha1\"\n\nvar kexAlgoMap = map[string]int{kexAlgoDH1SHA1: 1}\n"
 	files := map[string][]byte{
 		"go.mod":  []byte("module x\n\ngo 1.25\n"),
 		"main.go": []byte("package main\n\nfunc main() {}\n"),
@@ -34,7 +42,17 @@ func TestTestMaterialOutsideTestPaths(t *testing.T) {
 		"docker/dev.Dockerfile":   []byte("# Used by the integration tests. Not suitable for production use.\nFROM debian:trixie\n"),
 		"vectors/kat/sample.pem":  certPEM(t, key, "kat"),
 		"test-ca/rsa/end.pem":     certPEM(t, key, "testserver.com"),
-		"tempfork/sshtest/kex.go": []byte("package sshtest\n\nconst kexAlgoDH1SHA1 = \"diffie-hellman-group1-sha1\"\n\nvar kexAlgoMap = map[string]int{kexAlgoDH1SHA1: 1}\n"),
+		"ssh/doc.go":              []byte("package ssh\n"),
+		"tempfork/sshtest/kex.go": []byte("package sshtest" + kexSrc), // a helper package of ssh/
+		// A key and a certificate request made by a script, the
+		// certificate issued by a CA: production.
+		"deploy/tls/make-csr.sh": []byte("#!/bin/sh\nopenssl genrsa -out server.key 2048\nopenssl req -new -key server.key -out server.csr -subj /CN=api.example.org\n"),
+		"deploy/tls/server.key":  keyPEM,
+		"deploy/tls/server.crt":  certPEM(t, key, "api.example.org"),
+		// A warning with a condition is about a production image.
+		"release/Dockerfile": []byte("# Do not use in production without changing the default credentials.\nFROM debian:trixie\n"),
+		// FIPS self-tests ship in the binary.
+		"fips/selftest/kex.go": []byte("package selftest" + kexSrc),
 	}
 	run := func(includeTests bool) *model.Result {
 		dir := t.TempDir()
@@ -66,6 +84,9 @@ func TestTestMaterialOutsideTestPaths(t *testing.T) {
 		"certs/ca.pem":           model.CtxProd,
 		"certs/attestation.pem":  model.CtxProd,
 		"deploy/Dockerfile":      model.CtxProd,
+		"deploy/tls/server.key":  model.CtxProd,
+		"deploy/tls/server.crt":  model.CtxProd,
+		"release/Dockerfile":     model.CtxProd,
 	}
 	for file, ctx := range want {
 		n := 0
@@ -100,20 +121,33 @@ func TestTestMaterialOutsideTestPaths(t *testing.T) {
 	if embedded != 2 {
 		t.Errorf("internal/verify/roots.go: %d certificates, want 2", embedded)
 	}
-	sshtest := 0
+	sshtest, selftest, visibleKey := 0, 0, 0
 	for _, f := range res.Findings {
-		if f.Loc.File == "tempfork/sshtest/kex.go" {
+		switch f.Loc.File {
+		case "tempfork/sshtest/kex.go":
 			sshtest++
 			if f.Context != model.CtxTest || !f.Hidden {
 				t.Errorf("%s %s: context %s hidden %v, want test and hidden", f.RuleID, f.Loc.File, f.Context, f.Hidden)
+			}
+		case "fips/selftest/kex.go":
+			selftest++
+			if f.Context != model.CtxProd || f.Hidden {
+				t.Errorf("%s %s: context %s hidden %v, want prod and shown", f.RuleID, f.Loc.File, f.Context, f.Hidden)
+			}
+		case "deploy/tls/server.key":
+			if f.RuleID == "QR703" && !f.Hidden {
+				visibleKey++
 			}
 		}
 		if f.Context != model.CtxProd && !f.Hidden {
 			t.Errorf("%s %s: %s finding in the default view", f.RuleID, f.Loc.File, f.Context)
 		}
 	}
-	if sshtest == 0 {
-		t.Error("tempfork/sshtest/kex.go: no finding")
+	if sshtest == 0 || selftest == 0 {
+		t.Errorf("findings: %d in sshtest, %d in selftest; want both", sshtest, selftest)
+	}
+	if visibleKey == 0 {
+		t.Error("deploy/tls/server.key: no QR703 (private key in the repository) in the default view")
 	}
 	// --include-tests shows them, still marked test.
 	for _, f := range run(true).Findings {
