@@ -284,3 +284,93 @@ func TestCaseLabel(t *testing.T) {
 		t.Errorf("C arm: label %q", got)
 	}
 }
+
+// The curve's group name is how Java and Python build a hybrid's classical
+// half. Inside code that names the hybrid it does not mark the file as
+// running the standalone group too.
+func TestHybridHalfGroupNameInHybridCode(t *testing.T) {
+	const java = `public class X25519MLKEM768KeyAgreement
+{
+    public byte[] agree(PublicKey peer) throws Exception
+    {
+        KeyAgreement ka = KeyAgreement.getInstance("X25519");
+        ka.init(priv);
+        return ka.generateSecret();
+    }
+}
+`
+	const python = `class SecP256r1MLKEM768:
+    def generate(self):
+        self.k = mlkem.MLKEM768PrivateKey.generate()
+        self.e = ec.generate_private_key(ec.SECP256R1())
+`
+	// Shaped like Bouncy Castle's OpenPGP encryptor: the standalone path
+	// names "X25519" in a method that says nothing about the hybrid.
+	const neutral = `class Encryptor
+{
+    byte[] encrypt(int alg)
+    {
+        if (alg == X25519_TAG)
+        {
+            return encryptWith(new X25519Agreement(), "X25519");
+        }
+        // ML-KEM-768 + X25519 (mlkem768x25519)
+        return encryptHybrid(new X25519Agreement());
+    }
+}
+`
+	const pyNeutral = `def standalone():
+    return ec.generate_private_key(ec.SECP256R1())
+
+class SecP256r1MLKEM768:
+    def generate(self):
+        self.e = ec.generate_private_key(ec.SECP256R1())
+`
+	x := kex("X25519", "", "KeyAgreement.getInstance")
+	p256 := kex("ECDH", "P-256", "ec.generate_private_key")
+	for _, c := range []struct {
+		name string
+		src  string
+		in   []model.Finding
+		want []string
+	}{
+		{"Java class names the hybrid", java, []model.Finding{at(mlkem, 6), at(x, 5)}, []string{"QR600", RuleHybridHalf}},
+		{"Python class names the hybrid", python, []model.Finding{at(mlkem, 3), at(p256, 4)}, []string{"QR600", RuleHybridHalf}},
+		{"group name in a neutral method still counts", neutral,
+			[]model.Finding{mlkem, at(x, 7), at(x, 10)}, []string{"QR600", "QR101", "QR101"}},
+		{"Python: one standalone use is enough", pyNeutral,
+			[]model.Finding{mlkem, at(p256, 2), at(p256, 6)}, []string{"QR600", "QR101", "QR101"}},
+		// A group list offers the standalone group; the hybrid on the same
+		// line does not excuse it.
+		{"group list on one line", `GROUPS = ("X25519MLKEM768", "x25519")`,
+			[]model.Finding{mlkem, at(x, 1)}, []string{"QR600", "QR101"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			Refine([]byte(c.src), c.in)
+			for i, f := range c.in {
+				if f.RuleID != c.want[i] {
+					t.Errorf("finding %d (line %d): rule %s, want %s", i, f.Loc.StartLine, f.RuleID, c.want[i])
+				}
+			}
+		})
+	}
+}
+
+// A case label split over lines is read whole.
+func TestCaseLabelMultiLine(t *testing.T) {
+	const src = "// X25519MLKEM768\n\tswitch id {\n\tcase SecP256r1MLKEM768,\n\t\tX25519MLKEM768:\n\t\tk := ecdh.X25519()\n\t}\n\tvar g = tls.X25519\n"
+	lines := bytes.Split([]byte(src), []byte("\n"))
+	if got := string(caseLabel(lines, 5)); got != "\tcase SecP256r1MLKEM768, X25519MLKEM768:" {
+		t.Errorf("label %q", got)
+	}
+	fs := []model.Finding{mlkem, at(kex("X25519", "", "ecdh.X25519"), 5)}
+	Refine([]byte(src), fs)
+	if fs[1].RuleID != RuleHybridHalf {
+		t.Errorf("call under a two-line hybrid label: rule %s, want %s", fs[1].RuleID, RuleHybridHalf)
+	}
+	// "::" is not the end of a label; the colon after the name is.
+	cpp := bytes.Split([]byte("  switch (g) {\n  case Group::X25519MLKEM768:\n    f();\n"), []byte("\n"))
+	if got := strings.TrimSpace(string(caseLabel(cpp, 3))); got != "case Group::X25519MLKEM768:" {
+		t.Errorf("C++ label %q", got)
+	}
+}

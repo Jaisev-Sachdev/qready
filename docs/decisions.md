@@ -11,10 +11,11 @@ Short records of choices that shape qready, with the reason and what would chang
   - `secp256r1` and `secp384r1`, outside a hybrid name;
   - `"x25519"` as a string.
 
-  A bare `X25519` does not count, because it is just as often `ecdh.X25519()` or prose. In a file that names both, a call becomes QR604 only when its enclosing `case` label, found by indentation, names the hybrid and no classical name. `if` conditions are not used, because they can be negated.
+  A bare `X25519` does not count, because it is just as often `ecdh.X25519()` or prose. The last two forms are also how Java and Python build the hybrid's own half (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`). So they count only where no enclosing class, function or `case` arm names the hybrid, found by indentation up to 400 lines above. In a file that names both, a call becomes QR604 only when its enclosing `case` label, found by indentation, names the hybrid and no classical name. `if` conditions are not used, because they can be negated.
 
 **Measured** on the 40 pinned repositories (shallow clones, default settings), before and after:
 - No score and no verdict changed.
+- The exact match also applies to QR401, which is scored (dependency-classical). A repository whose only `x/crypto/ssh` imports are `ssh/terminal`, `ssh/agent` or `ssh/knownhosts` loses that penalty, so its score can rise. None of the 40 had that case.
 - QR402 became QR400 for 8 x/crypto findings: the six labelled ones (circl, go-ethereum twice, Go's `src/go.mod`, keepassxc, sigstore-go), cosign's `go.mod`, and a hidden sigstore-go example. age and tailscale import `x/crypto/ssh` and keep QR402.
 - Go's `crypto/tls/key_schedule.go`: the standalone X25519, P-256 and P-384 cases (lines 107, 109 and 111) are QR101 again, and the hybrid arms (115, 119 and 123) stay QR604. Go's KEX reason now counts 24 classical sites instead of 21. Its score stays 73, because the kex-classical penalty was already capped.
 - Bouncy Castle's OpenPGP `BcPublicKeyKeyEncryptionMethodGenerator.java` names `"X25519"`. Its standalone X25519 encryption (lines 100, 102 and 141) is QR101 again. So is its ML-KEM-768+X25519 half (lines 289 and 291), because that arm is chosen by an `if`. The KEX reason goes from 74 to 76 sites, and the score stays 61.

@@ -230,8 +230,9 @@ func finding(lib *Lib, d model.Dependency, direct, dev, directKnown bool) model.
 // PQ only through x/crypto/ssh, so a project that uses its curve25519
 // package gains nothing from it. QR401 ("upgrade for PQ") and QR402 ("at a
 // PQ-capable version") both become informational QR400 findings.
-// goImports holds the import paths of production Go files; when it is empty
-// (no Go source analysed) findings are left unchanged. A scope path counts
+// goImports holds the import paths of the repository's production Go files,
+// pooled across all its modules; when it is empty (no Go source analysed)
+// findings are left unchanged. A scope path counts
 // only when imported exactly: x/crypto/ssh/terminal or ssh/agent run no key
 // exchange.
 func ApplyImportScope(fs []model.Finding, db *DB, goImports map[string]bool) {
@@ -265,13 +266,13 @@ func ApplyImportScope(fs []model.Finding, db *DB, goImports map[string]bool) {
 		f.Fix.Library = ""
 		f.Fix.Availability = model.AvailNoneYet
 		if upgrade {
-			f.Fix.Target = fmt.Sprintf("Nothing to upgrade for PQ: %s's PQ support is in %s, which this module does not import. Revisit if it starts to.",
+			f.Fix.Target = fmt.Sprintf("Nothing to upgrade for PQ: %s's PQ support is in %s, which this repository does not import. Revisit if it starts to.",
 				name, scope)
 			f.Message = fmt.Sprintf("depends on %s (%s); its PQ support (%s) is not imported here, so upgrading adds no PQ",
 				shown, f.Algorithm, scope)
 			continue
 		}
-		f.Fix.Target = fmt.Sprintf("Nothing to enable for PQ: %s's PQ support is in %s, which this module does not import. Revisit if it starts to.",
+		f.Fix.Target = fmt.Sprintf("Nothing to enable for PQ: %s's PQ support is in %s, which this repository does not import. Revisit if it starts to.",
 			name, scope)
 		f.Message = fmt.Sprintf("depends on %s (%s); its PQ support (%s) is not imported here, so this dependency adds no PQ",
 			shown, f.Algorithm, scope)

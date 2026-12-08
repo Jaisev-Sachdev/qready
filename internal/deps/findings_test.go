@@ -311,7 +311,11 @@ func TestApplyImportScope(t *testing.T) {
 		{"upgrade, no ssh import", xcrypto("v0.37.0", "go.mod", 6),
 			[]string{"golang.org/x/crypto/curve25519", "golang.org/x/crypto/chacha20poly1305"}, "QR400", "so upgrading adds no PQ"},
 		{"upgrade, ssh imported", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh"}, "QR401", ""},
+		// QR401 is scored (dependency-classical), so these three lose a
+		// penalty: the exact match moves scores up, never down.
 		{"upgrade, only ssh/agent", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh/agent"}, "QR400", "so upgrading adds no PQ"},
+		{"upgrade, only ssh/terminal", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh/terminal"}, "QR400", "so upgrading adds no PQ"},
+		{"upgrade, only ssh/knownhosts", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh/knownhosts"}, "QR400", "so upgrading adds no PQ"},
 		{"upgrade, no Go source analysed", xcrypto("v0.37.0", "go.mod", 6), nil, "QR401", ""},
 
 		// QR402: already PQ-capable, but the PQ is in a package never imported.
@@ -361,7 +365,7 @@ func TestApplyImportScope(t *testing.T) {
 			if !strings.Contains(f.Message, c.msg) || !strings.Contains(f.Message, "golang.org/x/crypto/ssh") {
 				t.Errorf("message %q, want %q and the scope", f.Message, c.msg)
 			}
-			if f.Fix.Library != "" || f.Fix.Availability != model.AvailNoneYet || !strings.Contains(f.Fix.Target, "does not import") {
+			if f.Fix.Library != "" || f.Fix.Availability != model.AvailNoneYet || !strings.Contains(f.Fix.Target, "which this repository does not import") {
 				t.Errorf("fix %+v, want no library, none-yet and a target saying why", f.Fix)
 			}
 			if f.Algorithm != "X25519/Ed25519/SSH-key/ECDH" {
