@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -253,35 +254,253 @@ func TestHybridHalfInCaseArm(t *testing.T) {
 	}
 }
 
-func TestCaseLabel(t *testing.T) {
+// scopeText shows a scope as the test writes it: "case X25519:" for a
+// label, the bare name for a declaration.
+func scopeText(ss []scope) []string {
+	var out []string
+	for _, s := range ss {
+		out = append(out, strings.TrimSpace(string(s.text)))
+	}
+	return out
+}
+
+func TestScopes(t *testing.T) {
 	lines := bytes.Split([]byte(keySchedule), []byte("\n"))
 	for _, c := range []struct {
 		line int
-		want string
+		want []string
 	}{
-		{7, "case X25519:"},
-		{15, "case X25519MLKEM768:"},
-		{23, "case SecP384r1MLKEM1024:"}, // continuation lines and a comment above
-		{26, "default:"},
-		{5, ""}, // the switch itself
-		{4, ""},
-		{0, ""},
-		{99, ""},
+		{7, []string{"case X25519:", "keyExchangeForCurveID"}},
+		{15, []string{"case X25519MLKEM768:", "keyExchangeForCurveID"}},
+		{23, []string{"case SecP384r1MLKEM1024:", "keyExchangeForCurveID"}}, // continuation lines and a comment above
+		{26, []string{"default:", "keyExchangeForCurveID"}},
+		{5, []string{"keyExchangeForCurveID"}}, // the switch itself
+		{3, nil},
+		{0, nil},
+		{99, nil},
 	} {
-		if got := strings.TrimSpace(string(caseLabel(lines, c.line))); got != c.want {
-			t.Errorf("line %d: label %q, want %q", c.line, got, c.want)
+		if got := scopeText(scopes(lines, c.line)); !slices.Equal(got, c.want) {
+			t.Errorf("line %d: scopes %q, want %q", c.line, got, c.want)
 		}
 	}
 
-	// After the switch closes, its last label no longer holds a call.
-	after := bytes.Split([]byte("func f() {\n\tswitch id {\n\tcase X25519MLKEM768:\n\t\thybrid()\n\t}\n\tk := ecdh.X25519()\n}\n"), []byte("\n"))
-	if l := caseLabel(after, 6); l != nil {
-		t.Errorf("call after the switch: label %q, want none", l)
+	for _, c := range []struct {
+		name, src string
+		line      int
+		want      []string
+	}{
+		{"after the switch closes, its last label no longer holds a call",
+			"func f() {\n\tswitch id {\n\tcase X25519MLKEM768:\n\t\thybrid()\n\t}\n\tk := ecdh.X25519()\n}\n", 6, []string{"f"}},
+		{"C arm with preprocessor and brace-only lines",
+			"static int\ngen(int group)\n{\n    switch (group) {\n    case GROUP_X25519_MLKEM768:\n    {\n#ifdef HAVE_X25519\n        ret = x25519_gen(key);\n#endif\n    }\n",
+			8, []string{"case GROUP_X25519_MLKEM768:", "gen"}},
+		{"C function", "static int X25519MakeKey(WOLFSSL* ssl, curve25519_key* key,\n                         ecc_key* peer)\n{\n    int ret;\n    ret = wc_curve25519_make_key(ssl->rng, 32, key);\n",
+			5, []string{"X25519MakeKey"}},
+		{"Java method in a class, Allman braces, throws clause",
+			"public class Gen\n{\n    @Override\n    public byte[] decrypt(int alg, AsymmetricKeyParameter peer)\n        throws PGPException\n    {\n        switch (alg)\n        {\n            case PublicKeyAlgorithmTags.X25519:\n                return BcUtil.getSecret(new X25519Agreement(), priv, peer);\n",
+			10, []string{"case PublicKeyAlgorithmTags.X25519:", "decrypt", "Gen"}},
+		{"Python method in a class", "class KexMLKEM768X25519:\n    def _x25519_exchange(self, peer):\n        if peer:\n            k = X25519PrivateKey.generate()\n",
+			4, []string{"_x25519_exchange", "KexMLKEM768X25519"}},
+		{"Go method and package-level var", "var mlkem768X25519 = &hybridKEM{\n\tcurve: ecdh.X25519(),\n}\nfunc (k *kem) Gen() {\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tx := ecdh.X25519()\n}\n",
+			8, []string{"Gen"}},
+		{"Go var", "var mlkem768X25519 = &hybridKEM{\n\tcurve: ecdh.X25519(),\n}\n", 2, []string{"mlkem768X25519"}},
+		{"statements are not declarations", "func f() {\n\tfor i := range xs {\n\t\tdefer close(i)\n\t\treturn encrypt(pub,\n\t\t\tecdh.X25519())\n",
+			5, []string{"f"}},
+	} {
+		lines := bytes.Split([]byte(c.src), []byte("\n"))
+		if got := scopeText(scopes(lines, c.line)); !slices.Equal(got, c.want) {
+			t.Errorf("%s: scopes %q, want %q", c.name, got, c.want)
+		}
 	}
-	// A C case arm with preprocessor lines and brace-only lines between.
-	c := bytes.Split([]byte("    switch (group) {\n    case GROUP_X25519_MLKEM768:\n    {\n#ifdef HAVE_X25519\n        ret = x25519_gen(key);\n#endif\n    }\n"), []byte("\n"))
-	if got := string(caseLabel(c, 5)); !strings.Contains(got, "GROUP_X25519_MLKEM768") {
-		t.Errorf("C arm: label %q", got)
+}
+
+// lineOf returns the 1-based line of the first line containing s.
+func lineOf(t *testing.T, src, s string) int {
+	t.Helper()
+	for i, l := range strings.Split(src, "\n") {
+		if strings.Contains(l, s) {
+			return i + 1
+		}
+	}
+	t.Fatalf("%q not in source", s)
+	return 0
+}
+
+func TestHybridHalfScopes(t *testing.T) {
+	// age's tag package: a classic P-256 recipient next to the hybrid one.
+	const ageTag = `package tag
+
+// mlkem768p256tag recipients.
+
+func NewClassicRecipient(publicKey []byte) (*Recipient, error) {
+	k, err := hpke.DHKEM(ecdh.P256()).NewPublicKey(publicKey)
+	return &Recipient{k}, err
+}
+
+func NewHybridRecipient(publicKey []byte) (*Recipient, error) {
+	c := ecdh.P256()
+	k, err := hpke.MLKEM768P256().NewPublicKey(publicKey)
+	return &Recipient{k}, err
+}
+`
+	// age's plugin package: a native X25519 recipient next to the hybrid.
+	const agePlugin = `package plugin
+
+// EncodeHybridRecipient encodes a native MLKEM768-X25519 recipient.
+
+func EncodeX25519Recipient(pk *ecdh.PublicKey) (string, error) {
+	if pk.Curve() != ecdh.X25519() {
+		return "", errWrongCurve
+	}
+	return bech32.Encode("age", pk.Bytes())
+}
+
+func EncodeHybridRecipient(pq *mlkem.EncapsulationKey768, t *ecdh.PublicKey) (string, error) {
+	if t.Curve() != ecdh.X25519() {
+		return "", errWrongCurve
+	}
+	return bech32.Encode("age1pq", pk.Bytes())
+}
+`
+	// Bouncy Castle's OpenPGP key pair generator.
+	const bcGen = `public class BcPGPKeyPairGeneratorProvider
+{
+    public PGPKeyPair generateX25519KeyPair()
+    {
+        X25519KeyPairGenerator gen = new X25519KeyPairGenerator();
+        return new BcPGPKeyPair(version, PublicKeyAlgorithmTags.X25519, gen.generateKeyPair(), creationTime);
+    }
+
+    public PGPKeyPair generateMLKEM768X25519KeyPair()
+    {
+        return generateMLKEMCompositeKeyPair(PublicKeyAlgorithmTags.MLKEM768_X25519);
+    }
+
+    private PGPKeyPair generateMLKEMCompositeKeyPair(int algorithm)
+    {
+        MLKEMKeyPairGenerator mlkemGen = new MLKEMKeyPairGenerator();
+        if (algorithm == PublicKeyAlgorithmTags.MLKEM768_X25519)
+        {
+            X25519KeyPairGenerator gen = new X25519KeyPairGenerator();
+        }
+    }
+
+    public PGPKeyPair generateLegacyX25519KeyPair()
+    {
+        X25519KeyPairGenerator gen = new X25519KeyPairGenerator();
+    }
+}
+`
+	// Bouncy Castle's decryptor callback: one switch, the hybrid and the
+	// standalone X25519 algorithm.
+	const bcDecrypt = `class Callback
+{
+    public byte[] decapsulate(int keyAlgorithm, byte[] ct)
+    {
+        switch (keyAlgorithm)
+        {
+            case PublicKeyAlgorithmTags.MLKEM768_X25519:
+                return combine(mlkem.decapsulate(ct), BcUtil.getSecret(new X25519Agreement(), priv, peer));
+            case PublicKeyAlgorithmTags.X25519:
+                return BcUtil.getSecret(new X25519Agreement(), priv, peer);
+        }
+    }
+}
+`
+	// wolfSSL: one X25519 key-share function serves the standalone group
+	// and the hybrids.
+	const wolf = `static int TLSX_KeyShare_GenX25519Key(WOLFSSL *ssl, KeyShareEntry* kse)
+{
+    int ret;
+#ifdef HAVE_CURVE25519
+    ret = wc_curve25519_make_key(ssl->rng, CURVE25519_KEYSIZE, key);
+#endif
+    return ret;
+}
+
+int TLSX_KeyShare_Use(int group)
+{
+    switch (group) {
+        case WOLFSSL_ECC_X25519:
+            return TLSX_KeyShare_GenX25519Key(ssl, kse);
+        case WOLFSSL_X25519MLKEM768:
+            return TLSX_KeyShare_GenPqcHybridKey(ssl, kse);
+    }
+}
+`
+	// paramiko: a helper named after the curve inside the hybrid's class.
+	const paramiko = `class KexMLKEM768X25519:
+    name = "mlkem768x25519-sha256"
+
+    def _x25519_exchange(self, peer_pub_bytes):
+        priv = X25519PrivateKey.generate()
+        return priv.exchange(X25519PublicKey.from_public_bytes(peer_pub_bytes))
+`
+	// A top-level helper named after the curve: it may serve a standalone
+	// exchange too, so it stays classical.
+	const helper = `package kex
+
+// mlkem768x25519-sha256
+
+func x25519Share() []byte {
+	k, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	return k.PublicKey().Bytes()
+}
+`
+	// Classic McEliece is post-quantum, not "classic".
+	const mceliece = `# mlkem768x25519 and Classic McEliece hybrids
+def classic_mceliece_x_wing(pk):
+    e = X25519PrivateKey.generate()
+`
+
+	x := func(src, at, sym string) model.Finding {
+		return model.Finding{RuleID: "QR101", Algorithm: "X25519", Symbol: sym, Loc: model.Location{StartLine: lineOf(t, src, at)}}
+	}
+	bcX := kex("X25519", "", "new X25519KeyPairGenerator")
+	p256 := func(src, at string) model.Finding {
+		return model.Finding{RuleID: "QR101", Algorithm: "ECDH", Params: "P-256", Symbol: "ecdh.P256", Loc: model.Location{StartLine: lineOf(t, src, at)}}
+	}
+	cases := []struct {
+		name string
+		src  string
+		in   []model.Finding
+		want []string
+	}{
+		{"age NewClassicRecipient / NewHybridRecipient", ageTag,
+			[]model.Finding{mlkem, p256(ageTag, "hpke.DHKEM(ecdh.P256())"), p256(ageTag, "c := ecdh.P256()")},
+			[]string{"QR600", "QR101", RuleHybridHalf}},
+		{"age EncodeX25519Recipient / EncodeHybridRecipient", agePlugin,
+			[]model.Finding{mlkem, x(agePlugin, "pk.Curve() != ecdh.X25519()", "ecdh.X25519"), x(agePlugin, "t.Curve() != ecdh.X25519()", "ecdh.X25519")},
+			[]string{"QR600", "QR101", RuleHybridHalf}},
+		{"Bouncy Castle key pair generator", bcGen,
+			// generateX25519KeyPair, the composite's if-arm, generateLegacyX25519KeyPair
+			[]model.Finding{mlkem, at(bcX, 5), at(bcX, 19), at(bcX, 25)},
+			[]string{"QR600", "QR101", RuleHybridHalf, "QR101"}},
+		{"Bouncy Castle decryptor switch", bcDecrypt,
+			[]model.Finding{mlkem, x(bcDecrypt, "return combine(", "new X25519Agreement"), x(bcDecrypt, "                return BcUtil.getSecret", "new X25519Agreement")},
+			[]string{"QR600", RuleHybridHalf, "QR101"}},
+		{"wolfSSL shared key-share function", wolf,
+			[]model.Finding{mlkem, x(wolf, "wc_curve25519_make_key", "wc_curve25519_make_key")},
+			[]string{"QR600", "QR101"}},
+		{"paramiko helper inside the hybrid's class", paramiko,
+			[]model.Finding{mlkem, x(paramiko, "X25519PrivateKey.generate", "X25519PrivateKey.generate"), x(paramiko, "from_public_bytes", "X25519PublicKey.from_public_bytes")},
+			[]string{"QR600", RuleHybridHalf, RuleHybridHalf}},
+		{"top-level helper named after the curve", helper,
+			[]model.Finding{mlkem, x(helper, "ecdh.X25519().GenerateKey", "ecdh.X25519")},
+			[]string{"QR600", "QR101"}},
+		{"Classic McEliece is not classical", mceliece,
+			[]model.Finding{mlkem, x(mceliece, "X25519PrivateKey.generate", "X25519PrivateKey.generate")},
+			[]string{"QR600", RuleHybridHalf}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			Refine([]byte(c.src), c.in)
+			for i, f := range c.in {
+				if f.RuleID != c.want[i] {
+					t.Errorf("finding %d (%s line %d): rule %s, want %s", i, f.Symbol, f.Loc.StartLine, f.RuleID, c.want[i])
+				}
+			}
+		})
 	}
 }
 
@@ -338,8 +557,10 @@ class SecP256r1MLKEM768:
 		{"Python class names the hybrid", python, []model.Finding{at(mlkem, 3), at(p256, 4)}, []string{"QR600", RuleHybridHalf}},
 		{"group name in a neutral method still counts", neutral,
 			[]model.Finding{mlkem, at(x, 7), at(x, 10)}, []string{"QR600", "QR101", "QR101"}},
-		{"Python: one standalone use is enough", pyNeutral,
-			[]model.Finding{mlkem, at(p256, 2), at(p256, 6)}, []string{"QR600", "QR101", "QR101"}},
+		// The class names the hybrid, so its call is the half even though the
+		// file also runs the standalone group.
+		{"Python: standalone use and the hybrid's class", pyNeutral,
+			[]model.Finding{mlkem, at(p256, 2), at(p256, 6)}, []string{"QR600", "QR101", RuleHybridHalf}},
 		// A group list offers the standalone group; the hybrid on the same
 		// line does not excuse it.
 		{"group list on one line", `GROUPS = ("X25519MLKEM768", "x25519")`,
@@ -360,8 +581,8 @@ class SecP256r1MLKEM768:
 func TestCaseLabelMultiLine(t *testing.T) {
 	const src = "// X25519MLKEM768\n\tswitch id {\n\tcase SecP256r1MLKEM768,\n\t\tX25519MLKEM768:\n\t\tk := ecdh.X25519()\n\t}\n\tvar g = tls.X25519\n"
 	lines := bytes.Split([]byte(src), []byte("\n"))
-	if got := string(caseLabel(lines, 5)); got != "\tcase SecP256r1MLKEM768, X25519MLKEM768:" {
-		t.Errorf("label %q", got)
+	if got := scopeText(scopes(lines, 5)); !slices.Equal(got, []string{"case SecP256r1MLKEM768, X25519MLKEM768:"}) {
+		t.Errorf("scopes %q", got)
 	}
 	fs := []model.Finding{mlkem, at(kex("X25519", "", "ecdh.X25519"), 5)}
 	Refine([]byte(src), fs)
@@ -370,7 +591,7 @@ func TestCaseLabelMultiLine(t *testing.T) {
 	}
 	// "::" is not the end of a label; the colon after the name is.
 	cpp := bytes.Split([]byte("  switch (g) {\n  case Group::X25519MLKEM768:\n    f();\n"), []byte("\n"))
-	if got := strings.TrimSpace(string(caseLabel(cpp, 3))); got != "case Group::X25519MLKEM768:" {
+	if got := scopeText(scopes(cpp, 3)); !slices.Equal(got, []string{"case Group::X25519MLKEM768:"}) {
 		t.Errorf("C++ label %q", got)
 	}
 }

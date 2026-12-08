@@ -2,6 +2,38 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-08: Precision tuning round 2, hybrid halves judged by the code around the call
+
+**Decision.** QR604, the classical half of an in-code hybrid, is now judged by the `case` labels and declarations around the call, innermost first. The per-file rule from 2026-12-07 is only the fallback. Scoring v1's rules, weights and penalty classes are unchanged.
+- **A scope that names the hybrid** makes the call the half. That can be a `case` label, or a function, method or class name such as `NewHybridRecipient`, `generateMLKEMCompositeKeyPair` or `KexMLKEM768X25519`. In a declaration, a `hybrid` or `composite` word also counts.
+- **A scope that names the classical side** keeps the call QR101. That can be a `case` label with a classical-only name, now including a qualified value such as `PublicKeyAlgorithmTags.X25519`. It can also be a declaration that says `classic` or `legacy` and does not also name the hybrid. Classic McEliece is not read as "classic".
+- **A declaration named after the bare curve** (`X25519MakeKey`, `generateX25519KeyPair`) keeps the call QR101 unless a scope further out names the hybrid. paramiko's `_x25519_exchange` is a method of `KexMLKEM768X25519`, so it stays QR604.
+- **With no deciding scope**, the file decides as before. The call is QR101 if the file names a classical-only method or group, and QR604 otherwise.
+
+Scopes are found by indentation, up to 400 lines above the call. Statements such as `if`, `for` and `return` are not declarations.
+
+**Measured** on the 40 pinned repositories (shallow clones, default settings), against round 1:
+- No score and no verdict changed.
+- 13 findings went from QR604 to QR101:
+  - age: `tag/tag.go:98` (`NewClassicRecipient`), `plugin/encode.go:92` (`EncodeX25519Recipient`), and the test helpers `tagtest.go:26` and `tag_test.go:278`. The KEX reason counts 9 sites instead of 6.
+  - Bouncy Castle's OpenPGP: `BcPGPKeyPairGeneratorProvider.java` 102 (`generateX25519KeyPair`) and 273 (`generateLegacyX25519KeyPair`), and `BcPublicKeyDataDecryptorFactory.java:439` (`case PublicKeyAlgorithmTags.X25519:`). Line 222, in `generateMLKEMCompositeKeyPair`, stays QR604.
+  - wolfSSL: `internal.c` 7538 and 7579 (`X25519SharedSecret`, `X25519MakeKey`), and `tls.c` 9183 and 10544 (`TLSX_KeyShare_GenX25519Key`, `TLSX_KeyShare_ProcessX25519_ex`). The standalone and hybrid key shares both call these functions. A call shared by both paths is not only the hybrid's, so it stays QR101. The KEX reason counts 68 sites instead of 64.
+  - pyca/cryptography: `tests/hazmat/primitives/test_hpke.py` 265 and 270, in `test_wrong_key_x25519`, which uses the standalone X25519 HPKE suite. These are test findings and were already hidden.
+- 2 went from QR101 to QR604: Bouncy Castle's `BcPublicKeyKeyEncryptionMethodGenerator.java` 289 and 291. They are in `encryptSessionInfoWithMLKEMCompositeKey`, the hybrid half that round 1 lost to an `if`. Bouncy Castle's KEX reason counts 78 sites instead of 76.
+- No other findings changed. That includes Go's `crypto/tls/key_schedule.go` (QR101 at 107, 109 and 111, QR604 at 115, 119 and 123), `crypto/hpke/pq.go`, paramiko and X-Wing.
+
+Not re-measured on the labelled sample. The age, Bouncy Castle and wolfSSL cases were found through it.
+
+**Why.** The file-level guard could not tell two functions in one file apart. age, Bouncy Castle and wolfSSL each put a standalone classical path next to their hybrid, with protocol-specific names (`p256tag`, OpenPGP algorithm tags, wolfSSL group IDs) that no file-wide list can cover. The function or `case` arm a call sits in names its path in all three. A curve name alone does not mean "standalone", as paramiko's `_x25519_exchange` shows. So a curve-named declaration keeps walking outward, and decides QR101 only if nothing further out names the hybrid.
+
+**Edges**, recorded in `docs/limitations.md`:
+- A curve-named helper that only the hybrid calls, such as a top-level `func x25519Share()`, stays QR101, because qready does not see who calls it.
+- `if` arms are still not read, because a condition can be negated.
+- A half built from the curve's SEC name in a file that names both reads as standalone.
+- A hybrid split across files keeps its QR101.
+
+**Revisit if** a fresh labelled sample shows QR604 on a standalone call, or QR101 on a hybrid half, in a function whose name says nothing about its path. Revisit also if scopes need a parser rather than indentation, for example in minified or badly indented code.
+
 ## 2026-12-08: Precision tuning round 1, for x/crypto's PQ scope and TLS groups next to their hybrids
 
 **Decision.** This fixes the two detector bugs behind 7 of the 13 false positives in the first precision measurement (`docs/accuracy.md`). Scoring v1's rules, weights and penalty classes are unchanged.
@@ -25,7 +57,7 @@ This was not re-measured on the labelled sample, which was used to find these bu
 
 **Why.** QR402 is informational, but it claimed a PQ capability the project cannot reach, and that claim lands in the CBOM. The `crypto/tls` case was what the 2026-12-07 entry asked to revisit: a QR604 hiding a standalone classical key exchange.
 
-**Still open** (same bug class, not fixed here): age's `tag.NewClassicRecipient` (p256tag) and `plugin.EncodeX25519Recipient`, Bouncy Castle's `generateX25519KeyPair`, and wolfSSL's shared `TLSX_KeyShare_GenX25519Key` are still QR604. Their standalone names are protocol-specific (`p256tag`, OpenPGP algorithm tags, `WOLFSSL_ECC_X25519`), which this guard does not read.
+**Still open** (same bug class, not fixed here): age's `tag.NewClassicRecipient` (p256tag) and `plugin.EncodeX25519Recipient`, Bouncy Castle's `generateX25519KeyPair`, and wolfSSL's shared `TLSX_KeyShare_GenX25519Key` are still QR604. Their standalone names are protocol-specific (`p256tag`, OpenPGP algorithm tags, `WOLFSSL_ECC_X25519`), which this guard does not read. Round 2 (the entry above) fixes all four by reading the scope around each call.
 
 **Revisit if** a fresh labelled sample shows QR604 hiding standalone calls in other libraries, or hybrid halves lost to the per-file block.
 

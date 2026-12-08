@@ -640,13 +640,17 @@ rules:
     help: |
       The project implements a hybrid key exchange itself (for example
       paramiko's mlkem768x25519-sha256), and this classical key agreement is
-      its classical half: the file computes ML-KEM, names a hybrid that
-      pairs ML-KEM with this curve, and has no classical-only method or TLS
-      group on the same curve (curve25519-sha256, Go's tls.X25519 or
-      CurveP256, secp384r1). In a file that names both, only a call in a
-      case arm whose label names the hybrid counts, as in Go's crypto/tls
-      switch. The hybrid as a whole resists a quantum attacker, so this
-      call is not a site to migrate. It is listed for the inventory (CBOM)
+      its classical half. The file computes ML-KEM and names a hybrid that
+      pairs ML-KEM with this curve. The case labels and declarations around
+      the call decide next, innermost first. One that names the hybrid
+      (case X25519MLKEM768, NewHybridRecipient) makes the call the half. One
+      that names the classical side (case X25519, NewClassicRecipient) keeps
+      it QR101, and so does one named after the bare curve (X25519MakeKey)
+      unless a scope further out names the hybrid. With no such scope, the
+      file must name no classical-only method or TLS group on the curve
+      (curve25519-sha256, Go's tls.X25519 or CurveP256, secp384r1). The
+      hybrid as a whole resists a quantum attacker, so this call is not a
+      site to migrate. It is listed for the inventory (CBOM)
       and is not penalised; the ML-KEM half is credited as QR600.
     references: [fips203, opensshpq]
     tags: [pqc, hybrid, inventory]
