@@ -75,14 +75,41 @@ No numbers yet.
 
 ### Method
 
-1. Scan a frozen list of public repositories pinned by commit SHA (`qready batch` on `lists/*.yaml` after `qready batch freeze`).
-2. Label findings by hand in `testdata/labels.jsonl`, one JSON object per line:
+The list, the sampling rule and the labelling criteria below were committed before any scan was run, so none of them could be chosen after seeing results.
+
+1. **Repositories.** [`lists/seed.frozen.yaml`](../lists/seed.frozen.yaml) contains the 40 public repositories of `lists/seed.yaml`, each pinned to its default branch's commit on 2026-12-08 (`qready batch freeze`).
+2. **Scan.** `qready batch lists/seed.frozen.yaml` with the v0.4.0 release binary (Windows amd64, built with cgo, so Go, Python and Java use the AST tier). The dataset keeps only findings in the default view: production context, not hidden. Repository config and inline suppressions are ignored (`--no-repo-config`), so a repository cannot configure findings away.
+3. **Sample.** [`tools/labelsample`](../tools/labelsample/main.go) draws the sample:
+   - Findings are grouped by repository and tier.
+   - Within each group, findings are ordered by the SHA-256 of `<repo>\x1f<fingerprint>`, lowest first.
+   - The first *c* of each group are taken, where *c* is the smallest whole number from 4 up that gives at least 300 findings.
+
+   Every repository and every tier is represented, and no large repository can fill the sample. The order comes from a hash, not from anyone's choice.
+4. **Label.** Each sampled finding gets one label in `testdata/labels.jsonl`:
    ```json
-   {"fingerprint":"3f2a…","label":"TP","reason":"rsa.GenerateKey for session tokens","labeller":"js","repo":"owner__name","rule_id":"QR110"}
+   {"fingerprint":"3f2a…","label":"TP","reason":"rsa.GenerateKey for session tokens","labeller":"claude","repo":"owner__name","rule_id":"QR110"}
    ```
-   `label` is `TP`, `FP` or `unclear`. The fingerprint is the finding's stable `fingerprint` field, so labels survive line moves.
-3. Stratify the sample by tier (AST vs lexical) and by seed-repo category, with at least 300 labels before publishing.
-4. Compute the table:
+   The labeller reads the source at the pinned commit, at the reported file and line, with enough context to judge it:
+   - **TP**: the finding's claim holds at that place, as the rule states it. Examples:
+     - The named classical (or post-quantum) algorithm really is used there, in the role the rule names (key exchange, encryption, signature, key pair whose use is unresolved).
+     - The identifier really is that algorithm's identifier, used as one.
+     - The key or certificate really is what the finding says.
+     - The dependency really is declared and ships what the finding says.
+     - The posture claim about the configuration or default is correct.
+   - **FP**: the claim does not hold. Examples:
+     - Not cryptography at all: a name, a comment, a checksum, a hash, a symmetric cipher.
+     - The wrong algorithm family.
+     - A role that changes the rule: a signature reported as key exchange.
+     - A post-quantum or hybrid use reported as classical.
+     - An identifier that is not used as one.
+   - **unclear**: the source cannot settle it, for example a key type chosen at runtime from outside the repository.
+
+   Two cases are labelled TP but counted separately:
+   - **Code that is not production code** (examples, benchmarks, test helpers outside test paths). The reason starts with `context:`.
+   - **Wrong parameters only** (key size, curve) on an otherwise correct finding. The reason starts with `params:`.
+
+   The `labeller` field records who labelled. `claude` means Claude, an AI model, read the source and drafted the label. `js` means the maintainer. The page reports how many labels the maintainer checked.
+5. **Table.**
    ```sh
    qready precision --labels testdata/labels.jsonl dataset.jsonl
    ```

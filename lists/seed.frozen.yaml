@@ -1,0 +1,165 @@
+name: seed-v0.1
+frozen: "2026-12-08"
+repos:
+    - url: https://github.com/bitcoin/bitcoin
+      sha: eae1f9b168cb67fbf7c023e42efa944813ece25a
+      category: wallet
+      group: seed
+    - url: https://github.com/bitcoin-core/secp256k1
+      sha: 813a75ea98aa5fde3956951114bdab0000e7d66d
+      category: wallet
+      group: seed
+    - url: https://github.com/ethereum/go-ethereum
+      sha: 849a9dfaabc9875c506b10bde7d0c64a3bfa26af
+      category: wallet
+      group: seed
+    - url: https://github.com/paradigmxyz/reth
+      sha: 5f016f3dd25a73f36a10d5a89d693bdf21295dc3
+      category: wallet
+      group: seed
+    - url: https://github.com/anza-xyz/agave
+      sha: b9b952e8cff664772328ca22ba00a6b5d4c71316
+      category: wallet
+      group: seed
+    - url: https://github.com/MetaMask/metamask-extension
+      sha: 1351a421b13c762a974d656171f1cb4dd382cd4c
+      category: wallet
+      group: seed
+    - url: https://github.com/trustwallet/wallet-core
+      sha: 357340b90010f73a9ca54397dfb2827f2acc7c81
+      category: wallet
+      group: seed
+    - url: https://github.com/bitcoinjs/bitcoinjs-lib
+      sha: 213563ff6b6ee363541449ebc0f6927d4d556921
+      category: wallet
+      group: seed
+    - url: https://github.com/WireGuard/wireguard-go
+      sha: b3bc704ef0ee21a36298601a9e1e5ff90377ac52
+      category: vpn
+      group: seed
+    - url: https://github.com/rosenpass/rosenpass
+      sha: e8356f657b0b2ba570dd8519e56428c7098325c7
+      category: vpn
+      group: control
+    - url: https://github.com/OpenVPN/openvpn
+      sha: f3d1564d17ecab73ed01ed076704915d275f29be
+      category: vpn
+      group: seed
+    - url: https://github.com/strongswan/strongswan
+      sha: bce56d0e5d99e29575aeac6392f495e83078a39f
+      category: vpn
+      group: seed
+    - url: https://github.com/tailscale/tailscale
+      sha: 507e875cedfa3806575ef658bb9d86def2b4839a
+      category: vpn
+      group: seed
+    - url: https://github.com/openssh/openssh-portable
+      sha: 0b7ebf7749a68badb2ef4f85ee7d645780d9ef2d
+      category: ssh
+      group: control
+    - url: https://github.com/libssh2/libssh2
+      sha: 53eafb186f8f2dc10600e36059f04e442821f746
+      category: ssh
+      group: seed
+    - url: https://github.com/paramiko/paramiko
+      sha: e93073265bd7d3347ccf9f04fc1d37708edf5ea2
+      category: ssh
+      group: seed
+    - url: https://github.com/signalapp/libsignal
+      sha: 10415b1cce9e96880e6c0161d0380ec133790efc
+      category: messaging
+      group: control
+    - url: https://github.com/matrix-org/vodozemac
+      sha: ea3832144c0fabe5ba46dcb8fd02d58405267274
+      category: messaging
+      group: seed
+    - url: https://github.com/element-hq/synapse
+      sha: 6dfa4826da1d14072a683c037abf024e9fd7e114
+      category: messaging
+      group: seed
+    - url: https://github.com/sigstore/cosign
+      sha: 7e6aad1e14b144a49e5613f22515160aaa8275bd
+      category: signing
+      group: seed
+    - url: https://github.com/sigstore/sigstore-go
+      sha: de368ebe3227ff0622688a7dbf895fadd3bf5617
+      category: signing
+      group: seed
+    - url: https://github.com/theupdateframework/python-tuf
+      sha: e7cfe1104beb45a385158b115347ca98133f7dbe
+      category: signing
+      group: seed
+    - url: https://github.com/gpg/gnupg
+      sha: 52c687ba11736fe51c461b1e8f9f79370d792365
+      category: signing
+      group: seed
+      note: check whether this is a mirror
+    - url: https://github.com/openssl/openssl
+      sha: 593c54587222e0962883833f8e63621908e78825
+      category: tls-library
+      group: library
+    - url: https://github.com/wolfSSL/wolfssl
+      sha: a96ebf32d4426715eedb0e7df682c3cd8deed2ab
+      category: tls-library
+      group: library
+    - url: https://github.com/aws/s2n-tls
+      sha: 68870e98739af98256026311fcdd35dee985fb53
+      category: tls-library
+      group: library
+    - url: https://github.com/pyca/cryptography
+      sha: 1406735bbbd595d38246c8c74c47b81d45dc82fc
+      category: tls-library
+      group: library
+    - url: https://github.com/bitwarden/server
+      sha: 9d80643f60c0e5f2d5390186d659b49ec58ab48e
+      category: identity
+      group: seed
+      note: C# not covered in v0.1; deps and config only
+    - url: https://github.com/keepassxreboot/keepassxc
+      sha: 2bc4c186808a877226d3ec5bc1ed247d0dccc70e
+      category: identity
+      group: seed
+    - url: https://github.com/keycloak/keycloak
+      sha: 34d4e7c579700adcc99c3f9f45e3c514e6159340
+      category: identity
+      group: seed
+    - url: https://github.com/jwtk/jjwt
+      sha: fb71496164c71442d08adec4571d9616ed5e1b8d
+      category: jwt
+      group: seed
+    - url: https://github.com/panva/jose
+      sha: ccab38cfc6010210f4322175a84a1ac0e9fe2793
+      category: jwt
+      group: seed
+    - url: https://github.com/golang-jwt/jwt
+      sha: fbcecfe98dc2c57aade2cf21eea0ff1e757ae201
+      category: jwt
+      group: seed
+    - url: https://github.com/open-quantum-safe/liboqs
+      sha: 95d870906017c883c705fe32415731811e07dffb
+      category: pq-library
+      group: control
+    - url: https://github.com/open-quantum-safe/oqs-provider
+      sha: bad5f86689abab20c4a2470cd571b383d3fc3671
+      category: pq-library
+      group: control
+    - url: https://github.com/cloudflare/circl
+      sha: 31be93db4772d9482a06c44eb2ed134fdacd2a2b
+      category: pq-library
+      group: control
+    - url: https://github.com/bcgit/bc-java
+      sha: 156bb51e412b7a2d087282b0fd53c2122a2653ef
+      category: pq-library
+      group: control
+    - url: https://github.com/rustls/rustls
+      sha: f3572eba5111c330a7a101b588fc199a04cf08f7
+      category: tls-library
+      group: control
+    - url: https://github.com/FiloSottile/age
+      sha: 27282b6f4feedd127d810e21e119d1ca61fcbadb
+      category: encryption
+      group: control
+    - url: https://github.com/golang/go
+      sha: 5642724facea4b5b103dd104e88bf0760bf87136
+      category: runtime
+      group: control
