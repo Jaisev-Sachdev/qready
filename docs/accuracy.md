@@ -71,20 +71,22 @@ go run ./tools/bfcbom -bfcbom ../BF-CBOM -check
 
 ## Hand-labelled precision on real repositories
 
-Measured 2026-12-08 with qready v0.4.0. Of 319 sampled findings, 306 are true positives and 13 are false positives: **95.9% precision** (95% interval 93.2–97.6%). The AST tier is at 94.1%, above its 90% target, but its interval reaches down to 84.1%. [Results](#results-1) has the tables and the cause of every false positive.
+Measured 2026-12-08 with qready v0.4.0. Of 319 sampled findings, 306 are true positives and 13 are false positives: **95.9% precision** (95% interval 93.2–97.6%), and 95.1% on the 32 repositories qready was not tuned on. The AST tier is at 94.1%, above its 90% target, but its interval reaches down to 84.1%. [Results](#results-1) has the tables and the cause of every false positive.
 
 ### Method
 
-The list, the sampling rule and the labelling criteria below were committed before any scan was run, so none of them could be chosen after seeing results.
+The list, the sampling rule and the labelling criteria below were committed before any scan was run, so none of them could be chosen after seeing results. The wording of steps 2 and 3 was made more exact afterwards. The rules are unchanged from that commit ([`43f9ec5`](https://github.com/Jaisev-Sachdev/qready/commit/43f9ec56cc9a13f13f5d7b08bc419c69d47183b8)).
+
+The list is not new to qready. Before this measurement, 8 of its 40 repositories were scanned during development, and false positives found in them were fixed: the 8 of the [2026-12-05 shakedown](shakedown-2026-12-05.md) (wireguard-go, paramiko, cosign, Bitcoin Core, Keycloak, age, openssh-portable and libsignal). paramiko, cosign and Keycloak were also used for the fixes of 2026-12-06 and 2026-12-07 in [decisions](decisions.md). Results gives precision on these 8 and on the other 32 separately.
 
 1. **Repositories.** [`lists/seed.frozen.yaml`](../lists/seed.frozen.yaml) contains the 40 public repositories of `lists/seed.yaml`, each pinned to its default branch's commit on 2026-12-08 (`qready batch freeze`).
-2. **Scan.** `qready batch lists/seed.frozen.yaml` with the v0.4.0 release binary (Windows amd64, built with cgo, so Go, Python and Java use the AST tier). The dataset keeps only findings in the default view: production context, not hidden. Repository config and inline suppressions are ignored (`--no-repo-config`), so a repository cannot configure findings away.
+2. **Scan.** `qready batch lists/seed.frozen.yaml` with the v0.4.0 release binary (Windows amd64, built with cgo, so Go, Python and Java use the AST tier). The dataset keeps only findings in the default view: production context, not hidden. `qready batch` always ignores repository config, inline suppressions and `.gitignore`, as `scan --no-repo-config` does, so a repository cannot configure findings away.
 3. **Sample.** [`tools/labelsample`](../tools/labelsample/main.go) draws the sample:
    - Findings are grouped by repository and tier.
-   - Within each group, findings are ordered by the SHA-256 of `<repo>\x1f<fingerprint>`, lowest first.
+   - Within each group, findings are ordered by the SHA-256 of `<repo>\x1f<fingerprint>`, lowest first. `<repo>` is the dataset's `repo` field, such as `pyca__cryptography`.
    - The first *c* of each group are taken, where *c* is the smallest whole number from 4 up that gives at least 300 findings.
 
-   Every repository and every tier is represented, and no large repository can fill the sample. The order comes from a hash, not from anyone's choice.
+   Every repository with findings is represented, in every tier it has findings in, and no large repository can fill the sample. The order comes from a hash, not from anyone's choice.
 4. **Label.** Each sampled finding gets one label in `testdata/labels.jsonl`:
    ```json
    {"fingerprint":"3f2a…","label":"TP","reason":"rsa.GenerateKey for session tokens","labeller":"claude","repo":"owner__name","rule_id":"QR110"}
@@ -160,7 +162,11 @@ No label is `unclear`. Most cells hold fewer than 30 labels, so a single false p
 | Identifier | 58 | 1 | 98.3% | 91.0–99.7% |
 | **All** | **306** | **13** | **95.9%** | **93.2–97.6%** |
 
+These intervals treat the labels as independent. They are not: errors cluster by repository and by cause, and 6 of the 13 false positives share one cause. The real uncertainty is wider than shown, most of all for the dependency and AST tiers.
+
 **Against the target.** The AST tier's 94.1% meets the 90% target as a point estimate. With 51 labels, its interval still reaches 84.1%, so the sample does not show that the true figure is above 90%.
+
+**Repositories qready was tuned on.** On the 8 repositories scanned during development (see [Method](#method)), 74 of 75 labels are TP (98.7%). On the other 32, 232 of 244 are (95.1%). The 32 are the fairer estimate of precision on code qready has not seen.
 
 **The sample is not the population.** The rule takes at most four findings from each repository and tier. Small groups are therefore counted in full and large groups are thinned, and 95.9% is the precision of the sample. Weighting each group by its size gives 97.8% over all 6,093 findings, because the large groups are mostly material and identifier findings with no false positives. That weighting was not part of the pre-registered method, so it is a check, not the result.
 
@@ -175,7 +181,7 @@ No label is `unclear`. Most cells hold fewer than 30 labels, so a single false p
   - keepassxc [`utils/keepassxc-cr-recovery/go.mod:5`](https://github.com/keepassxreboot/keepassxc/blob/2bc4c186808a877226d3ec5bc1ed247d0dccc70e/utils/keepassxc-cr-recovery/go.mod#L5);
   - sigstore-go [`go.mod:22`](https://github.com/sigstore/sigstore-go/blob/de368ebe3227ff0622688a7dbf895fadd3bf5617/go.mod#L22).
 
-  x/crypto's post-quantum support is ML-KEM key exchange in `x/crypto/ssh`, and none of these modules imports that package. qready already scopes QR401 (below the first PQ-capable version) by imports and rewrites it to QR400 in this case. It does not scope QR402.
+  x/crypto's post-quantum support is ML-KEM key exchange in `x/crypto/ssh`, and none of these modules imports that package. qready already scopes QR401 (below the first PQ-capable version) by imports, rewriting it to QR400 when the package is not imported. It does not scope QR402. The import check would not settle keepassxc on its own, either. That module imports `x/crypto/ssh/terminal`, which does no key exchange, but the check matches by path prefix, so it counts as importing `x/crypto/ssh`.
 - **QR604 (classical half of a hybrid key exchange), Go's [`src/crypto/tls/key_schedule.go:111`](https://github.com/golang/go/blob/5642724facea4b5b103dd104e88bf0760bf87136/src/crypto/tls/key_schedule.go#L111).** The `CurveP384` case is the standalone classical group. It is not the P-384 half of the hybrid on line 123. QR604 applies when the file names a hybrid and computes ML-KEM. Its guard for a classical-only use of the same curve knows the SSH names, such as `ecdh-sha2-nistp384`, but not TLS group names.
 - **QR304 (TLS maximum version pinned to 1.2), OpenVPN's [`ssl_openssl.c:2578`](https://github.com/OpenVPN/openvpn/blob/f3d1564d17ecab73ed01ed076704915d275f29be/src/openvpn/ssl_openssl.c#L2578).** The pin is on a throwaway context in `show_available_tls_ciphers_list`, which only lists the TLS 1.2 cipher suites. No connection uses it.
 - **QR601 (post-quantum signature: ML-DSA or SLH-DSA), bc-java's [`PrivateKeyInfoFactory.java:79`](https://github.com/bcgit/bc-java/blob/156bb51e412b7a2d087282b0fd53c2122a2653ef/core/src/main/java/org/bouncycastle/pqc/crypto/util/PrivateKeyInfoFactory.java#L79).** This is the legacy SPHINCS-256 key of 2015, not SLH-DSA (FIPS 205).
@@ -190,5 +196,5 @@ No label is `unclear`. Most cells hold fewer than 30 labels, so a single false p
 ### Who labelled
 
 - **Claude drafted all 319 labels** (`labeller: claude`), reading the source at the pinned commit for each one. Claude also helped build qready, so it is not an independent labeller.
-- **Claude re-read the source for 33 labels:** all 13 false positives, and 20 true positives chosen by hash (the lowest SHA-256 of `review\x1f<repo>\x1f<fingerprint>`). All 33 held.
+- **Claude re-read the source for 33 labels:** all 13 false positives, and 20 true positives chosen by hash (the lowest SHA-256 of `review\x1f<repo>\x1f<fingerprint>`, with `<repo>` as in the sample rule). All 33 held.
 - **The maintainer has checked 0 labels.** Labels the maintainer checks change to `labeller: js`, and this page will give the count.

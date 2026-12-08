@@ -1,5 +1,5 @@
 // Hand labels for `qready precision`. One JSON object per line; lines starting with // are ignored.
-// {"fingerprint":"<finding.fingerprint>","label":"TP|FP|unclear","reason":"why","labeller":"initials","repo":"owner__name","rule_id":"QRxxx"}
+// {"fingerprint":"<finding.fingerprint>","label":"TP|FP|unclear","reason":"why","labeller":"claude|js","repo":"owner__name","rule_id":"QRxxx"}
 // Sample of 2026-12-08: lists/seed.frozen.yaml scanned with qready v0.4.0, drawn by tools/labelsample (docs/accuracy.md).
 {"fingerprint": "6484467d1d3bb3ffd46f6711", "label": "TP", "reason": "hpke.MLKEM768X25519().NewPublicKey builds the hybrid ML-KEM-768+X25519 HPKE recipient key that WrapWithLabels then uses to encapsulate the age file key.", "labeller": "claude", "repo": "FiloSottile__age", "rule_id": "QR600"}
 {"fingerprint": "6a2c6b6c188ee1d6006b9364", "label": "TP", "reason": "rsa.DecryptOAEP unwraps the age file key from an ssh-rsa recipient stanza, which is RSA-OAEP key transport.", "labeller": "claude", "repo": "FiloSottile__age", "rule_id": "QR100"}

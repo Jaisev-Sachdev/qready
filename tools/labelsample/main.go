@@ -66,8 +66,9 @@ func main() {
 		var items []Item
 		var c int
 		items, c = Sample(lines, *minN)
-		err = write(*out, items)
-		fmt.Fprintf(os.Stderr, "%d findings sampled, at most %d per repository and tier\n", len(items), c)
+		if err = write(*out, items); err == nil {
+			fmt.Fprintf(os.Stderr, "%d findings sampled, at most %d per repository and tier\n", len(items), c)
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "labelsample:", err)
@@ -94,7 +95,24 @@ func readDataset(path string) ([]batch.Line, error) {
 		}
 		out = append(out, l)
 	}
-	return out, sc.Err()
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return out, uniqueRepos(out)
+}
+
+// uniqueRepos rejects a dataset that lists a repository twice: the cap is
+// per repository and tier, and two lines for one repository would each get
+// their own.
+func uniqueRepos(lines []batch.Line) error {
+	seen := map[string]bool{}
+	for _, l := range lines {
+		if seen[l.Repo] {
+			return fmt.Errorf("repository %s appears more than once", l.Repo)
+		}
+		seen[l.Repo] = true
+	}
+	return nil
 }
 
 // rank orders findings within a group: a hash, so the order is fixed by the
@@ -176,8 +194,8 @@ func Sample(lines []batch.Line, minN int) ([]Item, int) {
 func write(path string, items []Item) (err error) {
 	var w io.Writer = os.Stdout
 	if path != "-" {
-		fh, err := os.Create(path)
-		if err != nil {
+		var fh *os.File
+		if fh, err = os.Create(path); err != nil {
 			return err
 		}
 		defer func() {

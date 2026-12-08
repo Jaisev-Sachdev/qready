@@ -55,6 +55,34 @@ func TestSampleRaisesCapToReachMinimum(t *testing.T) {
 	}
 }
 
+func TestSampleSkipsFailedScansAndRepeatedFingerprints(t *testing.T) {
+	lines := []batch.Line{
+		{Repo: "broken", Error: "clone failed", Findings: []model.Finding{{Fingerprint: "b-1", Tier: model.TierAST}}},
+		{Repo: "twice", Findings: []model.Finding{
+			{Fingerprint: "t-1", Tier: model.TierAST},
+			{Fingerprint: "t-1", Tier: model.TierAST},
+			{Fingerprint: "t-2", Tier: model.TierAST},
+		}},
+	}
+	items, _ := Sample(lines, 0)
+	got := map[string]int{}
+	for _, it := range items {
+		got[it.Repo+"/"+it.Fingerprint]++
+	}
+	if want := map[string]int{"twice/t-1": 1, "twice/t-2": 1}; !reflect.DeepEqual(got, want) {
+		t.Errorf("sampled %v, want %v", got, want)
+	}
+}
+
+func TestUniqueReposRejectsARepeatedRepository(t *testing.T) {
+	if err := uniqueRepos(dataset()); err != nil {
+		t.Fatalf("distinct repositories rejected: %v", err)
+	}
+	if err := uniqueRepos(append(dataset(), batch.Line{Repo: "mid"})); err == nil {
+		t.Error("a repository listed twice was accepted")
+	}
+}
+
 func TestSampleIsDeterministic(t *testing.T) {
 	a, _ := Sample(dataset(), 50)
 	d := dataset()
