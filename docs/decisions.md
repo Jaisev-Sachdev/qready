@@ -143,7 +143,9 @@ This was not re-measured on the labelled sample, which was used to find these bu
 
 **What the labels triggered.** The 2026-12-07 decision on hybrid halves asked to be revisited "if labelled results show a QR604 that hides a standalone classical key exchange". One does: the standalone `CurveP384` case in Go's `crypto/tls/key_schedule.go`, which sits next to the P-384 hybrid in the same file. That is the first tuning round's first fix, with QR402's missing import scope second.
 
-**Revisit if** the maintainer's check overturns labels. The tables are then recomputed from the file, and this entry records the change.
+**A blind check in place of the spot-check.** The maintainer asked for an independent check instead of spot-checking the 33 labels set aside for it. Fresh Claude agents re-labelled those 33 from the source without seeing the drafts, and agreed on 32. The disagreement, pyca's `pkcs7.py:205`, was settled for the draft by the rule every other QR110 label follows: a key pair must be made or loaded on the line. No label or table changed. The agents share the drafter's model, so this is a consistency check, not an independent labeller.
+
+**Revisit if** the maintainer's check, or an independent labeller, overturns labels. The tables are then recomputed from the file, and this entry records the change.
 
 ## 2026-12-07: A hybrid's classical half and GitHub's sealed box are not sites to migrate
 

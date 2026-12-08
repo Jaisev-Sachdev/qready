@@ -6,7 +6,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ### Added
 
-- Hand-labelled precision on real repositories, published in [docs/accuracy.md](docs/accuracy.md). The method was committed before any scan. 40 public repositories were pinned to a commit ([`lists/seed.frozen.yaml`](lists/seed.frozen.yaml)) and scanned with v0.4.0. [`tools/labelsample`](tools/labelsample) then drew a hash-ordered sample of up to 4 findings per repository and tier, 319 in all, and each was labelled against the source ([`testdata/labels.jsonl`](testdata/labels.jsonl)). 306 are true positives: 95.9% precision, 94.1% in the AST tier, and 95.1% on the 32 repositories that were not used during development. Claude drafted the labels; the maintainer has not checked them yet. The page lists the cause of all 13 false positives.
+- Hand-labelled precision on real repositories, published in [docs/accuracy.md](docs/accuracy.md). The method was committed before any scan. 40 public repositories were pinned to a commit ([`lists/seed.frozen.yaml`](lists/seed.frozen.yaml)) and scanned with v0.4.0. [`tools/labelsample`](tools/labelsample) then drew a hash-ordered sample of up to 4 findings per repository and tier, 319 in all, and each was labelled against the source ([`testdata/labels.jsonl`](testdata/labels.jsonl)). 306 are true positives: 95.9% precision, 94.1% in the AST tier, and 95.1% on the 32 repositories that were not used during development. Claude drafted the labels. A blind re-label of 33 of them by separate Claude agents matched 32, and the 33rd stays as drafted; the maintainer has not checked them. The page lists the cause of all 13 false positives.
 
 ### Changed
 
