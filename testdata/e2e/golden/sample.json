@@ -230,7 +230,7 @@
       "tier": "dependency",
       "fix": {
         "availability": "none-yet",
-        "target": "Nothing to upgrade for PQ: golang.org/x/crypto's PQ support is in golang.org/x/crypto/ssh, which this module does not import. Revisit if it starts to.",
+        "target": "Nothing to upgrade for PQ: golang.org/x/crypto's PQ support is in golang.org/x/crypto/ssh, which this repository does not import. Revisit if it starts to.",
         "note": "ssh: mlkem768x25519-sha256 key exchange (ssh/mlkem.go) first present in v0.38.0 (absent at v0.33-v0.37). SSH host/user keys stay classical."
       },
       "location": {

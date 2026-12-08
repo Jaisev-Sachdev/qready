@@ -297,29 +297,83 @@ func TestFindingsRuleMetadataApplies(t *testing.T) {
 }
 
 func TestApplyImportScope(t *testing.T) {
-	ds := []model.Dependency{{Ecosystem: EcoGo, Name: "golang.org/x/crypto", Version: "v0.37.0", Manifest: "go.mod", Line: 6, Direct: true}}
-	only := func(imports ...string) model.Finding {
-		fs := Findings(ds, DefaultDB())
-		m := map[string]bool{}
-		for _, i := range imports {
-			m[i] = true
-		}
-		ApplyImportScope(fs, DefaultDB(), m)
-		if len(fs) != 1 {
-			t.Fatalf("want 1 finding, got %d", len(fs))
-		}
-		return fs[0]
+	xcrypto := func(ver, manifest string, line int) model.Dependency {
+		return model.Dependency{Ecosystem: EcoGo, Name: "golang.org/x/crypto", Version: ver, Manifest: manifest, Line: line, Direct: true}
 	}
-	if f := only("golang.org/x/crypto/curve25519", "golang.org/x/crypto/chacha20poly1305"); f.RuleID != "QR400" || f.Fix.Library != "" {
-		t.Errorf("x/crypto without ssh: upgrading adds no PQ, want QR400, got %s %q", f.RuleID, f.Message)
+	cases := []struct {
+		name    string
+		dep     model.Dependency
+		imports []string
+		want    string
+		msg     string // substring of the rewritten message
+	}{
+		// QR401: below v0.38.0, the first release with ssh's ML-KEM hybrid.
+		{"upgrade, no ssh import", xcrypto("v0.37.0", "go.mod", 6),
+			[]string{"golang.org/x/crypto/curve25519", "golang.org/x/crypto/chacha20poly1305"}, "QR400", "so upgrading adds no PQ"},
+		{"upgrade, ssh imported", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh"}, "QR401", ""},
+		// QR401 is scored (dependency-classical), so these three lose a
+		// penalty: the exact match moves scores up, never down.
+		{"upgrade, only ssh/agent", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh/agent"}, "QR400", "so upgrading adds no PQ"},
+		{"upgrade, only ssh/terminal", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh/terminal"}, "QR400", "so upgrading adds no PQ"},
+		{"upgrade, only ssh/knownhosts", xcrypto("v0.37.0", "go.mod", 6), []string{"golang.org/x/crypto/ssh/knownhosts"}, "QR400", "so upgrading adds no PQ"},
+		{"upgrade, no Go source analysed", xcrypto("v0.37.0", "go.mod", 6), nil, "QR401", ""},
+
+		// QR402: already PQ-capable, but the PQ is in a package never imported.
+		// The labelled false positives of precision v1, with their real imports.
+		{"circl", xcrypto("v0.54.0", "go.mod", 7),
+			[]string{"golang.org/x/crypto/cryptobyte", "golang.org/x/crypto/blake2b", "golang.org/x/crypto/hkdf", "golang.org/x/crypto/sha3", "golang.org/x/crypto/nacl/box"},
+			"QR400", "so this dependency adds no PQ"},
+		{"go-ethereum", xcrypto("v0.55.0", "go.mod", 72),
+			[]string{"golang.org/x/crypto/pbkdf2", "golang.org/x/crypto/scrypt", "golang.org/x/crypto/ripemd160"}, "QR400", "so this dependency adds no PQ"},
+		{"go-ethereum cmd/keeper, indirect", model.Dependency{Ecosystem: EcoGo, Name: "golang.org/x/crypto", Version: "v0.55.0", Manifest: "cmd/keeper/go.mod", Line: 35},
+			[]string{"golang.org/x/crypto/pbkdf2"}, "QR400", "so this dependency adds no PQ"},
+		{"Go's src/go.mod, pseudo-version", xcrypto("v0.59.1-0.20261123192653-4dc4fb521066", "src/go.mod", 6),
+			[]string{"golang.org/x/crypto/cryptobyte", "golang.org/x/crypto/chacha20poly1305"}, "QR400", "so this dependency adds no PQ"},
+		{"keepassxc: ssh/terminal is not ssh", xcrypto("v0.52.0", "utils/keepassxc-cr-recovery/go.mod", 5),
+			[]string{"golang.org/x/crypto/ssh/terminal"}, "QR400", "so this dependency adds no PQ"},
+		{"sigstore-go", xcrypto("v0.59.0", "go.mod", 22),
+			[]string{"golang.org/x/crypto/cryptobyte", "golang.org/x/crypto/ed25519"}, "QR400", "so this dependency adds no PQ"},
+		{"capable, ssh imported", xcrypto("v0.59.0", "go.mod", 22),
+			[]string{"golang.org/x/crypto/ssh", "golang.org/x/crypto/ssh/agent"}, "QR402", ""},
+		{"capable, version unresolved, no ssh import", xcrypto("", "go.mod", 3), []string{"golang.org/x/crypto/hkdf"}, "QR400", "so this dependency adds no PQ"},
+		{"capable, no Go source analysed", xcrypto("v0.59.0", "go.mod", 22), nil, "QR402", ""},
+		{"library without pq_scope", model.Dependency{Ecosystem: EcoGo, Name: "github.com/cloudflare/circl", Version: "v1.6.1", Manifest: "go.mod", Line: 5, Direct: true},
+			[]string{"golang.org/x/crypto/hkdf"}, "QR402", ""},
 	}
-	if f := only("golang.org/x/crypto/ssh"); f.RuleID != "QR401" {
-		t.Errorf("x/crypto/ssh imported: want QR401, got %s", f.RuleID)
-	}
-	if f := only("golang.org/x/crypto/ssh/agent"); f.RuleID != "QR401" {
-		t.Errorf("x/crypto/ssh/agent imported: want QR401, got %s", f.RuleID)
-	}
-	if f := only(); f.RuleID != "QR401" {
-		t.Errorf("no Go source analysed: leave QR401, got %s", f.RuleID)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := Findings([]model.Dependency{c.dep}, DefaultDB())
+			if len(fs) != 1 {
+				t.Fatalf("want 1 finding, got %d", len(fs))
+			}
+			before := fs[0]
+			m := map[string]bool{}
+			for _, i := range c.imports {
+				m[i] = true
+			}
+			ApplyImportScope(fs, DefaultDB(), m)
+			f := fs[0]
+			if f.RuleID != c.want {
+				t.Fatalf("rule %s, want %s (%q)", f.RuleID, c.want, f.Message)
+			}
+			if c.msg == "" {
+				if f.Message != before.Message {
+					t.Errorf("finding left as %s should be unchanged, message %q", f.RuleID, f.Message)
+				}
+				return
+			}
+			if !strings.Contains(f.Message, c.msg) || !strings.Contains(f.Message, "golang.org/x/crypto/ssh") {
+				t.Errorf("message %q, want %q and the scope", f.Message, c.msg)
+			}
+			if f.Fix.Library != "" || f.Fix.Availability != model.AvailNoneYet || !strings.Contains(f.Fix.Target, "which this repository does not import") {
+				t.Errorf("fix %+v, want no library, none-yet and a target saying why", f.Fix)
+			}
+			if f.Algorithm != "X25519/Ed25519/SSH-key/ECDH" {
+				t.Errorf("algorithm %q, want the classical ones", f.Algorithm)
+			}
+			if f.Confidence != before.Confidence {
+				t.Errorf("confidence %s, want %s kept", f.Confidence, before.Confidence)
+			}
+		})
 	}
 }

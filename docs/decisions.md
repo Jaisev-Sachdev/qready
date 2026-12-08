@@ -59,6 +59,77 @@ A directory named `certs` is not a signal on its own: production deployments kee
 
 **Revisit if** a labelled sample shows a production key, certificate or module hidden by one of these signals, or if build images, test-only lockfiles or CI helpers turn out common enough to need a signal of their own.
 
+## 2026-12-08: Precision tuning round 2, hybrid halves judged by the code around the call
+
+**Decision.** QR604, the classical half of an in-code hybrid, is now judged by the `case` labels and declarations around the call, innermost first. The per-file rule from 2026-12-07 is only the fallback. Scoring v1's rules, weights and penalty classes are unchanged.
+- **A scope that names the hybrid** makes the call the half. That can be:
+  - a `case` label;
+  - a function, method or class name such as `generateMLKEMCompositeKeyPair` or `KexMLKEM768X25519`;
+  - a Go method's receiver type.
+
+  In a declaration, a `hybrid` or `composite` word counts only with a post-quantum word beside it (`MLKEMComposite`), because "hybrid encryption" is also classical ECIES, HPKE or Tink.
+- **A label for the classical side, or a default arm,** keeps the call QR101. A classical label has a classical-only name, now including a qualified value such as `PublicKeyAlgorithmTags.X25519` or Java's `case X25519 ->`. A label that names neither, such as `case 1:`, leaves the call to the scopes outside.
+- **A declaration for the classical side or the bare curve** keeps the call QR101 unless a scope further out names the hybrid. That means one that says `classic` or `legacy`, or one named after the curve, such as `NewClassicRecipient` or `X25519MakeKey`.
+  - paramiko's `_x25519_exchange`, and a `_classical_share` helper inside the hybrid's class, stay QR604.
+  - Classic McEliece is not read as "classic".
+- **With no deciding scope**, the file decides as before. The call is QR101 if the file names a classical-only method or group, and QR604 otherwise. Round 1's `"x25519"`, `secp256r1` and `secp384r1` make the file name a classical group only where the scopes around them do not name the hybrid.
+
+Scopes are found by indentation, up to 400 lines above the call. Statements such as `if`, `for` and `return` are not declarations. Labels split over lines are joined, and so are signatures whose parameters run onto later lines. The declarations read are:
+- the keyword forms of Go, Python, Rust (`pub(crate) fn`, `mod`, `impl`), Kotlin and JavaScript;
+- typed C, C++, Java and C# functions, also with an annotation on the line;
+- JavaScript and TypeScript class methods.
+
+The review of the first version of this change added the post-quantum word, the default arm, the outer hybrid winning over an inner classical name, the receiver, and the extra forms. None of them changed a finding on the 40 pinned repositories.
+
+**Measured** on the 40 pinned repositories (shallow clones, default settings), against round 1:
+- No score and no verdict changed.
+- 13 findings went from QR604 to QR101:
+  - age: `tag/tag.go:98` (`NewClassicRecipient`), `plugin/encode.go:92` (`EncodeX25519Recipient`), and the test helpers `tagtest.go:26` and `tag_test.go:278`. The KEX reason counts 9 sites instead of 6.
+  - Bouncy Castle's OpenPGP: `BcPGPKeyPairGeneratorProvider.java` 102 (`generateX25519KeyPair`) and 273 (`generateLegacyX25519KeyPair`), and `BcPublicKeyDataDecryptorFactory.java:439` (`case PublicKeyAlgorithmTags.X25519:`). Line 222, in `generateMLKEMCompositeKeyPair`, stays QR604.
+  - wolfSSL: `internal.c` 7538 and 7579 (`X25519SharedSecret`, `X25519MakeKey`), and `tls.c` 9183 and 10544 (`TLSX_KeyShare_GenX25519Key`, `TLSX_KeyShare_ProcessX25519_ex`). The standalone and hybrid key shares both call these functions. A call shared by both paths is not only the hybrid's, so it stays QR101. The KEX reason counts 68 sites instead of 64.
+  - pyca/cryptography: `tests/hazmat/primitives/test_hpke.py` 265 and 270, in `test_wrong_key_x25519`, which uses the standalone X25519 HPKE suite. These are test findings and were already hidden.
+- 2 went from QR101 to QR604: Bouncy Castle's `BcPublicKeyKeyEncryptionMethodGenerator.java` 289 and 291. They are in `encryptSessionInfoWithMLKEMCompositeKey`, the hybrid half that round 1 lost to an `if`. Bouncy Castle's KEX reason counts 78 sites instead of 76.
+- No other findings changed. That includes Go's `crypto/tls/key_schedule.go` (QR101 at 107, 109 and 111, QR604 at 115, 119 and 123), `crypto/hpke/pq.go`, paramiko and X-Wing.
+
+Not re-measured on the labelled sample. The age, Bouncy Castle and wolfSSL cases were found through it.
+
+**Why.** The file-level guard could not tell two functions in one file apart. age, Bouncy Castle and wolfSSL each put a standalone classical path next to their hybrid, with protocol-specific names (`p256tag`, OpenPGP algorithm tags, wolfSSL group IDs) that no file-wide list can cover. The function or `case` arm a call sits in names its path in all three. A curve name alone does not mean "standalone", as paramiko's `_x25519_exchange` shows. So a curve-named declaration keeps walking outward, and decides QR101 only if nothing further out names the hybrid.
+
+**Edges**, recorded in `docs/limitations.md`:
+- A curve-named helper that only the hybrid calls, such as a top-level `func x25519Share()`, stays QR101, because qready does not see who calls it.
+- `if` arms are still not read, because a condition can be negated.
+- A `default` arm is read as classical, even in a switch whose every arm is a hybrid.
+- A hybrid split across files keeps its QR101.
+
+**Revisit if** a fresh labelled sample shows QR604 on a standalone call, or QR101 on a hybrid half, in a function whose name says nothing about its path. Revisit also if scopes need a parser rather than indentation, for example in minified or badly indented code.
+
+## 2026-12-08: Precision tuning round 1, for x/crypto's PQ scope and TLS groups next to their hybrids
+
+**Decision.** This fixes the two detector bugs behind 7 of the 13 false positives in the first precision measurement (`docs/accuracy.md`). Scoring v1's rules, weights and penalty classes are unchanged.
+- **QR402 is import-scoped like QR401.** `golang.org/x/crypto` has PQ only in `x/crypto/ssh` (`pq_scope`). A module that imports no `pq_scope` path used to get QR402, "PQ available in this version". It now gets QR400 with the reason, as QR401 already did. The match is exact. keepassxc imports `x/crypto/ssh/terminal`, which runs no key exchange and used to count as `ssh` under prefix matching. The same applies to `ssh/agent` and `ssh/knownhosts`, so an earlier test that kept QR401 for `ssh/agent` now expects QR400.
+- **TLS group names guard hybrid halves.** The guard that keeps QR604 off a file which also names a classical-only method on the curve knew only SSH names. It now also knows:
+  - Go's `tls.X25519`, `CurveP256` and `CurveP384`, and an unqualified `X25519` used as a `case` value;
+  - `secp256r1` and `secp384r1`, outside a hybrid name;
+  - `"x25519"` as a string.
+
+  A bare `X25519` does not count, because it is just as often `ecdh.X25519()` or prose. The last two forms are also how Java and Python build the hybrid's own half (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`). So they count only where no enclosing class, function or `case` arm names the hybrid, found by indentation up to 400 lines above. In a file that names both, a call becomes QR604 only when its enclosing `case` label, found by indentation, names the hybrid and no classical name. `if` conditions are not used, because they can be negated.
+
+**Measured** on the 40 pinned repositories (shallow clones, default settings), before and after:
+- No score and no verdict changed.
+- The exact match also applies to QR401, which is scored (dependency-classical). A repository whose only `x/crypto/ssh` imports are `ssh/terminal`, `ssh/agent` or `ssh/knownhosts` loses that penalty, so its score can rise. None of the 40 had that case.
+- QR402 became QR400 for 8 x/crypto findings: the six labelled ones (circl, go-ethereum twice, Go's `src/go.mod`, keepassxc, sigstore-go), cosign's `go.mod`, and a hidden sigstore-go example. age and tailscale import `x/crypto/ssh` and keep QR402.
+- Go's `crypto/tls/key_schedule.go`: the standalone X25519, P-256 and P-384 cases (lines 107, 109 and 111) are QR101 again, and the hybrid arms (115, 119 and 123) stay QR604. Go's KEX reason now counts 24 classical sites instead of 21. Its score stays 73, because the kex-classical penalty was already capped.
+- Bouncy Castle's OpenPGP `BcPublicKeyKeyEncryptionMethodGenerator.java` names `"X25519"`. Its standalone X25519 encryption (lines 100, 102 and 141) is QR101 again. So is its ML-KEM-768+X25519 half (lines 289 and 291), because that arm is chosen by an `if`. The KEX reason goes from 74 to 76 sites, and the score stays 61.
+- Go's `crypto/hpke/pq.go`, paramiko and X-Wing keep their QR604.
+
+This was not re-measured on the labelled sample, which was used to find these bugs. A fresh sample is needed for a new precision figure.
+
+**Why.** QR402 is informational, but it claimed a PQ capability the project cannot reach, and that claim lands in the CBOM. The `crypto/tls` case was what the 2026-12-07 entry asked to revisit: a QR604 hiding a standalone classical key exchange.
+
+**Still open** (same bug class, not fixed here): age's `tag.NewClassicRecipient` (p256tag) and `plugin.EncodeX25519Recipient`, Bouncy Castle's `generateX25519KeyPair`, and wolfSSL's shared `TLSX_KeyShare_GenX25519Key` are still QR604. Their standalone names are protocol-specific (`p256tag`, OpenPGP algorithm tags, `WOLFSSL_ECC_X25519`), which this guard does not read. Round 2 (the entry above) fixes all four by reading the scope around each call.
+
+**Revisit if** a fresh labelled sample shows QR604 hiding standalone calls in other libraries, or hybrid halves lost to the per-file block.
+
 ## 2026-12-07: A hybrid's classical half and GitHub's sealed box are not sites to migrate
 
 **Decision.** These are the two precision misses from the head-to-head. Both are fixed by reading the file around a key-agreement call. Scoring v1's rules, weights and penalty classes are unchanged.

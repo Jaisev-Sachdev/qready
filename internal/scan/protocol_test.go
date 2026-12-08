@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -226,5 +227,160 @@ func TestGitHubSealedBoxProtocolMandated(t *testing.T) {
 	files["gh/github.go"] = []byte(own)
 	if f := sealed(scanFiles(t, files)); f.Fix.Availability == model.AvailNoneYet || !f.Penalisable() {
 		t.Errorf("sealed box to the project's own key: fix %q penalisable %v, want a site to migrate", f.Fix.Availability, f.Penalisable())
+	}
+}
+
+// keyScheduleGo is shaped like Go's crypto/tls key_schedule.go: one switch
+// dispatches the standalone groups and the hybrids built on their curves.
+const keyScheduleGo = `package tls
+
+import (
+	"crypto/ecdh"
+	"crypto/mlkem"
+)
+
+type CurveID uint16
+
+const (
+	X25519             CurveID = 29
+	CurveP256          CurveID = 23
+	CurveP384          CurveID = 24
+	X25519MLKEM768     CurveID = 4588
+	SecP256r1MLKEM768  CurveID = 4587
+	SecP384r1MLKEM1024 CurveID = 4589
+)
+
+func keyExchangeFor(id CurveID) (any, any) {
+	switch id {
+	case X25519:
+		return ecdh.X25519(), nil
+	case CurveP256:
+		return ecdh.P256(), nil
+	case CurveP384:
+		return ecdh.P384(), nil
+	case X25519MLKEM768:
+		return ecdh.X25519(), mlkem.GenerateKey768
+	case SecP256r1MLKEM768:
+		return ecdh.P256(), mlkem.GenerateKey768
+	case SecP384r1MLKEM1024:
+		return ecdh.P384(), mlkem.GenerateKey1024
+	}
+	return nil, nil
+}
+
+func newKEM() { _, _ = mlkem.GenerateKey768() }
+`
+
+// TestHybridHalfTLSSwitch: in a file that dispatches standalone TLS groups
+// and their hybrids in one switch, the standalone cases stay classical key
+// exchange (precision v1 found crypto/tls's CurveP384 case read as a
+// hybrid half) and the hybrid arms are halves.
+func TestHybridHalfTLSSwitch(t *testing.T) {
+	res := scanFiles(t, map[string][]byte{
+		"go.mod":              []byte("module x\n\ngo 1.25\n"),
+		"tls/key_schedule.go": []byte(keyScheduleGo),
+	})
+	got := map[int]string{}
+	for _, f := range findingsIn(res, "tls/key_schedule.go") {
+		if f.RuleID != "QR101" && f.RuleID != "QR604" {
+			continue
+		}
+		lines := f.Lines
+		if len(lines) == 0 {
+			lines = []int{f.Loc.StartLine}
+		}
+		for _, l := range lines {
+			got[l] = f.RuleID
+		}
+	}
+	want := map[int]string{
+		22: "QR101", 24: "QR101", 26: "QR101", // case X25519, CurveP256, CurveP384
+		28: "QR604", 30: "QR604", 32: "QR604", // the hybrid arms
+	}
+	for l, r := range want {
+		if got[l] != r {
+			t.Errorf("line %d: %q, want %s (all: %v)", l, got[l], r, got)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// TestXCryptoPQScope: golang.org/x/crypto adds PQ only through
+// golang.org/x/crypto/ssh. A module that imports another package, even
+// ssh/terminal (keepassxc in precision v1), gets QR400, not QR402.
+func TestXCryptoPQScope(t *testing.T) {
+	for _, c := range []struct {
+		imp, want string
+	}{
+		{"golang.org/x/crypto/ssh/terminal", "QR400"},
+		{"golang.org/x/crypto/hkdf", "QR400"},
+		{"golang.org/x/crypto/ssh", "QR402"},
+	} {
+		res := scanFiles(t, map[string][]byte{
+			"go.mod":  []byte("module x\n\ngo 1.25\n\nrequire golang.org/x/crypto v0.52.0\n"),
+			"main.go": []byte("package main\n\nimport _ \"" + c.imp + "\"\n\nfunc main() {}\n"),
+		})
+		var rules []string
+		for _, f := range findingsIn(res, "go.mod") {
+			if f.Symbol == "go:golang.org/x/crypto" {
+				rules = append(rules, f.RuleID)
+			}
+		}
+		if len(rules) != 1 || rules[0] != c.want {
+			t.Errorf("import %s: %v, want [%s]", c.imp, rules, c.want)
+		}
+	}
+}
+
+// ageTagGo is shaped like age's tag package: a classic P-256 recipient
+// next to the hybrid mlkem768p256tag one, in one file.
+const ageTagGo = `package tag
+
+import (
+	"crypto/ecdh"
+	"crypto/mlkem"
+	"crypto/rand"
+)
+
+// mlkem768p256tag and p256tag recipients.
+
+func NewClassicRecipient() (*ecdh.PrivateKey, error) {
+	return ecdh.P256().GenerateKey(rand.Reader)
+}
+
+func NewHybridRecipient() (*ecdh.PrivateKey, *mlkem.DecapsulationKey768, error) {
+	dk, err := mlkem.GenerateKey768()
+	if err != nil {
+		return nil, nil, err
+	}
+	k, err := ecdh.P256().GenerateKey(rand.Reader)
+	return k, dk, err
+}
+`
+
+// TestHybridHalfByFunction: the function around a call decides when the
+// file implements both a classical and a hybrid path.
+func TestHybridHalfByFunction(t *testing.T) {
+	res := scanFiles(t, map[string][]byte{
+		"go.mod":     []byte("module x\n\ngo 1.25\n"),
+		"tag/tag.go": []byte(ageTagGo),
+	})
+	got := map[int]string{}
+	for _, f := range findingsIn(res, "tag/tag.go") {
+		if f.Algorithm != "ECDH" {
+			continue
+		}
+		lines := f.Lines
+		if len(lines) == 0 {
+			lines = []int{f.Loc.StartLine}
+		}
+		for _, l := range lines {
+			got[l] = f.RuleID
+		}
+	}
+	if want := map[int]string{12: "QR101", 20: "QR604"}; !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v (NewClassicRecipient classical, NewHybridRecipient the half)", got, want)
 	}
 }
