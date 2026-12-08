@@ -96,3 +96,39 @@ func TestFindingsKeepBundleCertificatesApart(t *testing.T) {
 		t.Fatalf("bundle findings not distinct: %+v", fs)
 	}
 }
+
+// A certificate whose subject or issuer says test is test material; a
+// word that merely contains "test" (Attestation) is not.
+func TestNamesTest(t *testing.T) {
+	cases := []struct {
+		subject, issuer string
+		want            bool
+	}{
+		{"Test CA (1024 bit)", "", true},
+		{"Go platform verifier testing root", "Go platform verifier testing root", true},
+		{"wolfssl-aia-test", "wolfssl-aia-test", true},
+		{"backend1.svr3.test.signal.org", "", true},
+		{"www.example.test", "wolfSSL Untrusted-Anchor Test Intermediate", true},
+		{"TEST CA", "", true},
+		{"test_user", "", true},
+		{"Eric the Young", "Server test cert (512 bit)", true}, // the issuer alone
+		{"FrodoKEM-976", "FrodoKEM Test ECC CA", true},
+
+		{"ISRG Root X1", "ISRG Root X1", false}, // tailscale's baked-in roots
+		{"Google Hardware Attestation Root", "", false},
+		{"Testflight Distribution", "", false},
+		{"latest-ca", "Contest Root", false},
+		{"testserver.com", "", false}, // one word: rustls's test-ca is caught by its path
+		{"UnitTest CA", "", false},
+		{"", "", false},
+	}
+	for _, c := range cases {
+		m := &model.MaterialInfo{Kind: "certificate", Subject: c.subject, Issuer: c.issuer}
+		if got := NamesTest(m); got != c.want {
+			t.Errorf("NamesTest(%q, %q) = %v, want %v", c.subject, c.issuer, got, c.want)
+		}
+	}
+	if NamesTest(nil) {
+		t.Error("NamesTest(nil) = true")
+	}
+}

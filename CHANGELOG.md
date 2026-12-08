@@ -4,6 +4,25 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Changed
+
+- Test keys, certificates, test vectors and test harnesses kept outside conventional test paths are no longer reported as production. They move to the test (or docs) context, so they leave the default view and the score; `--include-tests` shows them. The new signals are:
+  - directories named `testsuite`, `regress`, `fuzz` or `vectors`, or whose name starts or ends with a test word: `test-ca`, `test_certs`, `unit-tests`, `oss-fuzz`, `cryptography_vectors`, but not a product feature such as `ab-test`;
+  - directories whose name starts with example or sample, or ends with example, sample or demo, which become docs;
+  - Go code under a `_` directory, or in a test-helper package named after another directory plus "test" (`httptest` beside `http`, `sshtest` beside `ssh`);
+  - Python scripts named `*-test.py`, `test-*.py` or `tests.py`;
+  - key and certificate files with test in their name;
+  - certificates whose subject or issuer says test ("Test CA", "Go platform verifier testing root");
+  - keys and certificates next to a script that signs certificates with a key of its own (openssl, keytool, cfssl, certtool or step), or that self-signs one and requests none from a CA. A script that makes keys and certificate requests does not count, even with a self-signed placeholder such as `keytool -genkeypair` writes, since that is how production keys are made;
+  - Dockerfiles whose header says they are not for production, unless the warning carries a condition ("without changing the default credentials").
+
+  A directory named `certs` alone is not a signal, so production roots such as tailscale's baked-in ones stay production. In the 2026-12-08 precision sample, 44 of the 72 correct findings labelled as non-production code now leave the default view. Across the 40 frozen seed repositories, the default view shrinks from 6,093 to 3,937 findings; 2,069 of the findings that move out are keys and certificates, 1,182 of them pyca's test vectors.
+  - **Score and verdict changes:**
+    - No score changes on the 40 seed repositories.
+    - panva/jose's Signatures verdict goes from "plan" to "not observed": its two signing paths and its ML-DSA credit were compile-only type tests in `test-d/`.
+    - Six repositories count fewer sites in a verdict reason (tailscale's signatures, for one, go from 33 to 23 paths); their scores do not move.
+  - Scoring v1's rules and weights are unchanged. See `docs/decisions.md`.
+
 ### Fixed
 
 - `golang.org/x/crypto` at a PQ-capable version is no longer reported as a PQ-capable dependency (QR402) when no production Go file imports `golang.org/x/crypto/ssh`, the only package where its PQ support lives. It is now QR400, as QR401 ("upgrade for PQ") already was. The import must be exactly `golang.org/x/crypto/ssh`. `x/crypto/ssh/terminal`, `ssh/agent` and `ssh/knownhosts` run no key exchange, so they no longer count, for QR401 either. QR402 is not scored, so its change moves no score. QR401 is scored (dependency-classical). A repository whose only `x/crypto/ssh` imports are those subpackages loses that penalty, so its score can go up, never down. The imports are pooled across the whole repository, not per module. Six of the 13 false positives in the first precision measurement were this case: circl, go-ethereum (twice), Go, keepassxc and sigstore-go.

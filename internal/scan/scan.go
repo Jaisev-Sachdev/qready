@@ -256,10 +256,18 @@ func Run(ctx context.Context, opts Options) (*model.Result, error) {
 	extra = append(extra, depFindings...)
 	extra = append(extra, posture.Rust(res.Dependencies)...)
 	extra = append(extra, opts.ProbeFindings...)
+	// A finding on a walked file (a lockfile, a go.mod) takes that file's
+	// context, which Walk may have refined beyond the path rules.
+	walked := make(map[string]model.Context, len(w.Files))
+	for _, f := range w.Files {
+		walked[f.Rel] = f.Context
+	}
 	for i := range extra {
 		if extra[i].Context == "" {
 			if strings.Contains(extra[i].Loc.File, "://") {
 				extra[i].Context = model.CtxProd
+			} else if c, ok := walked[extra[i].Loc.File]; ok {
+				extra[i].Context = c
 			} else {
 				extra[i].Context = walk.ClassifyContext(extra[i].Loc.File)
 			}
@@ -330,6 +338,17 @@ func isBinary(b []byte) bool {
 	return bytes.IndexByte(b[:n], 0) >= 0
 }
 
+// materialContext is the context of a key or certificate finding in a file
+// of context ctxt: a certificate or request whose subject or issuer calls
+// it a test one ("Test CA", "Go platform verifier testing root") is test
+// material wherever it is kept.
+func materialContext(ctxt model.Context, f *model.Finding) model.Context {
+	if ctxt == model.CtxProd && material.NamesTest(f.Material) {
+		return model.CtxTest
+	}
+	return ctxt
+}
+
 func isGeneratedHeader(b []byte) bool {
 	n := len(b)
 	if n > 2048 {
@@ -368,7 +387,7 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	case walk.KindMaterial:
 		r.findings = material.Findings(f.Rel, "", material.Inspect(f.Rel, src))
 		for i := range r.findings {
-			r.findings[i].Context = f.Context
+			r.findings[i].Context = materialContext(f.Context, &r.findings[i])
 		}
 		return r
 	case walk.KindXML:
@@ -401,9 +420,13 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 		return r
 	case walk.KindDockerfile:
 		r.findings = posture.Dockerfile(f.Rel, src)
+		ctxt := f.Context
+		if ctxt == model.CtxProd && posture.DockerfileNotForProduction(src) {
+			ctxt = model.CtxTest
+		}
 		for i := range r.findings {
 			if r.findings[i].Context == "" {
-				r.findings[i].Context = f.Context
+				r.findings[i].Context = ctxt
 			}
 		}
 		return r
@@ -441,6 +464,9 @@ func analyse(f walk.File, dets *Detectors, incl *lexical.IncludeGraph, honourInl
 	for i := range out.Findings {
 		fi := &out.Findings[i]
 		fi.Context = ctxt
+		if fi.Tier == model.TierMaterial {
+			fi.Context = materialContext(ctxt, fi)
+		}
 		if honourInline {
 			if ok, why := inline(fi.Loc.StartLine, fi.RuleID); ok {
 				fi.Suppressed, fi.SuppressReason = true, why

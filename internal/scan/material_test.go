@@ -121,7 +121,7 @@ func TestMaterialInventory(t *testing.T) {
 		"internal/tlsconf/doc.go": []byte("package tlsconf\n"),
 	}
 	withMat := map[string][]byte{
-		"certs/server.crt":        certPEM(t, rsaKey, "api.example.test"),
+		"certs/server.crt":        certPEM(t, rsaKey, "api.example.com"),
 		"certs/pq-root.pem":       certPEM(t, mlKey, "PQ Root"),
 		"deploy/id_ed25519.pub":   []byte(sshPub),
 		"config/kex.pem":          pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: xDER}),

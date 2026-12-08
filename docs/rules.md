@@ -566,8 +566,10 @@ algorithm and size, the signature algorithm, the subject and the
 validity come from parsing the file; nothing is fetched or verified.
 A certificate whose key algorithm qready does not recognise is listed
 here too, titled as unrecognised rather than classical. Listed for
-the inventory (CBOM), not penalised. Certificates in test and example
-paths are hidden unless --include-tests is set.
+the inventory (CBOM), not penalised. Test certificates are hidden
+unless --include-tests is set: those in test and example paths, and
+those whose file name, subject or issuer says test, or that a script
+next to them issues.
 
 **Fix:** Plan to re-issue with ML-DSA where every relying party accepts it (private PKI first; the WebPKI cannot yet). A certificate valid past 2030 outlives NIST's deprecation date for RSA and ECDSA.
 
