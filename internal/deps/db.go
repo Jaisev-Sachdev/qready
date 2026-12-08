@@ -28,7 +28,8 @@ type Lib struct {
 	PQSince      string   `yaml:"pq_since"`
 	PQNote       string   `yaml:"pq_note"`
 	// PQScope lists import paths (Go) where the PQ support lives, when it is
-	// confined to one part of the library (x/crypto: only ssh).
+	// confined to one part of the library (x/crypto: only ssh). Each path is
+	// matched exactly; its subpackages do not count.
 	PQScope  []string `yaml:"pq_scope"`
 	URL      string   `yaml:"url"`
 	Verified bool     `yaml:"verified"`
