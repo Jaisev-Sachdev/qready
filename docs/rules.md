@@ -283,7 +283,8 @@ probe notes that KexAlgorithms removed it.
 Inventory: the library exposes classical public-key algorithms and
 either has no known PQ-capable release, or its PQ support lives in a
 package this project does not import (golang.org/x/crypto ships PQ only
-in x/crypto/ssh), so upgrading would add no PQ. Not penalised.
+in x/crypto/ssh, and x/crypto/ssh/terminal is not it), so neither an
+upgrade nor the PQ-capable version in use adds PQ. Not penalised.
 
 **Fix:** No PQ-capable release of this library is known; track upstream.
 
@@ -536,8 +537,11 @@ from 9.0).
 The project implements a hybrid key exchange itself (for example
 paramiko's mlkem768x25519-sha256), and this classical key agreement is
 its classical half: the file computes ML-KEM, names a hybrid that
-pairs ML-KEM with this curve, and has no classical-only method on the
-same curve. The hybrid as a whole resists a quantum attacker, so this
+pairs ML-KEM with this curve, and has no classical-only method or TLS
+group on the same curve (curve25519-sha256, Go's tls.X25519 or
+CurveP256, secp384r1). In a file that names both, only a call in a
+case arm whose label names the hybrid counts, as in Go's crypto/tls
+switch. The hybrid as a whole resists a quantum attacker, so this
 call is not a site to migrate. It is listed for the inventory (CBOM)
 and is not penalised; the ML-KEM half is credited as QR600.
 

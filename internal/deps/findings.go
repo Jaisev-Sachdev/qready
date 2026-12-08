@@ -225,12 +225,15 @@ func finding(lib *Lib, d model.Dependency, direct, dev, directKnown bool) model.
 	return f
 }
 
-// ApplyImportScope rewrites QR401 ("upgrade for PQ") for libraries whose PQ
-// support is confined to packages the project never imports: upgrading
-// golang.org/x/crypto does nothing for a project that only uses its
-// curve25519 package. Those become informational QR400 findings.
+// ApplyImportScope rewrites findings for libraries whose PQ support is
+// confined to packages the project never imports: golang.org/x/crypto adds
+// PQ only through x/crypto/ssh, so a project that uses its curve25519
+// package gains nothing from it. QR401 ("upgrade for PQ") and QR402 ("at a
+// PQ-capable version") both become informational QR400 findings.
 // goImports holds the import paths of production Go files; when it is empty
-// (no Go source analysed) findings are left unchanged.
+// (no Go source analysed) findings are left unchanged. A scope path counts
+// only when imported exactly: x/crypto/ssh/terminal or ssh/agent run no key
+// exchange.
 func ApplyImportScope(fs []model.Finding, db *DB, goImports map[string]bool) {
 	if db == nil {
 		db = DefaultDB()
@@ -240,7 +243,7 @@ func ApplyImportScope(fs []model.Finding, db *DB, goImports map[string]bool) {
 	}
 	for i := range fs {
 		f := &fs[i]
-		if f.RuleID != "QR401" {
+		if f.RuleID != "QR401" && f.RuleID != "QR402" {
 			continue
 		}
 		eco, name, ok := strings.Cut(f.Symbol, ":")
@@ -255,23 +258,32 @@ func ApplyImportScope(fs []model.Finding, db *DB, goImports map[string]bool) {
 		if f.Params != "" {
 			shown += " " + f.Params
 		}
+		scope := strings.Join(lib.PQScope, ", ")
+		upgrade := f.RuleID == "QR401"
 		f.RuleID = "QR400"
 		f.Algorithm = strings.Join(lib.Classical, "/")
 		f.Fix.Library = ""
 		f.Fix.Availability = model.AvailNoneYet
-		f.Fix.Target = fmt.Sprintf("Nothing to upgrade for PQ: %s's PQ support is in %s, which this module does not import. Revisit if it starts to.",
-			name, strings.Join(lib.PQScope, ", "))
-		f.Message = fmt.Sprintf("depends on %s (%s); its PQ support (%s) is not imported here, so upgrading adds no PQ",
-			shown, f.Algorithm, strings.Join(lib.PQScope, ", "))
+		if upgrade {
+			f.Fix.Target = fmt.Sprintf("Nothing to upgrade for PQ: %s's PQ support is in %s, which this module does not import. Revisit if it starts to.",
+				name, scope)
+			f.Message = fmt.Sprintf("depends on %s (%s); its PQ support (%s) is not imported here, so upgrading adds no PQ",
+				shown, f.Algorithm, scope)
+			continue
+		}
+		f.Fix.Target = fmt.Sprintf("Nothing to enable for PQ: %s's PQ support is in %s, which this module does not import. Revisit if it starts to.",
+			name, scope)
+		f.Message = fmt.Sprintf("depends on %s (%s); its PQ support (%s) is not imported here, so this dependency adds no PQ",
+			shown, f.Algorithm, scope)
 	}
 }
 
-func importsAny(imports map[string]bool, prefixes []string) bool {
-	for imp := range imports {
-		for _, p := range prefixes {
-			if imp == p || strings.HasPrefix(imp, p+"/") {
-				return true
-			}
+// importsAny reports whether one of paths is imported exactly. A
+// subpackage does not count: the PQ code lives in the listed package.
+func importsAny(imports map[string]bool, paths []string) bool {
+	for _, p := range paths {
+		if imports[p] {
+			return true
 		}
 	}
 	return false

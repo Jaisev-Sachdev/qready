@@ -16,6 +16,10 @@
 #   pq_since       first release with standardised ML-KEM/ML-DSA (or a hybrid
 #                  ML-KEM group). ONLY set when checked against the cited
 #                  source; empty means "not verified", never "always".
+#   pq_scope       Go import paths that hold the PQ support when only part of
+#                  the library has it. A module that imports none of them
+#                  gets QR400 instead of QR401/QR402. Matched exactly: a
+#                  subpackage (x/crypto/ssh/terminal) does not count.
 #   verified       true when the facts in this entry were checked against the
 #                  cited source on as_of (for pq: none that means the
 #                  project's changelog/release notes were searched for
