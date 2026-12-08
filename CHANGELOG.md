@@ -4,6 +4,17 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Fixed
+
+- `golang.org/x/crypto` at a PQ-capable version is no longer reported as a PQ-capable dependency (QR402) when no production Go file imports `golang.org/x/crypto/ssh`, the only package where its PQ support lives. It is now QR400, as QR401 ("upgrade for PQ") already was. The import must be exactly `golang.org/x/crypto/ssh`. `x/crypto/ssh/terminal`, `ssh/agent` and `ssh/knownhosts` run no key exchange, so they no longer count, for QR401 either. QR402 is not scored, so its change moves no score. QR401 is scored (dependency-classical). A repository whose only `x/crypto/ssh` imports are those subpackages loses that penalty, so its score can go up, never down. The imports are pooled across the whole repository, not per module. Six of the 13 false positives in the first precision measurement were this case: circl, go-ethereum (twice), Go, keepassxc and sigstore-go.
+- A standalone TLS group is no longer hidden as the classical half of a hybrid (QR604) when the same file also implements the hybrid. The check for a classical-only name on the curve used to know only SSH method names. It now also knows these TLS group names:
+  - Go's `tls.X25519`, `CurveP256` and `CurveP384`, and an unqualified `X25519` used as a `case` value;
+  - `secp256r1` and `secp384r1`, outside a hybrid name;
+  - `"x25519"` as a string.
+
+  The last two count only outside a class, function or `case` arm that names the hybrid. Java and Python build the hybrid's own half from them (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`). In a file that names both a hybrid and a standalone group, a call stays QR604 if its `case` label names the hybrid. A label split over lines is read whole. In Go's `crypto/tls/key_schedule.go`, the standalone X25519, P-256 and P-384 cases are QR101 again, and the three hybrid arms stay QR604. The first precision measurement had labelled the P-384 case a false positive.
+  - **Score and verdict changes:** none on the 40 pinned repositories of the precision measurement. Go's KEX reason counts 24 classical sites instead of 21, and Bouncy Castle's 76 instead of 74, because its OpenPGP encryptor names `"X25519"`. See `docs/decisions.md`.
+
 ## [0.4.0] - 2026-12-07
 
 This release adds an inventory of algorithm identifiers that no crypto call reveals, in every report and in the CBOM, and fixes the two precision misses from the head-to-head. Scoring stays at v1, so scores still compare with v0.3.0, with one exception. A sealed box that GitHub's secrets API requires is no longer penalised, so a repository like cosign gains up to 10 points (91 to 100).

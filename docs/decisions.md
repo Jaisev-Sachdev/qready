@@ -2,6 +2,33 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-08: Precision tuning round 1, for x/crypto's PQ scope and TLS groups next to their hybrids
+
+**Decision.** This fixes the two detector bugs behind 7 of the 13 false positives in the first precision measurement (`docs/accuracy.md`). Scoring v1's rules, weights and penalty classes are unchanged.
+- **QR402 is import-scoped like QR401.** `golang.org/x/crypto` has PQ only in `x/crypto/ssh` (`pq_scope`). A module that imports no `pq_scope` path used to get QR402, "PQ available in this version". It now gets QR400 with the reason, as QR401 already did. The match is exact. keepassxc imports `x/crypto/ssh/terminal`, which runs no key exchange and used to count as `ssh` under prefix matching. The same applies to `ssh/agent` and `ssh/knownhosts`, so an earlier test that kept QR401 for `ssh/agent` now expects QR400.
+- **TLS group names guard hybrid halves.** The guard that keeps QR604 off a file which also names a classical-only method on the curve knew only SSH names. It now also knows:
+  - Go's `tls.X25519`, `CurveP256` and `CurveP384`, and an unqualified `X25519` used as a `case` value;
+  - `secp256r1` and `secp384r1`, outside a hybrid name;
+  - `"x25519"` as a string.
+
+  A bare `X25519` does not count, because it is just as often `ecdh.X25519()` or prose. The last two forms are also how Java and Python build the hybrid's own half (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`). So they count only where no enclosing class, function or `case` arm names the hybrid, found by indentation up to 400 lines above. In a file that names both, a call becomes QR604 only when its enclosing `case` label, found by indentation, names the hybrid and no classical name. `if` conditions are not used, because they can be negated.
+
+**Measured** on the 40 pinned repositories (shallow clones, default settings), before and after:
+- No score and no verdict changed.
+- The exact match also applies to QR401, which is scored (dependency-classical). A repository whose only `x/crypto/ssh` imports are `ssh/terminal`, `ssh/agent` or `ssh/knownhosts` loses that penalty, so its score can rise. None of the 40 had that case.
+- QR402 became QR400 for 8 x/crypto findings: the six labelled ones (circl, go-ethereum twice, Go's `src/go.mod`, keepassxc, sigstore-go), cosign's `go.mod`, and a hidden sigstore-go example. age and tailscale import `x/crypto/ssh` and keep QR402.
+- Go's `crypto/tls/key_schedule.go`: the standalone X25519, P-256 and P-384 cases (lines 107, 109 and 111) are QR101 again, and the hybrid arms (115, 119 and 123) stay QR604. Go's KEX reason now counts 24 classical sites instead of 21. Its score stays 73, because the kex-classical penalty was already capped.
+- Bouncy Castle's OpenPGP `BcPublicKeyKeyEncryptionMethodGenerator.java` names `"X25519"`. Its standalone X25519 encryption (lines 100, 102 and 141) is QR101 again. So is its ML-KEM-768+X25519 half (lines 289 and 291), because that arm is chosen by an `if`. The KEX reason goes from 74 to 76 sites, and the score stays 61.
+- Go's `crypto/hpke/pq.go`, paramiko and X-Wing keep their QR604.
+
+This was not re-measured on the labelled sample, which was used to find these bugs. A fresh sample is needed for a new precision figure.
+
+**Why.** QR402 is informational, but it claimed a PQ capability the project cannot reach, and that claim lands in the CBOM. The `crypto/tls` case was what the 2026-12-07 entry asked to revisit: a QR604 hiding a standalone classical key exchange.
+
+**Still open** (same bug class, not fixed here): age's `tag.NewClassicRecipient` (p256tag) and `plugin.EncodeX25519Recipient`, Bouncy Castle's `generateX25519KeyPair`, and wolfSSL's shared `TLSX_KeyShare_GenX25519Key` are still QR604. Their standalone names are protocol-specific (`p256tag`, OpenPGP algorithm tags, `WOLFSSL_ECC_X25519`), which this guard does not read.
+
+**Revisit if** a fresh labelled sample shows QR604 hiding standalone calls in other libraries, or hybrid halves lost to the per-file block.
+
 ## 2026-12-07: A hybrid's classical half and GitHub's sealed box are not sites to migrate
 
 **Decision.** These are the two precision misses from the head-to-head. Both are fixed by reading the file around a key-agreement call. Scoring v1's rules, weights and penalty classes are unchanged.
