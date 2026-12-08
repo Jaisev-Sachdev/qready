@@ -10,19 +10,22 @@ qready is a static inventory and posture tool. It is useful because it is honest
 - **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`, libgcrypt's `gcry_pk_sign`), the finding says "key type unresolved" and names the most likely family.
 - **Production or not.** A file is production unless its path, name or contents say otherwise (see `docs/decisions.md`, 2026-12-08). The signals are:
   - test, vendor, docs and generated directories;
-  - test suites, regression and fuzz harnesses, and test vectors (`testsuite/`, `regress/`, `fuzz/`, `vectors/`, `test-ca/`, `unit-tests/`), and a top-level `ci/`;
-  - Go code under a `_` directory or in a test-helper package (`httptest`, `sshtest`);
-  - Python scripts named as tests (`acvp-test.py`, `tests.py`);
-  - keys and certificates named as test ones, whose subject or issuer says test, or that a script next to them creates;
-  - Dockerfiles whose header says they are not for production.
+  - test suites, regression and fuzz harnesses, and test vectors (`testsuite/`, `regress/`, `fuzz/`, `vectors/`, `test-ca/`, `unit-tests/`);
+  - Go code under a `_` directory, or in a test-helper package named after another directory of the tree plus "test" (`httptest` beside `http`, `sshtest` beside `ssh`);
+  - Python scripts named as tests (`acvp-test.py`, `test-vectors.py`, `tests.py`);
+  - keys and certificates named as test ones, whose subject or issuer says test, or that a script next to them issues;
+  - Dockerfiles whose header says they are not for production, with no condition attached ("unless", "without", "until").
 
   What these signals miss stays production:
   - *Build and CI images.* A Dockerfile that only builds or tests (libsignal's `java/Dockerfile`, Go's BoringCrypto container) is read as a runtime image.
   - *Lockfiles.* A lockfile is judged by its own path. A test-only crate or module elsewhere (bitwarden's `util/RustSdk`, circl's avo `asm/` modules) counts as production, and a workspace `Cargo.lock` mixes production crates with test and example ones.
   - *Unnamed test code.* Test code in a directory with no test word in its name, such as jose's `tap/` or a load-testing plugin, counts as production.
   - *Unnamed keys.* A private key is judged by its name and directory only, even when its certificate says test.
+  - *CI tooling.* `ci/` holds release images and signing scripts as well as CI helpers, so it is not a signal: agave's `ci/xtask` counts as production.
+  - *Go helpers without a namesake.* A test-helper package whose name is not another directory plus "test" (tailscale's `tstest`, go-ethereum's `v4test`) counts as production, so that `selftest`, `speedtest` and `loadtest` do too.
+  - *Feature names.* A directory ending in a test word counts unless the word before it makes a product feature (`ab-test`, `split-test`, `speed-test`); one that starts with demo (`demo-gateway`) is production.
 
-  In the other direction, a certificate for a test or staging host (`api.test.example.org`) that production code pins is hidden, and so is a production CA certificate kept next to a script that creates certificate requests.
+  In the other direction, a certificate for a test or staging host (`api.test.example.org`) that production code pins is hidden, and so is a self-signed production certificate and its key kept next to the script that issued them.
 - **Git subtrees and copied-in libraries.** Only conventional vendor directories (`vendor/`, `third_party/`, `node_modules/`, `deps/` and similar) count as vendored. A subtree like bitcoin's `src/secp256k1/` is scored as the project's own code. Use `exclude_paths` in `.qready.yml` if that is wrong for you.
 - **Protocol-mandated primitives.**
   - *JWE.* A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet.
@@ -37,7 +40,7 @@ qready is a static inventory and posture tool. It is useful because it is honest
 
 `--no-repo-config` (the action's default for pull requests from forks) stops a pull request from configuring away its own findings: `.qready.yml`, `.gitignore` files and inline `qready:ignore` are all ignored. Git ignores only untracked files, so a `.gitignore` entry never removes shipped code; it only hides it from a scanner that honours it. What `--no-repo-config` does not close:
 
-- **Path and content heuristics.** Files under `vendor/`, `third_party/`, `testdata/`, test paths and docs are scored as non-production, and so are files that declare themselves generated. The same goes for keys and certificates named or issued as test ones, or that a script next to them creates, and for Dockerfiles whose header says they are not for production. Files over the size cap (2 MiB) and files that look binary (a NUL byte in the first 8,000 bytes) are skipped. A pull request can move code into such a path, add such a header or comment, or add such a script. The report's footer counts what was omitted, and `--include-tests` scans tests and docs.
+- **Path and content heuristics.** Files under `vendor/`, `third_party/`, `testdata/`, test paths and docs are scored as non-production, and so are files that declare themselves generated. The same goes for keys and certificates named or issued as test ones, or that a script next to them issues, and for Dockerfiles whose header says they are not for production. Files over the size cap (2 MiB) and files that look binary (a NUL byte in the first 8,000 bytes) are skipped. A pull request can move code into such a path, add such a header or comment, or add such a script. The report's footer counts what was omitted, and `--include-tests` scans tests and docs.
 - **Baselines.** With `fail-on: new`, the baseline file decides what counts as new. Generate it from the base branch in a job the pull request cannot change, not from a file in the pull request's own tree.
 - **Build output.** Without `.gitignore`, anything earlier workflow steps wrote into the workspace (other than `node_modules/` and similar vendor directories) is scanned too. Run qready before build steps.
 
@@ -52,9 +55,9 @@ Repository files are read as data and never executed. Symlinks are never followe
 - **Test material.** Certificates and keys under test, example and docs paths are hidden unless `--include-tests` is set, like other findings there. So are those outside such paths that look like test material:
   - a file name with the word test (`test-file.crt`);
   - a certificate or request whose subject or issuer has that word ("Test CA");
-  - a file in a directory whose scripts create keys or certificates, or one directory below a script that does and names that directory.
+  - a file in a directory whose scripts issue certificates, or one directory below a script that does and names that directory as a relative path (`1024/`, `./keys/`, not `/etc/ssl/certs/`).
 
-  A script counts when it runs `openssl req`, `genrsa`, `genpkey`, `gendsa`, `ecparam`, `ca` or `x509 -req`, `keytool -genkeypair`, `cfssl gencert`, `certtool --generate-*` or `step certificate create`. A key or certificate made by a program (rustls's `test_ca.rs`, a Python script using `cryptography`'s builders) or by a script elsewhere is not recognised that way. A test key whose name, directory and certificate do not say so stays production, as does a test certificate without "test" in its subject or issuer.
+  A script counts when it issues a certificate: `openssl req -x509`, `openssl x509 -req` or `-signkey`, `openssl ca`, `keytool -genkeypair` or `-gencert`, `cfssl gencert`, `selfsign` or `sign`, `certtool --generate-self-signed` or `--generate-certificate`, or `step certificate create`. A script that only makes keys or certificate requests (`openssl genrsa`, `openssl req -new`) does not count: that is how production keys are made, with the certificate issued by a CA. A script is a shell, PowerShell, batch, Python, Perl or Ruby file, a makefile, or a file without an extension that starts with `#!`. A Dockerfile is not: its commands make files inside an image. A key or certificate made by a program (rustls's `test_ca.rs`, a Python script using `cryptography`'s builders) or by a script elsewhere is not recognised that way. A test key whose name, directory and certificate do not say so stays production, as does a test certificate without "test" in its subject or issuer.
 
 ## Algorithm identifiers
 
