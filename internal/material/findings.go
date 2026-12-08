@@ -1,6 +1,7 @@
 package material
 
 import (
+	"regexp"
 	"strings"
 	"time"
 
@@ -22,6 +23,17 @@ const (
 // and up) are deprecated; a classical certificate valid past it outlives
 // the guidance.
 var deprecation = time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// testWord is test, tests or testing as a word of a name: "Test CA",
+// "wolfssl-aia-test", "svr3.test.example.org". Inside a word (Attestation,
+// Testflight, latest) it does not count.
+var testWord = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])test(?:s|ing)?(?:[^a-z0-9]|$)`)
+
+// NamesTest reports whether a certificate's or certificate request's
+// subject or issuer calls it test material.
+func NamesTest(m *model.MaterialInfo) bool {
+	return m != nil && (testWord.MatchString(m.Subject) || testWord.MatchString(m.Issuer))
+}
 
 // Findings turns the items of one file into findings. lang is the source
 // language for PEM blocks inside source files ("" for material files).

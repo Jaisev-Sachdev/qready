@@ -703,6 +703,31 @@ func dockerVerAtLeast(mm string, major, minor int) bool {
 	return a > major || (a == major && b >= minor)
 }
 
+// reNotForProduction is a header comment saying the image is not for
+// production: "Not suitable for production use" (Synapse's
+// editable.Dockerfile), "not for production", "do not use in production".
+var reNotForProduction = regexp.MustCompile(`(?i)\bnot\s+(?:\w+\s+){0,2}for\s+production\b|\bdo\s+not\s+use\s+(?:\w+\s+){0,2}in\s+production\b`)
+
+// DockerfileNotForProduction reports whether the comment block at the top
+// of a Dockerfile, before its first instruction, says the image is not
+// for production. A comment further down describes one stage, not the
+// image, and is not read.
+func DockerfileNotForProduction(src []byte) bool {
+	var head strings.Builder
+	for _, line := range strings.Split(string(src), "\n") {
+		trim := strings.TrimSpace(line)
+		if trim == "" {
+			continue
+		}
+		if !strings.HasPrefix(trim, "#") {
+			break
+		}
+		head.WriteString(strings.TrimLeft(trim, "# \t"))
+		head.WriteByte(' ')
+	}
+	return reNotForProduction.MatchString(head.String())
+}
+
 // Dockerfile reports the runtime image's OpenSSL and OpenSSH posture.
 func Dockerfile(rel string, src []byte) []model.Finding {
 	db, err := dockerLoadDB()

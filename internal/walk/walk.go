@@ -132,6 +132,7 @@ func Walk(root string, opts Options) (*Result, error) {
 		return nil, errors.New("scan root is not a directory: " + root)
 	}
 	res := &Result{Skipped: map[string]int{}, Uncovered: map[string]int{}}
+	gen := &genScripts{byDir: map[string][]string{}, read: map[string][]byte{}}
 	ig := &ignorer{off: opts.NoGitignore}
 	for _, g := range opts.Exclude {
 		ig.add("", g)
@@ -176,6 +177,10 @@ func Walk(root string, opts Options) (*Result, error) {
 			return nil
 		}
 		base := d.Name()
+		if isScript(base) {
+			dir := path.Dir(rel)
+			gen.byDir[dir] = append(gen.byDir[dir], p)
+		}
 		var f File
 		switch {
 		case IsManifest(base):
@@ -221,8 +226,89 @@ func Walk(root string, opts Options) (*Result, error) {
 	if walkErr != nil && !errors.Is(walkErr, errStop) {
 		return nil, walkErr
 	}
+	for i := range res.Files {
+		f := &res.Files[i]
+		if f.Kind == KindMaterial && f.Context == model.CtxProd && gen.mints(path.Dir(f.Rel)) {
+			f.Context = model.CtxTest
+		}
+	}
 	sort.Slice(res.Files, func(i, j int) bool { return res.Files[i].Rel < res.Files[j].Rel })
 	return res, nil
+}
+
+// ---- generated test material ----
+
+// genCmd is a command that creates a key or a certificate. "openssl ca"
+// must be followed by a space: "apt-get install openssl ca-certificates"
+// creates nothing.
+var genCmd = regexp.MustCompile(`(?:\bopenssl|\$\{?OPENSSL\}?)\s+(?:req|genrsa|genpkey|gendsa|ecparam|ca)(?:\s|$)` +
+	`|\bopenssl\s+x509\b[^\n]*\s-(?:req|signkey)\b` +
+	`|\bkeytool\b[^\n]*\s-genkey(?:pair)?\b` +
+	`|\bcfssl\s+gencert\b` +
+	`|\bcerttool\b[^\n]*\s--generate-` +
+	`|\bstep\s+certificate\s+create\b`)
+
+// maxScriptBytes caps how much of a script is read; wolfSSL's
+// certs/renewcerts.sh, among the largest, is about 40 KB.
+const maxScriptBytes = 256 << 10
+
+// isScript is a file that may be a shell, PowerShell, batch, Python, Perl
+// or Ruby script, or a makefile. Files without an extension count
+// (rustls's bogo/regen-certs, Makefile); they are read only when a key or
+// certificate file sits next to them.
+func isScript(base string) bool {
+	switch strings.ToLower(path.Ext(base)) {
+	case ".sh", ".bash", ".zsh", ".ksh", ".ps1", ".bat", ".cmd", ".py", ".pl", ".rb", ".mk", "":
+		return true
+	}
+	return false
+}
+
+// genScripts finds the scripts that create keys or certificates. Scripts
+// are read lazily, at most once, and only for directories that hold a
+// key or certificate file still classed as production.
+type genScripts struct {
+	byDir map[string][]string // slash-separated dir relative to root ("." for root) -> script paths
+	read  map[string][]byte   // script path -> its content if it creates keys or certificates, else nil
+}
+
+func (g *genScripts) generators(dir string) [][]byte {
+	var out [][]byte
+	for _, p := range g.byDir[dir] {
+		b, done := g.read[p]
+		if !done {
+			src, err := fsutil.ReadRegular(p, maxScriptBytes)
+			if err == nil && bytes.IndexByte(src[:min(len(src), 8000)], 0) < 0 && genCmd.Match(src) {
+				b = src
+			}
+			g.read[p] = b
+		}
+		if b != nil {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// mints reports whether the keys and certificates in dir were made by a
+// script of the repository: one in dir itself, or one in its parent that
+// names dir ("1024/" in wolfSSL's certs/renewcerts.sh, "keys/" in rustls's
+// bogo/regen-certs). Production keys and certificates are issued or
+// fetched; they are not minted next to their files by openssl req.
+func (g *genScripts) mints(dir string) bool {
+	if len(g.generators(dir)) > 0 {
+		return true
+	}
+	if dir == "." {
+		return false
+	}
+	name := []byte(path.Base(dir) + "/")
+	for _, b := range g.generators(path.Dir(dir)) {
+		if bytes.Contains(b, name) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -231,18 +317,99 @@ var (
 	testSeg = map[string]bool{"test": true, "tests": true, "testing": true, "__tests__": true, "testdata": true,
 		"fixtures": true, "fixture": true, "spec": true, "specs": true, "mocks": true, "__mocks__": true,
 		"testutil": true, "testutils": true, "bench": true, "benchmark": true, "benchmarks": true,
-		"e2e": true, "integration-tests": true, "test-data": true}
+		"e2e": true, "integration-tests": true, "test-data": true,
+		// Test suites (Keycloak's testsuite/), regression and fuzz harnesses
+		// (OpenSSH's regress/) and test vectors (pyca's vectors/): none of
+		// it ships. A top-level ci/ (agave's ci/xtask) is handled in
+		// ClassifyContext: deeper down, internal/ci can be a package that
+		// talks to a CI service.
+		"testsuite": true, "testsuites": true, "regress": true, "fuzz": true, "fuzzing": true,
+		"fuzzer": true, "fuzzers": true, "vectors": true}
 	docsSeg = map[string]bool{"docs": true, "doc": true, "documentation": true, "examples": true,
 		"example": true, "samples": true, "sample": true, "demo": true, "demos": true,
 		"tutorial": true, "tutorials": true, "_examples": true}
-	genSeg  = map[string]bool{"dist": true, "generated": true, "gen-src": true}
-	testRes = regexp.MustCompile(`(_test\.go|_test\.py|^test_.*\.py|^conftest\.py|\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)|Tests?\.java|IT\.java|(?:^|[_-])(?:tests?|bench)(?:[_-]\w*)?\.(?:c|cc|cpp|cxx|h|hh|hpp))$`)
-	genRes  = regexp.MustCompile(`(\.pb\.go|_pb2(_grpc)?\.py|\.pb\.(cc|h)|\.min\.js|\.bundle\.js|_generated\.go|\.gen\.go)$`)
+	// A directory whose name is several words joined by '-', '_' or '.'
+	// is test or docs by its first or last word: test-ca, test_certs,
+	// unit-tests, oss-fuzz, cryptography_vectors; example_keys,
+	// rust-examples. A test word in the middle (ab-test-service) does not
+	// count.
+	testFirstWord = map[string]bool{"test": true, "tests": true, "testing": true, "fuzz": true}
+	testLastWord  = map[string]bool{"test": true, "tests": true, "fuzz": true, "vectors": true}
+	docsWord      = map[string]bool{"example": true, "examples": true, "sample": true, "samples": true, "demo": true, "demos": true}
+	// Words that end in "test" but do not name a Go test-helper package.
+	notGoTestPkg = map[string]bool{"attest": true, "contest": true, "latest": true, "protest": true}
+	// A key or certificate file named as a test one: test-file.crt,
+	// cosign-test.pub, test-user@localhost.p12.
+	materialTestWord = map[string]bool{"test": true, "tests": true, "testing": true}
+	genSeg           = map[string]bool{"dist": true, "generated": true, "gen-src": true}
+	testRes          = regexp.MustCompile(`(_test\.go|_test\.py|^test_.*\.py|-tests?\.py|^tests?(?:-[\w-]*)?\.py|^conftest\.py|\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)|Tests?\.java|IT\.java|(?:^|[_-])(?:tests?|bench)(?:[_-]\w*)?\.(?:c|cc|cpp|cxx|h|hh|hpp))$`)
+	genRes           = regexp.MustCompile(`(\.pb\.go|_pb2(_grpc)?\.py|\.pb\.(cc|h)|\.min\.js|\.bundle\.js|_generated\.go|\.gen\.go)$`)
 )
 
-// ClassifyContext tags a relative path by path rules. Content-based
-// generated detection ("Code generated ... DO NOT EDIT") is done by the
-// pipeline, which has the file contents.
+// words splits a lower-cased name at every character that is not a letter
+// or digit.
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+}
+
+// joinedWords splits a directory name at '-', '_' and '.' only; nil when
+// it is a single word.
+func joinedWords(s string) []string {
+	w := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+	if len(w) < 2 {
+		return nil
+	}
+	return w
+}
+
+func isTestDir(s string) bool {
+	if testSeg[strings.ToLower(s)] {
+		return true
+	}
+	w := joinedWords(s)
+	return w != nil && (testFirstWord[w[0]] || testLastWord[w[len(w)-1]])
+}
+
+func isDocsDir(s string) bool {
+	if docsSeg[strings.ToLower(s)] {
+		return true
+	}
+	w := joinedWords(s)
+	return w != nil && (docsWord[w[0]] || docsWord[w[len(w)-1]])
+}
+
+func isGoFile(base string) bool {
+	return strings.HasSuffix(base, ".go") || base == "go.mod" || base == "go.sum" || base == "go.work"
+}
+
+// isGoNonProductionDir is a directory the go tool leaves out of the
+// module's packages (a leading '_', see `go help packages`), or one named
+// like a package of test helpers (httptest, fstest, sshtest, fips140test).
+func isGoNonProductionDir(s string) bool {
+	if strings.HasPrefix(s, "_") {
+		return true
+	}
+	l := strings.ToLower(s)
+	return len(l) > len("test") && strings.HasSuffix(l, "test") && !notGoTestPkg[l]
+}
+
+func hasWord(s string, set map[string]bool) bool {
+	for _, w := range words(s) {
+		if set[w] {
+			return true
+		}
+	}
+	return false
+}
+
+// ClassifyContext tags a relative path by path rules. Walk also marks key
+// and certificate files that a script next to them creates as test
+// material. Content-based detection (a "Code generated ... DO NOT EDIT"
+// header, a certificate whose subject or issuer says test, a Dockerfile
+// that says it is not for production) is done by the pipeline, which has
+// the file contents.
 func ClassifyContext(rel string) model.Context {
 	segs := strings.Split(rel, "/")
 	dirs, base := segs[:len(segs)-1], segs[len(segs)-1]
@@ -271,13 +438,26 @@ func ClassifyContext(rel string) model.Context {
 	if testRes.MatchString(base) {
 		return model.CtxTest
 	}
+	if len(scope) > 0 && strings.EqualFold(scope[0], "ci") {
+		return model.CtxTest // CI scripts and helpers at the top level
+	}
 	for _, s := range scope {
-		if testSeg[strings.ToLower(s)] {
+		if isTestDir(s) {
 			return model.CtxTest
 		}
 	}
+	if isGoFile(base) {
+		for _, s := range scope {
+			if isGoNonProductionDir(s) {
+				return model.CtxTest
+			}
+		}
+	}
+	if material.IsCandidate(base) && hasWord(base, materialTestWord) {
+		return model.CtxTest
+	}
 	for _, s := range scope {
-		if docsSeg[strings.ToLower(s)] {
+		if isDocsDir(s) {
 			return model.CtxDocs
 		}
 	}

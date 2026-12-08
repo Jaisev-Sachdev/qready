@@ -43,6 +43,136 @@ func TestClassifyContext(t *testing.T) {
 	}
 }
 
+// Test material, test suites and harnesses outside the conventional test
+// paths: the cases from the 2026-12-08 hand-labelled precision sample, and
+// look-alikes that must stay production.
+func TestClassifyContextTestMaterial(t *testing.T) {
+	cases := map[string]model.Context{
+		// Test suites, harnesses, vectors.
+		"testsuite/integration-arquillian/servers/auth-server/common/keystore/client.jks":                            model.CtxTest,
+		"testsuite/integration-arquillian/servers/auth-server/quarkus/src/main/content/conf/ocsp/certs/ca-chain.crt": model.CtxTest,
+		"regress/misc/fuzz-harness/fixed-keys.h":                                                                     model.CtxTest,
+		"regress/misc/sk-dummy/sk-dummy.c":                                                                           model.CtxTest,
+		"fuzz/dtlsserver.c":                                                                                          model.CtxTest,
+		"fuzz/Cargo.lock":                                                                                            model.CtxTest,
+		"rust/chains/tw_internet_computer/fuzz/Cargo.lock":                                                           model.CtxTest,
+		"vectors/cryptography_vectors/x509/custom/policy_constraints.pem":                                            model.CtxTest,
+		"ci/xtask/Cargo.lock":                                                                                        model.CtxTest,
+		// Directory names that start or end with a test word.
+		"test-ca/rsa-2048/end.cert": model.CtxTest,
+		"bindings/rust/standard/s2n-tls-metrics-subscriber/resources/test_certs/sqs_leaf.der": model.CtxTest,
+		"test-d/api.ts":                                     model.CtxTest,
+		"certs/test-pathlen/chainA-ICA1-key.pem":            model.CtxTest,
+		"rustls-test/benches/data/cert.pem":                 model.CtxTest,
+		"pgsc-test/src/main/java/org/bouncycastle/Sim.java": model.CtxTest,
+		"tools/oss-fuzz/build.c":                            model.CtxTest,
+		"lib/unit-tests/keys.c":                             model.CtxTest,
+		"IDE/Renesas/tools/example_keys/ca.pem":             model.CtxDocs,
+		"bindings/rust-examples/client/main.c":              model.CtxDocs,
+		// Go: directories the go tool ignores, test-helper packages.
+		"src/crypto/internal/fips140test/_browserbridge/go.mod": model.CtxTest,
+		"tempfork/sshtest/ssh/kex.go":                           model.CtxTest,
+		"src/net/http/httptest/server.go":                       model.CtxTest,
+		"_tools/go.mod":                                         model.CtxTest,
+		// Python scripts named as tests; key and certificate files named as tests.
+		"util/acvp-test.py":                       model.CtxTest,
+		"app/tests.py":                            model.CtxTest,
+		"src/crypto/x509/test-file.crt":           model.CtxTest,
+		".github/workflows/cosign-test.pub":       model.CtxTest,
+		"pki/clients/test-user-san@localhost.p12": model.CtxTest,
+
+		// Production look-alikes.
+		"certs/ca.pem":                           model.CtxProd, // certs/ alone says nothing
+		"deploy/certs/server.crt":                model.CtxProd,
+		"internal/ci/secrets.go":                 model.CtxProd, // only a top-level ci/ is CI tooling
+		"src/ab-test-service/keys.go":            model.CtxProd, // test in the middle of a name
+		"src/vectorsdb/index.py":                 model.CtxProd,
+		"cmd/cosign/cli/attest/attest.go":        model.CtxProd, // ends in "test", is not a test helper
+		"internal/latest/version.go":             model.CtxProd,
+		"lib/_internal/keys.py":                  model.CtxProd, // the '_' rule is Go's
+		"src/speedtest/client.c":                 model.CtxProd, // the "...test" rule is Go's
+		"src/attestation.py":                     model.CtxProd,
+		"tools/pytest_plugin.py":                 model.CtxProd,
+		"certs/attestation-root.pem":             model.CtxProd,
+		"res/latest.crt":                         model.CtxProd,
+		"internal/testhelpers_prod/x.go":         model.CtxProd,
+		"src/resample/filter.c":                  model.CtxProd,
+		"net/bakedroots/bakedroots.go":           model.CtxProd,
+		"src/main/java/com/acme/test/Tool.java":  model.CtxProd,
+		"src/main/java/com/acme/fuzz/Fuzzy.java": model.CtxProd,
+	}
+	for rel, want := range cases {
+		if got := ClassifyContext(rel); got != want {
+			t.Errorf("ClassifyContext(%q) = %s, want %s", rel, got, want)
+		}
+	}
+}
+
+// Keys and certificates that a script of the repository creates next to
+// them are test material; a script that only converts or fetches them, or
+// that installs packages, says nothing.
+func TestWalkGeneratedMaterial(t *testing.T) {
+	root := t.TempDir()
+	// wolfSSL-like certs/ with its renewal script; certs/1024/ is named by it.
+	write(t, root, "certs/renewcerts.sh", "#!/bin/sh\nopenssl req -new -x509 -key ca-key.pem -out ca-cert.pem\ncp ca-cert.pem 1024/ca-cert.pem\n")
+	write(t, root, "certs/ca-cert.pem", "x")
+	write(t, root, "certs/server-key.der", "x")
+	write(t, root, "certs/1024/ca-cert.pem", "x")
+	write(t, root, "certs/other/ca-cert.pem", "x") // not named by the parent's script
+	// rustls-like bogo/regen-certs (no extension) writing into keys/.
+	write(t, root, "bogo/regen-certs", "#!/bin/sh\nopenssl req -nodes -x509 -newkey rsa:1024 -keyout keys/rsa_1024_key.pem -out keys/rsa_1024_cert.pem\n")
+	write(t, root, "bogo/keys/rsa_1024_cert.pem", "x")
+	// A Java keystore made by keytool from a batch file.
+	write(t, root, "dev/tls/make.bat", "keytool -genkeypair -alias dev -keystore dev.jks\r\n")
+	write(t, root, "dev/tls/dev.jks", "x")
+	// Production look-alikes.
+	write(t, root, "deploy/certs/fetch.sh", "curl -fsSLo ca.pem https://pki.example.com/ca.pem\nopenssl x509 -in ca.pem -outform der -out ca.der\n")
+	write(t, root, "deploy/certs/ca.pem", "x")
+	write(t, root, "deploy/tls/setup.sh", "apt-get install -y openssl ca-certificates\n")
+	write(t, root, "deploy/tls/root.crt", "x")
+	write(t, root, "net/bakedroots/gen.sh", "openssl req -new -x509 -out test.pem\n")
+	write(t, root, "net/bakedroots/bakedroots.go", "package bakedroots\n") // source next to a generator stays code
+	write(t, root, "bin/ca.pem", "x")
+	write(t, root, "bin/tool", "\x00\x01openssl req -x509\x00") // binary: not a script
+	write(t, root, "certs/frodo/gen.c", "/* openssl req */\n")  // not a script
+	write(t, root, "certs/frodo/frodo-cert.pem", "x")
+
+	res, err := Walk(root, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]File{}
+	for _, f := range res.Files {
+		got[f.Rel] = f
+	}
+	want := map[string]model.Context{
+		"certs/ca-cert.pem":            model.CtxTest,
+		"certs/server-key.der":         model.CtxTest,
+		"certs/1024/ca-cert.pem":       model.CtxTest,
+		"certs/other/ca-cert.pem":      model.CtxProd,
+		"bogo/keys/rsa_1024_cert.pem":  model.CtxTest,
+		"dev/tls/dev.jks":              model.CtxTest,
+		"deploy/certs/ca.pem":          model.CtxProd,
+		"deploy/tls/root.crt":          model.CtxProd,
+		"net/bakedroots/bakedroots.go": model.CtxProd,
+		"bin/ca.pem":                   model.CtxProd,
+		"certs/frodo/frodo-cert.pem":   model.CtxProd,
+	}
+	for rel, ctx := range want {
+		f, ok := got[rel]
+		if !ok {
+			t.Errorf("%s not walked", rel)
+			continue
+		}
+		if f.Context != ctx {
+			t.Errorf("%s: context %s, want %s", rel, f.Context, ctx)
+		}
+	}
+	if _, ok := got["certs/renewcerts.sh"]; ok {
+		t.Error("a shell script is not a file to analyse")
+	}
+}
+
 func TestGlob(t *testing.T) {
 	cases := []struct {
 		glob, path string

@@ -390,3 +390,28 @@ func TestDockerfileRuntimeImages(t *testing.T) {
 		t.Errorf("no-default message: %+v", got)
 	}
 }
+
+// Only the comment block before the first instruction can say that the
+// whole image is not for production.
+func TestDockerfileNotForProduction(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      bool
+	}{
+		{"synapse editable", "# syntax=docker/dockerfile:1\n# This dockerfile builds an editable install of Synapse.\n#\n# Used by `complement.sh`. Not suitable for production use.\n\nARG PYTHON_VERSION=3.13\nFROM python:3.13-slim-trixie\n", true},
+		{"not for production", "# NOT FOR PRODUCTION\nFROM debian:trixie\n", true},
+		{"do not use", "#Do not use this image in production.\r\nFROM ubuntu:24.04\r\n", true},
+		{"across lines", "# This image is not intended for\n# production deployments.\nFROM alpine:3.22\n", true},
+
+		{"comment after FROM", "FROM debian:trixie AS dev\n# not for production\nFROM debian:trixie\n", false},
+		{"production image", "# Production image for the API.\nFROM debian:trixie\n", false},
+		{"tailscale wording", "# Note that this Dockerfile is currently NOT used to build any of the published\n# images.\nFROM alpine:3.24\n", false},
+		{"no header", "FROM debian:trixie\n", false},
+		{"empty", "", false},
+	}
+	for _, c := range cases {
+		if got := DockerfileNotForProduction([]byte(c.src)); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
