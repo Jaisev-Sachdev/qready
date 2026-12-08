@@ -261,7 +261,7 @@ Rules live in [`rules/`](rules) as data. See [docs/rules.md](docs/rules.md) or r
 ## Documentation
 
 - [docs/limitations.md](docs/limitations.md): what it misses, and why
-- [docs/accuracy.md](docs/accuracy.md): measured accuracy on BF-CBOM's bar exam, and how precision on real repositories will be measured
+- [docs/accuracy.md](docs/accuracy.md): measured accuracy on BF-CBOM's bar exam, and hand-labelled precision on 40 real repositories
 - [docs/decisions.md](docs/decisions.md): design decisions and their reasons
 - [docs/shakedown-2026-12-05.md](docs/shakedown-2026-12-05.md): pre-launch run on 8 real repositories, what broke and what changed
 - [docs/rules.md](docs/rules.md): rule catalogue

@@ -1,9 +1,9 @@
 # Accuracy
 
-Two measurements are planned. One is done:
+Two measurements, both done:
 
-1. **An independent benchmark with ground truth:** the bar exam of [BF-CBOM](https://github.com/SEG-UNIBE/BF-CBOM). Measured; results below.
-2. **Hand-labelled precision on real repositories.** Not measured yet. The method is set out below, and its table is filled from real labels only, never from estimates.
+1. **An independent benchmark with ground truth:** the bar exam of [BF-CBOM](https://github.com/SEG-UNIBE/BF-CBOM). Results below.
+2. **Hand-labelled precision on real repositories:** 319 findings from 40 public repositories, labelled against the source. 306 are correct: **95.9% precision**. Claude drafted the labels and the maintainer has not checked them yet; see [Who labelled](#who-labelled).
 
 ## BF-CBOM bar exam
 
@@ -71,7 +71,7 @@ go run ./tools/bfcbom -bfcbom ../BF-CBOM -check
 
 ## Hand-labelled precision on real repositories
 
-No numbers yet.
+Measured 2026-12-08 with qready v0.4.0. Of 319 sampled findings, 306 are true positives and 13 are false positives: **95.9% precision** (95% interval 93.2–97.6%). The AST tier is at 94.1%, above its 90% target, but its interval reaches down to 84.1%. [Results](#results-1) has the tables and the cause of every false positive.
 
 ### Method
 
@@ -124,6 +124,71 @@ Recall on real repositories is not measured. There is no ground-truth inventory 
 
 ### Results
 
+Measured 2026-12-08: qready v0.4.0, the 40 repositories at the commits in [`lists/seed.frozen.yaml`](../lists/seed.frozen.yaml), labels in [`testdata/labels.jsonl`](../testdata/labels.jsonl).
+
+**Scan.** All 40 repositories scanned without error. Three have no findings in the default view: bitcoinjs-lib, vodozemac and python-tuf. The other 37 have 6,093 findings: 2,337 material, 1,665 lexical, 1,206 identifier, 735 AST, 110 dependency and 40 posture. The sampling rule stopped at its floor, *c* = 4: 101 repository–tier groups gave 319 findings.
+
+**By rule family and tier,** as `qready precision` prints it:
+
 | Rule family | Tier | TP | FP | Unclear | Unlabelled | Precision |
 |---|---|---:|---:|---:|---:|---:|
-| *not yet measured* | | | | | | |
+| QR1xx | ast | 13 | 1 | 0 | 209 | 92.9% |
+| QR1xx | lexical | 19 | 1 | 0 | 269 | 95.0% |
+| QR2xx | ast | 26 | 0 | 0 | 216 | 100.0% |
+| QR2xx | lexical | 23 | 0 | 0 | 245 | 100.0% |
+| QR3xx | ast | 2 | 0 | 0 | 32 | 100.0% |
+| QR3xx | lexical | 0 | 1 | 0 | 9 | 0.0% |
+| QR4xx | dependency | 54 | 7 | 0 | 49 | 88.5% |
+| QR5xx | posture | 29 | 0 | 0 | 11 | 100.0% |
+| QR6xx | ast | 7 | 2 | 0 | 227 | 77.8% |
+| QR6xx | lexical | 17 | 0 | 0 | 1081 | 100.0% |
+| QR7xx | material | 58 | 0 | 0 | 2279 | 100.0% |
+| QR8xx | identifier | 58 | 1 | 0 | 1147 | 98.3% |
+| **all** | | 306 | 13 | | | 95.9% |
+
+No label is `unclear`. Most cells hold fewer than 30 labels, so a single false positive moves them by several points. QR3xx lexical is one label.
+
+**By tier,** with 95% Wilson intervals:
+
+| Tier | TP | FP | Precision | 95% interval |
+|---|---:|---:|---:|---|
+| AST | 48 | 3 | 94.1% | 84.1–98.0% |
+| Lexical | 59 | 2 | 96.7% | 88.8–99.1% |
+| Dependency | 54 | 7 | 88.5% | 78.2–94.3% |
+| Posture | 29 | 0 | 100.0% | 88.3–100.0% |
+| Material | 58 | 0 | 100.0% | 93.8–100.0% |
+| Identifier | 58 | 1 | 98.3% | 91.0–99.7% |
+| **All** | **306** | **13** | **95.9%** | **93.2–97.6%** |
+
+**Against the target.** The AST tier's 94.1% meets the 90% target as a point estimate. With 51 labels, its interval still reaches 84.1%, so the sample does not show that the true figure is above 90%.
+
+**The sample is not the population.** The rule takes at most four findings from each repository and tier. Small groups are therefore counted in full and large groups are thinned, and 95.9% is the precision of the sample. Weighting each group by its size gives 97.8% over all 6,093 findings, because the large groups are mostly material and identifier findings with no false positives. That weighting was not part of the pre-registered method, so it is a check, not the result.
+
+**Correct, but not production code.** 72 of the 306 true positives (24%) are labelled `context:`: 36 material, 11 dependency, 10 posture, 8 identifier, 6 lexical and 1 AST. Most are test keys and certificates kept outside test paths, such as wolfSSL's `certs/`, pyca's `vectors/` and Keycloak's testsuite modules, which the context classifier treats as production. The findings are correct, but they do not belong in a production inventory. One true positive is `params:`. cosign's `.github/workflows/cosign-test.key` is a committed private key, as reported, but it is encrypted, and the finding says it is unencrypted.
+
+**The 13 false positives**, by cause:
+
+- **QR402 (crypto dependency at a PQ-capable version) on `golang.org/x/crypto`, 6 findings:**
+  - [circl `go.mod:7`](https://github.com/cloudflare/circl/blob/31be93db4772d9482a06c44eb2ed134fdacd2a2b/go.mod#L7);
+  - go-ethereum [`go.mod:72`](https://github.com/ethereum/go-ethereum/blob/849a9dfaabc9875c506b10bde7d0c64a3bfa26af/go.mod#L72) and [`cmd/keeper/go.mod:35`](https://github.com/ethereum/go-ethereum/blob/849a9dfaabc9875c506b10bde7d0c64a3bfa26af/cmd/keeper/go.mod#L35);
+  - Go's [`src/go.mod:6`](https://github.com/golang/go/blob/5642724facea4b5b103dd104e88bf0760bf87136/src/go.mod#L6);
+  - keepassxc [`utils/keepassxc-cr-recovery/go.mod:5`](https://github.com/keepassxreboot/keepassxc/blob/2bc4c186808a877226d3ec5bc1ed247d0dccc70e/utils/keepassxc-cr-recovery/go.mod#L5);
+  - sigstore-go [`go.mod:22`](https://github.com/sigstore/sigstore-go/blob/de368ebe3227ff0622688a7dbf895fadd3bf5617/go.mod#L22).
+
+  x/crypto's post-quantum support is ML-KEM key exchange in `x/crypto/ssh`, and none of these modules imports that package. qready already scopes QR401 (below the first PQ-capable version) by imports and rewrites it to QR400 in this case. It does not scope QR402.
+- **QR604 (classical half of a hybrid key exchange), Go's [`src/crypto/tls/key_schedule.go:111`](https://github.com/golang/go/blob/5642724facea4b5b103dd104e88bf0760bf87136/src/crypto/tls/key_schedule.go#L111).** The `CurveP384` case is the standalone classical group. It is not the P-384 half of the hybrid on line 123. QR604 applies when the file names a hybrid and computes ML-KEM. Its guard for a classical-only use of the same curve knows the SSH names, such as `ecdh-sha2-nistp384`, but not TLS group names.
+- **QR304 (TLS maximum version pinned to 1.2), OpenVPN's [`ssl_openssl.c:2578`](https://github.com/OpenVPN/openvpn/blob/f3d1564d17ecab73ed01ed076704915d275f29be/src/openvpn/ssl_openssl.c#L2578).** The pin is on a throwaway context in `show_available_tls_ciphers_list`, which only lists the TLS 1.2 cipher suites. No connection uses it.
+- **QR601 (post-quantum signature: ML-DSA or SLH-DSA), bc-java's [`PrivateKeyInfoFactory.java:79`](https://github.com/bcgit/bc-java/blob/156bb51e412b7a2d087282b0fd53c2122a2653ef/core/src/main/java/org/bouncycastle/pqc/crypto/util/PrivateKeyInfoFactory.java#L79).** This is the legacy SPHINCS-256 key of 2015, not SLH-DSA (FIPS 205).
+- **QR110 (classical key pair, use not resolved), 2 findings:**
+  - GnuPG's [`keybox-openpgp.c:303`](https://github.com/gpg/gnupg/blob/52c687ba11736fe51c461b1e8f9f79370d792365/kbx/keybox-openpgp.c#L303) is the BrainpoolP512 half of a composite ML-KEM-1024 key.
+  - pyca's [`pkcs7.py:205`](https://github.com/pyca/cryptography/blob/1406735bbbd595d38246c8c74c47b81d45dc82fc/src/cryptography/hazmat/primitives/serialization/pkcs7.py#L205) is a padding object passed to a support check. No key pair is involved.
+- **QR400 (classical-only crypto dependency), jjwt's [`tdjar/pom.xml:51`](https://github.com/jwtk/jjwt/blob/fb71496164c71442d08adec4571d9616ed5e1b8d/tdjar/pom.xml#L51).** `jjwt-jackson` is the JSON serializer and ships no cryptography.
+- **QR801 (classical JOSE signature identifier), cosign's [`inspect.go:327`](https://github.com/sigstore/cosign/blob/7e6aad1e14b144a49e5613f22515160aaa8275bd/cmd/cosign/cli/bundle/inspect.go#L327).** `"Ed25519"` there is a display label in the bundle inspector, not an algorithm identifier.
+
+**A case the criteria did not settle.** Some identifier findings are a correct algorithm name in another library's namespace, which the rule's title calls a JOSE identifier: for example Botan's `"Ed25519"` in keepassxc, or OpenSSL's `"ML-DSA-87"` in strongSwan. This was decided during labelling. A name passed to a cryptographic API as the algorithm is TP, because the claim that the algorithm is used there holds. A name used only for display is FP, as in cosign above.
+
+### Who labelled
+
+- **Claude drafted all 319 labels** (`labeller: claude`), reading the source at the pinned commit for each one. Claude also helped build qready, so it is not an independent labeller.
+- **Claude re-read the source for 33 labels:** all 13 false positives, and 20 true positives chosen by hash (the lowest SHA-256 of `review\x1f<repo>\x1f<fingerprint>`). All 33 held.
+- **The maintainer has checked 0 labels.** Labels the maintainer checks change to `labeller: js`, and this page will give the count.

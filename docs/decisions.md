@@ -2,6 +2,21 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-08: Precision is published with drafted labels, and the labelling says who drafted them
+
+**Decision.** The first hand-labelled precision measurement (95.9% on 319 findings, see [accuracy](accuracy.md#hand-labelled-precision-on-real-repositories)) is published while its labels are Claude's drafts. The page says so and gives the count of labels the maintainer has checked, which is 0 for now.
+
+**Why.**
+- Every label is in `testdata/labels.jsonl` with its reason and the pinned commit, so anyone can check one.
+- Holding the number until the maintainer's check would change when it appears, not what it is based on.
+- The page states that Claude also helped build qready, so readers can weigh the labels.
+
+**One labelling call made after the criteria were fixed.** Some identifier findings are a correct algorithm name in another library's namespace, such as Botan's `"Ed25519"`. These are TP when the name is passed to a cryptographic API as the algorithm, and FP when it is only displayed.
+
+**What the labels triggered.** The 2026-12-07 decision on hybrid halves asked to be revisited "if labelled results show a QR604 that hides a standalone classical key exchange". One does: the standalone `CurveP384` case in Go's `crypto/tls/key_schedule.go`, which sits next to the P-384 hybrid in the same file. That is the first tuning round's first fix, with QR402's missing import scope second.
+
+**Revisit if** the maintainer's check overturns labels. The tables are then recomputed from the file, and this entry records the change.
+
 ## 2026-12-07: A hybrid's classical half and GitHub's sealed box are not sites to migrate
 
 **Decision.** These are the two precision misses from the head-to-head. Both are fixed by reading the file around a key-agreement call. Scoring v1's rules, weights and penalty classes are unchanged.

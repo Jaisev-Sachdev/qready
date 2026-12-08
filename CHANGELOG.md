@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Added
+
+- Hand-labelled precision on real repositories, published in [docs/accuracy.md](docs/accuracy.md). The method was committed before any scan. 40 public repositories were pinned to a commit ([`lists/seed.frozen.yaml`](lists/seed.frozen.yaml)) and scanned with v0.4.0. [`tools/labelsample`](tools/labelsample) then drew a hash-ordered sample of up to 4 findings per repository and tier, 319 in all, and each was labelled against the source ([`testdata/labels.jsonl`](testdata/labels.jsonl)). 306 are true positives: 95.9% precision, 94.1% in the AST tier. Claude drafted the labels; the maintainer has not checked them yet. The page lists the cause of all 13 false positives.
+
 ## [0.4.0] - 2026-12-07
 
 This release adds an inventory of algorithm identifiers that no crypto call reveals, in every report and in the CBOM, and fixes the two precision misses from the head-to-head. Scoring stays at v1, so scores still compare with v0.3.0, with one exception. A sealed box that GitHub's secrets API requires is no longer penalised, so a repository like cosign gains up to 10 points (91 to 100).
