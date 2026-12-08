@@ -2,6 +2,64 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-08: Test material outside test paths is not production
+
+**Decision.** The context classifier gains narrow signals for test keys, certificates, vectors and harnesses kept outside conventional test paths. A finding they match moves from `prod` to `test` (or `docs`), so it leaves the default view and the score, like any finding in `test/`. `--include-tests` still shows it. Scoring v1's rules, weights and penalty classes are unchanged.
+- **Directory names**, anywhere in the path:
+  - `testsuite`, `testsuites`, `regress`, `fuzz`, `fuzzing`, `fuzzer`, `fuzzers` and `vectors`.
+  - A name of several words joined by `-`, `_` or `.` is test when its first word is test, tests, testing or fuzz, or its last word is test, tests, fuzz or vectors: `test-ca`, `test_certs`, `test-d`, `unit-tests`, `oss-fuzz`, `cryptography_vectors`. A test word in the middle (`ab-test-service`) does not count.
+  - The same rule makes a name docs when its first or last word is example(s), sample(s) or demo(s): `example_keys`, `rust-examples`, `ssh-auth-none-demo`.
+  - `ci` counts only as the top-level directory. Deeper down, `internal/ci` can be a package that talks to a CI service, and qready's own sample has one.
+- **Go.** This applies to `.go` files, `go.mod`, `go.sum` and `go.work`. A directory whose name starts with `_` is left out of the module's packages by the go tool. A name ending in `test` is Go's convention for a package of test helpers (`httptest`, `sshtest`, `fips140test`). `attest`, `contest`, `latest` and `protest` are excluded.
+- **Python scripts** named `*-test.py`, `*-tests.py`, `test.py`, `tests.py` or `test-*.py`, next to pytest's `test_*.py` and `*_test.py`. A module name cannot contain a hyphen, so these are scripts (OpenSSL's `util/acvp-test.py`).
+- **Key and certificate files:**
+  - A file name containing the word test, tests or testing: `test-file.crt`, `cosign-test.pub`.
+  - A certificate or request whose subject or issuer contains that word: "Test CA", "Go platform verifier testing root", `www.example.test`. Inside a longer word it does not count ("Attestation", "Testflight"). This also applies to a PEM block embedded in source. The rest of that file keeps its context.
+  - A file in a directory with a script that creates keys or certificates. The commands that count are:
+    - `openssl req`, `genrsa`, `genpkey`, `gendsa`, `ecparam`, `ca` and `x509 -req`;
+    - `keytool -genkeypair`;
+    - `cfssl gencert`;
+    - `certtool --generate-*`;
+    - `step certificate create`.
+
+    A script one directory up counts too, if it names the directory: `1024/` in wolfSSL's `certs/renewcerts.sh`, `keys/` in rustls's `bogo/regen-certs`. A script is a shell, PowerShell, batch, Python, Perl or Ruby file, a makefile, or a file without an extension. Scripts are read as text, never run, and only when a key or certificate file sits next to them. Converting a file (`openssl x509 -outform der`) or installing a package (`apt-get install openssl ca-certificates`) does not count.
+- **Dockerfiles** whose header says the image is not for production: "Not suitable for production use", "do not use in production". The header is the comment block before the first instruction.
+
+A directory named `certs` is not a signal on its own: production deployments keep their CA certificates in `certs/` too. tailscale's baked-in roots in `net/bakedroots/` stay production.
+
+**Score and verdict changes.** Measured on shallow clones of the 40 repositories in `lists/seed.frozen.yaml`, at the commits of the precision sample, with cgo and `--no-repo-config`:
+- **No score changes** on any of the 40.
+- **Two verdicts change:**
+  - **agave**: KEX goes from "protected" (rustls + aws-lc-rs default) to "not observed". The only rustls with aws-lc-rs was in `ci/xtask/Cargo.lock`, a CI helper. The score stays 100, because the lost +10 credit was not offsetting any penalty.
+  - **panva/jose**: Signatures goes from "plan" (2 classical signing paths, PQ signatures in use) to "not observed". Both signing paths and the ML-DSA credit were in `test-d/`, compile-only type tests. The score stays 100. jose's own signing goes through WebCrypto with the algorithm chosen at runtime, which qready does not resolve (see [limitations](limitations.md#detection)). So "not observed" is a detection gap, not a finding about jose.
+- **Six repositories** count fewer sites in a verdict reason. Their scores do not move. Every penalty class that loses sites keeps at least 4, where scoring v1's site factor reaches its cap of 3, and go-ethereum's removed paths were not penalised:
+  - age: KEX 6 → 5 (`tag/internal/tagtest`);
+  - bc-java: KEX 74 → 70, signatures 78 → 74 (`pgsc-test`, a smart-card simulator);
+  - go-ethereum: signatures 66 → 60 (devp2p's `ethtest`, `v4test` and `v5test` protocol test suites);
+  - OpenSSH: signatures 20 → 17 (`regress/`);
+  - tailscale: KEX 16 → 14, signatures 33 → 19 (`tstest/`, `tempfork/sshtest`);
+  - wolfSSL: KEX 64 → 63, signatures 102 → 101 (`IDE/QNX/example-server`).
+- **The default view** across the 40 goes from 6,093 to 3,908 findings. 2,185 findings in 18 repositories move out: 2,083 material, 46 AST, 26 identifier, 18 lexical, 9 dependency and 3 posture. pyca's `vectors/` accounts for 1,182 of them, wolfSSL for 659 and rustls for 140. One of the three posture findings, the QR500 of Go's `fips140test/_browserbridge/go.mod`, is no longer reported at all, since Go posture reads only production modules.
+
+**Labelled sample.** Of the 72 true positives labelled `context:` in the 2026-12-08 precision sample, 46 leave the default view: 29 material, 6 identifier, 5 lexical, 3 dependency and 3 posture. One other labelled finding moves: cosign's `.github/workflows/cosign-test.key`, a CI test key labelled TP with `params:`. `testdata/labels.jsonl` and the accuracy tables are unchanged, because they describe v0.4.0.
+
+**Why.** The precision measurement found that 72 of 306 true positives were correct findings in code or files that do not ship. That is 24%, and half of them are keys and certificates. They inflate the production inventory: pyca's test vectors alone were 1,182 of the 6,093 findings in the default view. They can also decide a verdict, as agave's and jose's show. Each signal is something a reader can check by looking at the path, the certificate or the script next to it.
+
+**Edges.**
+- **Still production (26 of the 72):**
+  - 7 findings on build and CI images whose Dockerfile does not say so: Go's BoringCrypto container, libsignal's `java/` and `node/` images, strongSwan's Android OpenSSL build, wallet-core's and wolfSSL's build images, and tailscale's root Dockerfile.
+  - 8 lockfile entries of crates or modules used only by tests, examples or code generators: bitwarden's `util/RustSdk` (a test-data seeder), circl's avo `asm/` modules, and rustls's workspace `Cargo.lock` (connect-tests and examples).
+  - 8 findings in non-production code in directories with no test name: jose's `tap/` tests and `cookbook/` test vectors, Synapse's `scripts-dev/` developer script, strongSwan's load-tester plugin, and the ECDH header of bitcoin's secp256k1 subtree, a module bitcoin's build turns off.
+  - 3 findings on key and certificate files with no test word in their name, subject or directory: Go's `platform_root_key.pem`, the key of its "testing root" certificate, and OpenSSL's `apps/dsa-ca.pem` and `dsa-pca.pem`, samples named CN=CA and CN=PCA.
+- **Now hidden, though they can be production:**
+  - A certificate for a test or staging host that production code pins. libsignal's `rust/net/res/sgx_test_server_cert.cer` (`backend1.svr3.test.signal.org`) is now hidden; no code in the repository refers to it.
+  - A production CA certificate kept next to a script that creates certificate requests.
+  - A Go module in a `_` directory that is built on its own, and a Go package whose name ends in `test` without being a test helper.
+  - A Python script named `*-test.py` that is not a test.
+- **Pull requests.** A pull request can use any of these signals to hide a finding, as it can by moving code into `test/` (see [limitations](limitations.md#untrusted-pull-requests)).
+
+**Revisit if** a labelled sample shows a production key, certificate or module hidden by one of these signals, or if build images and test-only lockfiles turn out common enough to need a signal of their own.
+
 ## 2026-12-07: A hybrid's classical half and GitHub's sealed box are not sites to migrate
 
 **Decision.** These are the two precision misses from the head-to-head. Both are fixed by reading the file around a key-agreement call. Scoring v1's rules, weights and penalty classes are unchanged.

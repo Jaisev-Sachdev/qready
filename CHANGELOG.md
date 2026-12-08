@@ -4,6 +4,27 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 ## [Unreleased]
 
+### Changed
+
+- Test keys, certificates, test vectors and test harnesses kept outside conventional test paths are no longer reported as production. They move to the test (or docs) context, so they leave the default view and the score; `--include-tests` shows them. The new signals are:
+  - directories named `testsuite`, `regress`, `fuzz` or `vectors`, or whose name starts or ends with a test word: `test-ca`, `test_certs`, `unit-tests`, `oss-fuzz`, `cryptography_vectors`;
+  - a top-level `ci/`;
+  - directories whose name starts or ends with example, sample or demo, which become docs;
+  - Go code under a `_` directory or in a test-helper package (`httptest`, `sshtest`, `fips140test`);
+  - Python scripts named `*-test.py`, `test.py` or `tests.py`;
+  - key and certificate files with test in their name;
+  - certificates whose subject or issuer says test ("Test CA", "Go platform verifier testing root");
+  - keys and certificates that a script next to them creates with openssl, keytool, cfssl, certtool or step;
+  - Dockerfiles whose header says they are not for production.
+
+  A directory named `certs` alone is not a signal, so production roots such as tailscale's baked-in ones stay production. In the 2026-12-08 precision sample, 46 of the 72 correct findings labelled as non-production code now leave the default view. Across the 40 frozen seed repositories, the default view shrinks from 6,093 to 3,908 findings; 2,083 of the findings that move out are keys and certificates, 1,182 of them pyca's test vectors.
+  - **Score and verdict changes:**
+    - No score changes on the 40 seed repositories.
+    - agave's KEX verdict goes from "protected" to "not observed": its only rustls with aws-lc-rs was the CI helper `ci/xtask`.
+    - panva/jose's Signatures verdict goes from "plan" to "not observed": its two signing paths and its ML-DSA credit were compile-only type tests in `test-d/`.
+    - Six repositories count fewer sites in a verdict reason (tailscale's signatures, for one, go from 33 to 19 paths); their scores do not move.
+  - Scoring v1's rules and weights are unchanged. See `docs/decisions.md`.
+
 ## [0.4.0] - 2026-12-07
 
 This release adds an inventory of algorithm identifiers that no crypto call reveals, in every report and in the CBOM, and fixes the two precision misses from the head-to-head. Scoring stays at v1, so scores still compare with v0.3.0, with one exception. A sealed box that GitHub's secrets API requires is no longer penalised, so a repository like cosign gains up to 10 points (91 to 100).
