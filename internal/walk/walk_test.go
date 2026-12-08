@@ -132,9 +132,13 @@ func TestWalkGeneratedMaterial(t *testing.T) {
 	// rustls-like bogo/regen-certs (no extension) writing into keys/.
 	write(t, root, "bogo/regen-certs", "#!/bin/sh\nopenssl req -nodes -x509 -newkey rsa:1024 -keyout keys/rsa_1024_key.pem -out keys/rsa_1024_cert.pem\n")
 	write(t, root, "bogo/keys/rsa_1024_cert.pem", "x")
-	// A Java keystore made by keytool from a batch file.
-	write(t, root, "dev/tls/make.bat", "keytool -genkeypair -alias dev -keystore dev.jks\r\n")
+	// A Java keystore whose request keytool signs with a CA of its own,
+	// from a batch file.
+	write(t, root, "dev/tls/make.bat", "keytool -genkeypair -alias dev -keystore dev.jks\r\nkeytool -certreq -alias dev -keystore dev.jks -file dev.csr\r\nkeytool -gencert -alias ca -keystore ca.jks -infile dev.csr -outfile dev.crt\r\n")
 	write(t, root, "dev/tls/dev.jks", "x")
+	// A request signed on the same line it is made; a CSR then a self-signed root.
+	write(t, root, "pki/d/gen.sh", "openssl req -new -key d.key -out d.csr && openssl x509 -req -in d.csr -signkey d.key -out d.crt\n")
+	write(t, root, "pki/d/d.crt", "x")
 	// Production look-alikes.
 	write(t, root, "deploy/certs/fetch.sh", "curl -fsSLo ca.pem https://pki.example.com/ca.pem\nopenssl x509 -in ca.pem -outform der -out ca.der\n")
 	write(t, root, "deploy/certs/ca.pem", "x")
@@ -159,6 +163,21 @@ func TestWalkGeneratedMaterial(t *testing.T) {
 	write(t, root, "deploy/tls/make-csr.sh", "#!/bin/sh\nopenssl genrsa -out server.key 2048\nopenssl req -new -key server.key -out server.csr -subj /CN=api.example.org\n")
 	write(t, root, "deploy/tls/server.key", "x")
 	write(t, root, "deploy/tls/server.crt", "x")
+	// The same with keytool: -genkeypair writes a placeholder self-signed
+	// certificate that the CA-issued one replaces. So with a self-signed
+	// placeholder from openssl, cfssl, certtool or step next to a request.
+	write(t, root, "ops/keystore/make-keystore.sh", "#!/bin/sh\nkeytool -genkeypair -alias api -keystore api.jks -dname CN=api.example.org\nkeytool -certreq -alias api -keystore api.jks -file api.csr\n")
+	write(t, root, "ops/keystore/api.jks", "x")
+	write(t, root, "ops/genkeypair/make.sh", "keytool -genkey -alias api -keyalg RSA -keystore api.p12\n")
+	write(t, root, "ops/genkeypair/api.p12", "x")
+	write(t, root, "ops/openssl/make.sh", "openssl req -x509 -newkey rsa:2048 -nodes -keyout tmp.key -out placeholder.crt -subj /CN=localhost\nopenssl req -new -key api.key -out api.csr\n")
+	write(t, root, "ops/openssl/api.crt", "x")
+	write(t, root, "ops/cfssl/make.sh", "cfssl genkey csr.json | cfssljson -bare api\n")
+	write(t, root, "ops/cfssl/api.pem", "x")
+	write(t, root, "ops/certtool/make.sh", "certtool --generate-privkey --outfile api.key\ncerttool --generate-request --load-privkey api.key --outfile api.csr\n")
+	write(t, root, "ops/certtool/api.crt", "x")
+	write(t, root, "ops/step/make.sh", "step certificate create api.example.org api.csr api.key --csr\n")
+	write(t, root, "ops/step/api.crt", "x")
 	// A parent's script or Dockerfile that names the directory only inside
 	// a longer path, or in a comment about another path.
 	write(t, root, "Dockerfile", "FROM debian:trixie\nRUN openssl req -x509 -nodes -newkey rsa:2048 -keyout /tmp/dev.key -out /tmp/dev.crt && cp /tmp/dev.crt /etc/ssl/certs/\nRUN openssl req -x509 -nodes -newkey rsa:2048 -keyout tls/img.key -out tls/img.crt\n")
@@ -200,6 +219,13 @@ func TestWalkGeneratedMaterial(t *testing.T) {
 		"pki/c/c.crt":                  model.CtxTest,
 		"deploy/tls/server.key":        model.CtxProd,
 		"deploy/tls/server.crt":        model.CtxProd,
+		"pki/d/d.crt":                  model.CtxTest,
+		"ops/keystore/api.jks":         model.CtxProd,
+		"ops/genkeypair/api.p12":       model.CtxProd,
+		"ops/openssl/api.crt":          model.CtxProd,
+		"ops/cfssl/api.pem":            model.CtxProd,
+		"ops/certtool/api.crt":         model.CtxProd,
+		"ops/step/api.crt":             model.CtxProd,
 		"ssl/ca-bundle.pem":            model.CtxProd,
 		"tls/release.crt":              model.CtxProd,
 		"opt/frodokem/frodo.crt":       model.CtxProd,

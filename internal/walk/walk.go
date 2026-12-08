@@ -246,17 +246,96 @@ func Walk(root string, opts Options) (*Result, error) {
 
 // ---- generated test material ----
 
-// mintCmd is a command that issues a certificate: it self-signs one or
-// signs one with a CA of its own. A command that only makes a key or a
-// certificate request (openssl genrsa, openssl req -new) does not count:
-// that is how production keys are made, and their certificates come from
-// a CA outside the repository. "openssl ca" must be followed by a space:
-// "apt-get install openssl ca-certificates" issues nothing.
-var mintCmd = regexp.MustCompile(`(?:\bopenssl|\$\{?OPENSSL\}?)\s+(?:req\b[^\n]*\s-x509\b|x509\b[^\n]*\s-(?:req|signkey)\b|ca(?:\s|$))` +
-	`|\bkeytool\b[^\n]*\s-(?:genkey(?:pair)?|gencert)\b` +
-	`|\bcfssl\s+(?:gencert|selfsign|sign)\b` +
-	`|\bcerttool\b[^\n]*\s--generate-(?:self-signed|certificate)\b` +
-	`|\bstep\s+certificate\s+create\b`)
+// certCmd is a command that makes certificates or certificate requests:
+// openssl req, x509 and ca, keytool, cfssl, certtool and step. "openssl
+// ca" must be followed by a space: "apt-get install openssl
+// ca-certificates" makes nothing.
+var certCmd = regexp.MustCompile(`(?:\bopenssl|\$\{?OPENSSL\}?)\s+(req|x509|ca)(?:\s|$)` +
+	`|\b(keytool)\b` +
+	`|\bcfssl\s+(gencert|selfsign|sign|genkey)\b` +
+	`|\b(certtool)\b` +
+	`|\bstep\s+certificate\s+(create)\b`)
+
+// Options read in the rest of a command's line.
+var (
+	optX509     = regexp.MustCompile(`\s-x509\b`)
+	optSignReq  = regexp.MustCompile(`\s-(?:req|signkey)\b`)
+	optGencert  = regexp.MustCompile(`\s-gencert\b`)
+	optCertreq  = regexp.MustCompile(`\s-certreq\b`)
+	optInitCA   = regexp.MustCompile(`\s-initca\b`)
+	optSelfSign = regexp.MustCompile(`\s--generate-self-signed\b`)
+	optGenCert  = regexp.MustCompile(`\s--generate-certificate\b`)
+	optGenReq   = regexp.MustCompile(`\s--generate-request\b`)
+	optStepCSR  = regexp.MustCompile(`\s--csr\b`)
+	optStepCA   = regexp.MustCompile(`\s--ca\b`)
+)
+
+// certOps is what a script does with certificates.
+type certOps struct {
+	issues   bool // self-signs one: openssl req -x509, cfssl selfsign
+	signs    bool // signs one with a key of its own: openssl x509 -req, openssl ca, keytool -gencert
+	requests bool // makes a request for a CA to sign: openssl req without -x509, keytool -certreq
+}
+
+// scriptCertOps classifies each certificate command of a script by its
+// options on the same line (continuation lines joined).
+func scriptCertOps(src []byte) certOps {
+	var ops certOps
+	for _, line := range bytes.Split(joinLines(src), []byte("\n")) {
+		ms := certCmd.FindAllSubmatchIndex(line, -1)
+		for k, m := range ms {
+			end := len(line)
+			if k+1 < len(ms) {
+				end = ms[k+1][0]
+			}
+			seg := line[m[0]:end]
+			group := func(i int) string {
+				if m[2*i] < 0 {
+					return ""
+				}
+				return string(line[m[2*i]:m[2*i+1]])
+			}
+			switch {
+			case group(1) == "req" && optX509.Match(seg):
+				ops.issues = true
+			case group(1) == "req":
+				ops.requests = true
+			case group(1) == "x509" && optSignReq.Match(seg), group(1) == "ca":
+				ops.signs = true
+			case group(2) != "": // keytool: -genkeypair only writes a placeholder self-signed certificate
+				ops.signs = ops.signs || optGencert.Match(seg)
+				ops.requests = ops.requests || optCertreq.Match(seg)
+			case group(3) == "selfsign", group(3) != "" && optInitCA.Match(seg):
+				ops.issues = true
+			case group(3) == "genkey":
+				ops.requests = true
+			case group(3) != "": // gencert, sign
+				ops.signs = true
+			case group(4) != "": // certtool
+				ops.issues = ops.issues || optSelfSign.Match(seg)
+				ops.signs = ops.signs || optGenCert.Match(seg)
+				ops.requests = ops.requests || optGenReq.Match(seg)
+			case group(5) != "" && optStepCSR.Match(seg):
+				ops.requests = true
+			case group(5) != "" && optStepCA.Match(seg):
+				ops.signs = true
+			case group(5) != "":
+				ops.issues = true
+			}
+		}
+	}
+	return ops
+}
+
+// mints reports whether a script makes certificates itself. It does when
+// it signs one with a key of its own, or self-signs one and makes no
+// request for a CA. A script that makes keys and requests is how
+// production keys are made, with the certificate issued by a CA outside
+// the repository: openssl genrsa and req -new, or keytool -genkeypair
+// (whose self-signed certificate is a placeholder) and -certreq.
+func (o certOps) mints() bool {
+	return o.signs || o.issues && !o.requests
+}
 
 // maxScriptBytes caps how much of a script is read; wolfSSL's
 // certs/renewcerts.sh, among the largest, is about 40 KB.
@@ -306,7 +385,7 @@ func (g *genScripts) generators(dir string) [][]byte {
 		if !done {
 			if !needsShebang(path.Base(filepath.ToSlash(p))) || hasShebang(p) {
 				src, err := fsutil.ReadRegular(p, maxScriptBytes)
-				if err == nil && bytes.IndexByte(src, 0) < 0 && mintCmd.Match(joinLines(src)) {
+				if err == nil && bytes.IndexByte(src, 0) < 0 && scriptCertOps(src).mints() {
 					b = src
 				}
 			}

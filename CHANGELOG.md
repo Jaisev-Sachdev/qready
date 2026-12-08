@@ -13,7 +13,7 @@ All notable changes are listed here. Versions follow [semantic versioning](https
   - Python scripts named `*-test.py`, `test-*.py` or `tests.py`;
   - key and certificate files with test in their name;
   - certificates whose subject or issuer says test ("Test CA", "Go platform verifier testing root");
-  - keys and certificates next to a script that issues certificates (self-signs them or signs them with its own CA) with openssl, keytool, cfssl, certtool or step. A script that only makes keys or certificate requests does not count, since that is how production keys are made;
+  - keys and certificates next to a script that signs certificates with a key of its own (openssl, keytool, cfssl, certtool or step), or that self-signs one and requests none from a CA. A script that makes keys and certificate requests does not count, even with a self-signed placeholder such as `keytool -genkeypair` writes, since that is how production keys are made;
   - Dockerfiles whose header says they are not for production, unless the warning carries a condition ("without changing the default credentials").
 
   A directory named `certs` alone is not a signal, so production roots such as tailscale's baked-in ones stay production. In the 2026-12-08 precision sample, 44 of the 72 correct findings labelled as non-production code now leave the default view. Across the 40 frozen seed repositories, the default view shrinks from 6,093 to 3,937 findings; 2,069 of the findings that move out are keys and certificates, 1,182 of them pyca's test vectors.
