@@ -35,3 +35,20 @@ func TestReadRegular(t *testing.T) {
 		t.Errorf("symlink must not be followed, got %v", err)
 	}
 }
+
+func TestReadHead(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "script")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := ReadHead(p, 2); err != nil || string(b) != "#!" {
+		t.Fatalf("ReadHead = %q, %v", b, err)
+	}
+	if b, err := ReadHead(p, 64); err != nil || string(b) != "#!/bin/sh\n" {
+		t.Errorf("short file: ReadHead = %q, %v", b, err)
+	}
+	if _, err := ReadHead(dir, 2); !errors.Is(err, ErrNotRegular) {
+		t.Errorf("directory should be refused, got %v", err)
+	}
+}

@@ -41,3 +41,27 @@ func ReadRegular(path string, max int64) ([]byte, error) {
 	}
 	return b, nil
 }
+
+// ReadHead reads at most the first n bytes of path, only if it is a
+// regular file (never following a symlink). A shorter file is returned
+// whole.
+func ReadHead(path string, n int) ([]byte, error) {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: %w", path, ErrNotRegular)
+	}
+	fh, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = fh.Close() }()
+	b := make([]byte, n)
+	k, err := io.ReadFull(fh, b)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, err
+	}
+	return b[:k], nil
+}

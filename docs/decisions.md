@@ -2,6 +2,107 @@
 
 Short records of choices that shape qready, with the reason and what would change them. Newest first.
 
+## 2026-12-08: Test material outside test paths is not production
+
+**Decision.** The context classifier gains narrow signals for test keys, certificates, vectors and harnesses kept outside conventional test paths. A finding they match moves from `prod` to `test` (or `docs`), so it leaves the default view and the score, like any finding in `test/`. `--include-tests` still shows it. Scoring v1's rules, weights and penalty classes are unchanged.
+- **Directory names**, anywhere in the path:
+  - `testsuite`, `testsuites`, `regress`, `fuzz`, `fuzzing`, `fuzzer`, `fuzzers` and `vectors`.
+  - A name of several words joined by `-`, `_` or `.` is test when its first word is test, tests, testing or fuzz, or its last word is test, tests, fuzz or vectors: `test-ca`, `test_certs`, `test-d`, `unit-tests`, `oss-fuzz`, `cryptography_vectors`. A test word in the middle (`ab-test-service`) does not count, and neither does a last word after one that makes a product feature: `ab-test`, `a-b-test`, `split-test`, `speed-test`.
+  - The same rule makes a name docs when its first word is example(s) or sample(s), or its last word is example(s), sample(s) or demo(s): `example_keys`, `rust-examples`, `ssh-auth-none-demo`. A first word demo does not count: `demo-gateway` may be a gateway.
+  - `ci` is not a signal. It holds CI helpers, but also release images and release-signing scripts, which are production.
+- **Go.** This applies to `.go` files, `go.mod`, `go.sum` and `go.work`. A directory whose name starts with `_` is left out of the module's packages by the go tool. A directory named after another directory of the tree plus `test` is Go's convention for a package of test helpers: `net/http/httptest`, age's `tag/internal/tagtest`, tailscale's `tempfork/sshtest` beside `ssh/`. A name ending in `test` with no such directory stays production: FIPS `selftest` code ships in the binary, and `speedtest` or `loadtest` may be features. `attest`, `contest`, `latest` and `protest` are excluded.
+- **Python scripts** named `*-test.py`, `*-tests.py`, `tests.py` or `test-*.py`, next to pytest's `test_*.py` and `*_test.py`. A module name cannot contain a hyphen, so the hyphenated ones are scripts (OpenSSL's `util/acvp-test.py`); `tests.py` is Django's test module. A bare `test.py` is not a signal: Django ships its `test` management command as `commands/test.py`.
+- **Key and certificate files:**
+  - A file name containing the word test, tests or testing: `test-file.crt`, `cosign-test.pub`.
+  - A certificate or request whose subject or issuer contains that word: "Test CA", "Go platform verifier testing root", `www.example.test`. Inside a longer word it does not count ("Attestation", "Testflight"). This also applies to a PEM block embedded in source. The rest of that file keeps its context.
+  - A file in a directory with a script that makes certificates itself. Each command is read with the options on its line:
+    - signing with a key of its own: `openssl x509 -req` or `-signkey`, `openssl ca`, `keytool -gencert`, `cfssl gencert` or `sign`, `certtool --generate-certificate`, `step certificate create --ca`;
+    - self-signing: `openssl req -x509`, `cfssl selfsign` or `-initca`, `certtool --generate-self-signed`, `step certificate create`;
+    - requesting from a CA: `openssl req` without `-x509`, `keytool -certreq`, `cfssl genkey`, `certtool --generate-request`, `step certificate create --csr`.
+
+    A script counts if it signs, or if it self-signs and makes no request. A script that makes keys and requests is how production keys are made, and their certificate comes from a CA outside the repository: `openssl genrsa` and `openssl req -new`, or `keytool -genkeypair` and `-certreq`. `-genkeypair` writes a self-signed certificate, but only as a placeholder for the CA-issued one, so it does not count on its own either. wolfSSL's scripts make requests too, but sign them with their own CA. A script one directory up counts too, if it names the directory as a relative path: `1024/` in wolfSSL's `certs/renewcerts.sh`, `keys/` in rustls's `bogo/regen-certs`. A name inside a longer path (`/etc/ssl/certs/`, `certs/frodokem/`, `../keys/`) does not count. A script is a shell, PowerShell, batch, Python, Perl or Ruby file, a makefile, or a file without an extension that starts with `#!`. A Dockerfile is not: its commands make files inside an image, not the repository's. Scripts are read as text, never run, and only when a key or certificate file sits next to them. Converting a file (`openssl x509 -outform der`) or installing a package (`apt-get install openssl ca-certificates`) does not count.
+- **Dockerfiles** whose header says the image is not for production: "Not suitable for production use", "do not use in production". The header is the comment block before the first instruction. A warning with a condition in the same sentence ("Do not use in production without changing the default credentials", "unless", "until") is about a production image and does not count.
+
+A directory named `certs` is not a signal on its own: production deployments keep their CA certificates in `certs/` too. tailscale's baked-in roots in `net/bakedroots/` stay production.
+
+**Score and verdict changes.** Measured on shallow clones of the 40 repositories in `lists/seed.frozen.yaml`, at the commits of the precision sample, with cgo and `--no-repo-config`:
+- **No score changes** on any of the 40.
+- **One verdict changes:** panva/jose's Signatures goes from "plan" (2 classical signing paths, PQ signatures in use) to "not observed". Both signing paths and the ML-DSA credit were in `test-d/`, compile-only type tests. The score stays 100. jose's own signing goes through WebCrypto with the algorithm chosen at runtime, which qready does not resolve (see [limitations](limitations.md#detection)). So "not observed" is a detection gap, not a finding about jose.
+- **Six repositories** count fewer sites in a verdict reason. Their scores do not move. Every penalty class that loses sites keeps at least 4, where scoring v1's site factor reaches its cap of 3, and go-ethereum's removed paths were not penalised:
+  - age: KEX 6 → 5 (`tag/internal/tagtest`);
+  - bc-java: KEX 74 → 70, signatures 78 → 74 (`pgsc-test`, a smart-card simulator);
+  - go-ethereum: signatures 66 → 63 (devp2p's `ethtest` protocol test suite);
+  - OpenSSH: signatures 20 → 17 (`regress/`);
+  - tailscale: KEX 16 → 14, signatures 33 → 23 (`tempfork/sshtest`, `tstest/acmetest`, `cmd/ssh-auth-none-demo`);
+  - wolfSSL: KEX 64 → 63, signatures 102 → 101 (`IDE/QNX/example-server`).
+- **The default view** across the 40 goes from 6,093 to 3,937 findings. 2,156 findings in 17 repositories move out: 2,069 material, 35 AST, 26 identifier, 18 lexical, 6 dependency and 2 posture. pyca's `vectors/` accounts for 1,182 of them, wolfSSL for 645 and rustls for 140. One of the two posture findings, the QR500 of Go's `fips140test/_browserbridge/go.mod`, is no longer reported at all, since Go posture reads only production modules.
+
+**Labelled sample.** Of the 72 true positives labelled `context:` in the 2026-12-08 precision sample, 44 leave the default view: 29 material, 6 identifier, 5 lexical, 2 dependency and 2 posture. One other labelled finding moves: cosign's `.github/workflows/cosign-test.key`, a CI test key labelled TP with `params:`. `testdata/labels.jsonl` and the accuracy tables are unchanged, because they describe v0.4.0.
+
+**Why.** The precision measurement found that 72 of 306 true positives were correct findings in code or files that do not ship. That is 24%, and half of them are keys and certificates. They inflate the production inventory: pyca's test vectors alone were 1,182 of the 6,093 findings in the default view. They can also decide a verdict, as jose's shows. Each signal is something a reader can check by looking at the path, the certificate or the script next to it.
+
+**Edges.**
+- **Still production (28 of the 72):**
+  - 2 findings on agave's `ci/xtask/Cargo.lock`, a CI helper. `ci/` is not a signal, so agave's KEX verdict stays "protected" on the strength of that helper's rustls with aws-lc-rs.
+  - 7 findings on build and CI images whose Dockerfile does not say so: Go's BoringCrypto container, libsignal's `java/` and `node/` images, strongSwan's Android OpenSSL build, wallet-core's and wolfSSL's build images, and tailscale's root Dockerfile.
+  - 8 lockfile entries of crates or modules used only by tests, examples or code generators: bitwarden's `util/RustSdk` (a test-data seeder), circl's avo `asm/` modules, and rustls's workspace `Cargo.lock` (connect-tests and examples).
+  - 8 findings in non-production code in directories with no test name: jose's `tap/` tests and `cookbook/` test vectors, Synapse's `scripts-dev/` developer script, strongSwan's load-tester plugin, and the ECDH header of bitcoin's secp256k1 subtree, a module bitcoin's build turns off.
+  - 3 findings on key and certificate files with no test word in their name, subject or directory: Go's `platform_root_key.pem`, the key of its "testing root" certificate, and OpenSSL's `apps/dsa-ca.pem` and `dsa-pca.pem`, samples named CN=CA and CN=PCA.
+
+  Outside the sample, some test code and material stays production too: wolfSSL's `certs/statickeys/` (made by a script that only creates keys), its `certs/frodokem/` (made by a C program), and tailscale's `tstest/` and go-ethereum's `v4test` and `v5test` (no `ts`, `v4` or `v5` directory to be a helper of).
+- **Now hidden, though they can be production:**
+  - A certificate for a test or staging host that production code pins. libsignal's `rust/net/res/sgx_test_server_cert.cer` (`backend1.svr3.test.signal.org`) is now hidden; no code in the repository refers to it.
+  - A self-signed production certificate and its key, kept next to the script that issued them.
+  - A Go module in a `_` directory that is built on its own, and a production Go package named after another directory plus `test`.
+  - A Python script named `*-test.py` that is not a test.
+- **Pull requests.** A pull request can use any of these signals to hide a finding, as it can by moving code into `test/` (see [limitations](limitations.md#untrusted-pull-requests)).
+
+**Revisit if** a labelled sample shows a production key, certificate or module hidden by one of these signals, or if build images, test-only lockfiles or CI helpers turn out common enough to need a signal of their own.
+
+## 2026-12-08: Precision tuning round 2, hybrid halves judged by the code around the call
+
+**Decision.** QR604, the classical half of an in-code hybrid, is now judged by the `case` labels and declarations around the call, innermost first. The per-file rule from 2026-12-07 is only the fallback. Scoring v1's rules, weights and penalty classes are unchanged.
+- **A scope that names the hybrid** makes the call the half. That can be:
+  - a `case` label;
+  - a function, method or class name such as `generateMLKEMCompositeKeyPair` or `KexMLKEM768X25519`;
+  - a Go method's receiver type.
+
+  In a declaration, a `hybrid` or `composite` word counts only with a post-quantum word beside it (`MLKEMComposite`), because "hybrid encryption" is also classical ECIES, HPKE or Tink.
+- **A label for the classical side, or a default arm,** keeps the call QR101. A classical label has a classical-only name, now including a qualified value such as `PublicKeyAlgorithmTags.X25519` or Java's `case X25519 ->`. A label that names neither, such as `case 1:`, leaves the call to the scopes outside.
+- **A declaration for the classical side or the bare curve** keeps the call QR101 unless a scope further out names the hybrid. That means one that says `classic` or `legacy`, or one named after the curve, such as `NewClassicRecipient` or `X25519MakeKey`.
+  - paramiko's `_x25519_exchange`, and a `_classical_share` helper inside the hybrid's class, stay QR604.
+  - Classic McEliece is not read as "classic".
+- **With no deciding scope**, the file decides as before. The call is QR101 if the file names a classical-only method or group, and QR604 otherwise. Round 1's `"x25519"`, `secp256r1` and `secp384r1` make the file name a classical group only where the scopes around them do not name the hybrid.
+
+Scopes are found by indentation, up to 400 lines above the call. Statements such as `if`, `for` and `return` are not declarations. Labels split over lines are joined, and so are signatures whose parameters run onto later lines. The declarations read are:
+- the keyword forms of Go, Python, Rust (`pub(crate) fn`, `mod`, `impl`), Kotlin and JavaScript;
+- typed C, C++, Java and C# functions, also with an annotation on the line;
+- JavaScript and TypeScript class methods.
+
+The review of the first version of this change added the post-quantum word, the default arm, the outer hybrid winning over an inner classical name, the receiver, and the extra forms. None of them changed a finding on the 40 pinned repositories.
+
+**Measured** on the 40 pinned repositories (shallow clones, default settings), against round 1:
+- No score and no verdict changed.
+- 13 findings went from QR604 to QR101:
+  - age: `tag/tag.go:98` (`NewClassicRecipient`), `plugin/encode.go:92` (`EncodeX25519Recipient`), and the test helpers `tagtest.go:26` and `tag_test.go:278`. The KEX reason counts 9 sites instead of 6.
+  - Bouncy Castle's OpenPGP: `BcPGPKeyPairGeneratorProvider.java` 102 (`generateX25519KeyPair`) and 273 (`generateLegacyX25519KeyPair`), and `BcPublicKeyDataDecryptorFactory.java:439` (`case PublicKeyAlgorithmTags.X25519:`). Line 222, in `generateMLKEMCompositeKeyPair`, stays QR604.
+  - wolfSSL: `internal.c` 7538 and 7579 (`X25519SharedSecret`, `X25519MakeKey`), and `tls.c` 9183 and 10544 (`TLSX_KeyShare_GenX25519Key`, `TLSX_KeyShare_ProcessX25519_ex`). The standalone and hybrid key shares both call these functions. A call shared by both paths is not only the hybrid's, so it stays QR101. The KEX reason counts 68 sites instead of 64.
+  - pyca/cryptography: `tests/hazmat/primitives/test_hpke.py` 265 and 270, in `test_wrong_key_x25519`, which uses the standalone X25519 HPKE suite. These are test findings and were already hidden.
+- 2 went from QR101 to QR604: Bouncy Castle's `BcPublicKeyKeyEncryptionMethodGenerator.java` 289 and 291. They are in `encryptSessionInfoWithMLKEMCompositeKey`, the hybrid half that round 1 lost to an `if`. Bouncy Castle's KEX reason counts 78 sites instead of 76.
+- No other findings changed. That includes Go's `crypto/tls/key_schedule.go` (QR101 at 107, 109 and 111, QR604 at 115, 119 and 123), `crypto/hpke/pq.go`, paramiko and X-Wing.
+
+Not re-measured on the labelled sample. The age, Bouncy Castle and wolfSSL cases were found through it.
+
+**Why.** The file-level guard could not tell two functions in one file apart. age, Bouncy Castle and wolfSSL each put a standalone classical path next to their hybrid, with protocol-specific names (`p256tag`, OpenPGP algorithm tags, wolfSSL group IDs) that no file-wide list can cover. The function or `case` arm a call sits in names its path in all three. A curve name alone does not mean "standalone", as paramiko's `_x25519_exchange` shows. So a curve-named declaration keeps walking outward, and decides QR101 only if nothing further out names the hybrid.
+
+**Edges**, recorded in `docs/limitations.md`:
+- A curve-named helper that only the hybrid calls, such as a top-level `func x25519Share()`, stays QR101, because qready does not see who calls it.
+- `if` arms are still not read, because a condition can be negated.
+- A `default` arm is read as classical, even in a switch whose every arm is a hybrid.
+- A hybrid split across files keeps its QR101.
+
+**Revisit if** a fresh labelled sample shows QR604 on a standalone call, or QR101 on a hybrid half, in a function whose name says nothing about its path. Revisit also if scopes need a parser rather than indentation, for example in minified or badly indented code.
+
 ## 2026-12-08: Precision tuning round 1, for x/crypto's PQ scope and TLS groups next to their hybrids
 
 **Decision.** This fixes the two detector bugs behind 7 of the 13 false positives in the first precision measurement (`docs/accuracy.md`). Scoring v1's rules, weights and penalty classes are unchanged.
@@ -25,7 +126,7 @@ This was not re-measured on the labelled sample, which was used to find these bu
 
 **Why.** QR402 is informational, but it claimed a PQ capability the project cannot reach, and that claim lands in the CBOM. The `crypto/tls` case was what the 2026-12-07 entry asked to revisit: a QR604 hiding a standalone classical key exchange.
 
-**Still open** (same bug class, not fixed here): age's `tag.NewClassicRecipient` (p256tag) and `plugin.EncodeX25519Recipient`, Bouncy Castle's `generateX25519KeyPair`, and wolfSSL's shared `TLSX_KeyShare_GenX25519Key` are still QR604. Their standalone names are protocol-specific (`p256tag`, OpenPGP algorithm tags, `WOLFSSL_ECC_X25519`), which this guard does not read.
+**Still open** (same bug class, not fixed here): age's `tag.NewClassicRecipient` (p256tag) and `plugin.EncodeX25519Recipient`, Bouncy Castle's `generateX25519KeyPair`, and wolfSSL's shared `TLSX_KeyShare_GenX25519Key` are still QR604. Their standalone names are protocol-specific (`p256tag`, OpenPGP algorithm tags, `WOLFSSL_ECC_X25519`), which this guard does not read. Round 2 (the entry above) fixes all four by reading the scope around each call.
 
 **Revisit if** a fresh labelled sample shows QR604 hiding standalone calls in other libraries, or hybrid halves lost to the per-file block.
 

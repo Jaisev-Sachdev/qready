@@ -536,14 +536,19 @@ from 9.0).
 
 The project implements a hybrid key exchange itself (for example
 paramiko's mlkem768x25519-sha256), and this classical key agreement is
-its classical half: the file computes ML-KEM, names a hybrid that
-pairs ML-KEM with this curve, and has no classical-only method or TLS
-group on the same curve (curve25519-sha256, Go's tls.X25519 or
-CurveP256, secp384r1). In a file that names both, only a call in a
-case arm whose label names the hybrid counts, as in Go's crypto/tls
-switch. The hybrid as a whole resists a quantum attacker, so this
-call is not a site to migrate. It is listed for the inventory (CBOM)
-and is not penalised; the ML-KEM half is credited as QR600.
+its classical half. The file computes ML-KEM and names a hybrid that
+pairs ML-KEM with this curve. The case labels and declarations around
+the call decide next, innermost first. A label or declaration that
+names the hybrid (case X25519MLKEM768, generateMLKEMCompositeKeyPair)
+makes the call the half. A label for the classical side (case X25519)
+or a default arm keeps it QR101. A declaration for the classical side
+or the bare curve (NewClassicRecipient, X25519MakeKey) keeps it QR101
+unless a scope further out names the hybrid. With no such scope, the
+file must name no classical-only method or TLS group on the curve
+(curve25519-sha256, Go's tls.X25519 or CurveP256, secp384r1 outside
+the hybrid's code). The hybrid as a whole resists a quantum attacker,
+so this call is not a site to migrate. It is listed for the inventory
+(CBOM) and is not penalised; the ML-KEM half is credited as QR600.
 
 **References:**
 - FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
@@ -561,8 +566,10 @@ algorithm and size, the signature algorithm, the subject and the
 validity come from parsing the file; nothing is fetched or verified.
 A certificate whose key algorithm qready does not recognise is listed
 here too, titled as unrecognised rather than classical. Listed for
-the inventory (CBOM), not penalised. Certificates in test and example
-paths are hidden unless --include-tests is set.
+the inventory (CBOM), not penalised. Test certificates are hidden
+unless --include-tests is set: those in test and example paths, and
+those whose file name, subject or issuer says test, or that a script
+next to them issues.
 
 **Fix:** Plan to re-issue with ML-DSA where every relying party accepts it (private PKI first; the WebPKI cannot yet). A certificate valid past 2030 outlives NIST's deprecation date for RSA and ECDSA.
 

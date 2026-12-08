@@ -8,6 +8,25 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
 - Hand-labelled precision on real repositories, published in [docs/accuracy.md](docs/accuracy.md). The method was committed before any scan. 40 public repositories were pinned to a commit ([`lists/seed.frozen.yaml`](lists/seed.frozen.yaml)) and scanned with v0.4.0. [`tools/labelsample`](tools/labelsample) then drew a hash-ordered sample of up to 4 findings per repository and tier, 319 in all, and each was labelled against the source ([`testdata/labels.jsonl`](testdata/labels.jsonl)). 306 are true positives: 95.9% precision, 94.1% in the AST tier, and 95.1% on the 32 repositories that were not used during development. Claude drafted the labels; the maintainer has not checked them yet. The page lists the cause of all 13 false positives.
 
+### Changed
+
+- Test keys, certificates, test vectors and test harnesses kept outside conventional test paths are no longer reported as production. They move to the test (or docs) context, so they leave the default view and the score; `--include-tests` shows them. The new signals are:
+  - directories named `testsuite`, `regress`, `fuzz` or `vectors`, or whose name starts or ends with a test word: `test-ca`, `test_certs`, `unit-tests`, `oss-fuzz`, `cryptography_vectors`, but not a product feature such as `ab-test`;
+  - directories whose name starts with example or sample, or ends with example, sample or demo, which become docs;
+  - Go code under a `_` directory, or in a test-helper package named after another directory plus "test" (`httptest` beside `http`, `sshtest` beside `ssh`);
+  - Python scripts named `*-test.py`, `test-*.py` or `tests.py`;
+  - key and certificate files with test in their name;
+  - certificates whose subject or issuer says test ("Test CA", "Go platform verifier testing root");
+  - keys and certificates next to a script that signs certificates with a key of its own (openssl, keytool, cfssl, certtool or step), or that self-signs one and requests none from a CA. A script that makes keys and certificate requests does not count, even with a self-signed placeholder such as `keytool -genkeypair` writes, since that is how production keys are made;
+  - Dockerfiles whose header says they are not for production, unless the warning carries a condition ("without changing the default credentials").
+
+  A directory named `certs` alone is not a signal, so production roots such as tailscale's baked-in ones stay production. In the 2026-12-08 precision sample, 44 of the 72 correct findings labelled as non-production code now leave the default view. Across the 40 frozen seed repositories, the default view shrinks from 6,093 to 3,937 findings; 2,069 of the findings that move out are keys and certificates, 1,182 of them pyca's test vectors.
+  - **Score and verdict changes:**
+    - No score changes on the 40 seed repositories.
+    - panva/jose's Signatures verdict goes from "plan" to "not observed": its two signing paths and its ML-DSA credit were compile-only type tests in `test-d/`.
+    - Six repositories count fewer sites in a verdict reason (tailscale's signatures, for one, go from 33 to 23 paths); their scores do not move.
+  - Scoring v1's rules and weights are unchanged. See `docs/decisions.md`.
+
 ### Fixed
 
 - `golang.org/x/crypto` at a PQ-capable version is no longer reported as a PQ-capable dependency (QR402) when no production Go file imports `golang.org/x/crypto/ssh`, the only package where its PQ support lives. It is now QR400, as QR401 ("upgrade for PQ") already was. The import must be exactly `golang.org/x/crypto/ssh`. `x/crypto/ssh/terminal`, `ssh/agent` and `ssh/knownhosts` run no key exchange, so they no longer count, for QR401 either. QR402 is not scored, so its change moves no score. QR401 is scored (dependency-classical). A repository whose only `x/crypto/ssh` imports are those subpackages loses that penalty, so its score can go up, never down. The imports are pooled across the whole repository, not per module. Six of the 13 false positives in the first precision measurement were this case: circl, go-ethereum (twice), Go, keepassxc and sigstore-go.
@@ -18,6 +37,26 @@ All notable changes are listed here. Versions follow [semantic versioning](https
 
   The last two count only outside a class, function or `case` arm that names the hybrid. Java and Python build the hybrid's own half from them (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`). In a file that names both a hybrid and a standalone group, a call stays QR604 if its `case` label names the hybrid. A label split over lines is read whole. In Go's `crypto/tls/key_schedule.go`, the standalone X25519, P-256 and P-384 cases are QR101 again, and the three hybrid arms stay QR604. The first precision measurement had labelled the P-384 case a false positive.
   - **Score and verdict changes:** none on the 40 pinned repositories of the precision measurement. Go's KEX reason counts 24 classical sites instead of 21, and Bouncy Castle's 76 instead of 74, because its OpenPGP encryptor names `"X25519"`. See `docs/decisions.md`.
+- Whether a call is the classical half of a hybrid (QR604) is now decided by the code around the call, not only by its file. When a file computes ML-KEM and names the hybrid, qready reads the `case` labels and declarations around the call, innermost first:
+  - **Names the hybrid:** a label or declaration that does makes the call the half. Examples are `case X25519MLKEM768:`, Bouncy Castle's `generateMLKEMCompositeKeyPair`, paramiko's `class KexMLKEM768X25519` and a Go method on the type `X25519MLKEM768`. `hybrid` or `composite` counts only with a post-quantum word beside it, because "hybrid encryption" is also classical ECIES or HPKE.
+  - **Classical label or default arm:** a label for the classical side keeps the call QR101, and so does a `default` arm. Examples are `case PublicKeyAlgorithmTags.X25519:` and Java's `case X25519 ->`.
+  - **Classical or curve-named declaration:** a declaration for the classical side, or one named after the bare curve, keeps the call QR101 unless a scope further out names the hybrid. Examples are age's `NewClassicRecipient`, Bouncy Castle's `generateLegacyX25519KeyPair` and `generateX25519KeyPair`, and wolfSSL's `X25519MakeKey`. paramiko's `_x25519_exchange` stays QR604, because it sits in the hybrid's class.
+
+  Only when none of these is found does the file decide, as before. A qualified `case` value such as `PublicKeyAlgorithmTags.X25519` or `WOLFSSL_ECC_X25519` now also counts as a classical-only name.
+
+  Some forms are now read that were missed before:
+  - labels split over lines;
+  - signatures whose parameters run onto later lines;
+  - Rust's `pub(crate) fn`, `mod` and `impl`;
+  - JavaScript and TypeScript class methods;
+  - Java methods with an annotation on their line.
+  - **Score and verdict changes:** none on the 40 pinned repositories. 13 findings go from QR604 back to QR101:
+    - age: `tag.NewClassicRecipient`, `plugin.EncodeX25519Recipient` and two test helpers;
+    - Bouncy Castle's OpenPGP: `generateX25519KeyPair`, `generateLegacyX25519KeyPair` and the `PublicKeyAlgorithmTags.X25519` arm of `decrypt`;
+    - wolfSSL: `X25519MakeKey`, `X25519SharedSecret`, `TLSX_KeyShare_GenX25519Key` and `TLSX_KeyShare_ProcessX25519_ex`. These are shared by the standalone and hybrid key shares, and a call shared by both stays QR101;
+    - two pyca/cryptography tests of the standalone X25519 HPKE suite.
+
+    Bouncy Castle's ML-KEM-768+X25519 encryption half (lines 289 and 291), which round 1 had returned to QR101, is QR604 again: it sits in `encryptSessionInfoWithMLKEMCompositeKey`. KEX reasons now count 9 classical sites for age instead of 6, 78 for Bouncy Castle instead of 76, and 68 for wolfSSL instead of 64. Go's `crypto/tls` and `crypto/hpke`, paramiko and X-Wing do not change.
 
 ## [0.4.0] - 2026-12-07
 

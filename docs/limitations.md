@@ -8,14 +8,58 @@ qready is a static inventory and posture tool. It is useful because it is honest
 - **Lexical tier (C, C++, JavaScript, TypeScript, and Python/Java without cgo).** Regexes over comment-stripped source, gated on includes or imports (for C and C++, also includes reached through the project's own headers). Expect both misses (macros, aliases other than common ones, generated dispatch tables) and false positives (an identifier that happens to match). Lexical findings default to MEDIUM confidence and count for half in the score. JavaScript regex literals are told apart from division by the token before the `/`. That is a heuristic: in `if (x) /re/.test(y)` the regex is read as a division, and a regex longer than 1 KiB is not recognised. C and C++ `#if 0` groups (and the `#else` of `#if 1`) are skipped, including the includes inside them. Any other condition, such as `#ifdef` or `#if defined(X)`, keeps every branch scanned. `.h` files are read as C, so C++ raw strings in headers are not recognised.
 - **Languages not covered.** Rust, C#, Kotlin, Swift, Ruby, PHP, Scala, Elixir and others have no source tier in v0.1. Rust is covered through `Cargo.lock` only. The Visibility verdict reports the share of files qready could not analyse, so a "protected" verdict on a mostly-Rust repository says little.
 - **Algorithm unresolved.** When a key's type is decided at runtime (`crypto.sign(null, data, key)` in Node, `EVP_PKEY_encrypt`, libgcrypt's `gcry_pk_sign`), the finding says "key type unresolved" and names the most likely family.
+- **Production or not.** A file is production unless its path, name or contents say otherwise (see `docs/decisions.md`, 2026-12-08). The signals are:
+  - test, vendor, docs and generated directories;
+  - test suites, regression and fuzz harnesses, and test vectors (`testsuite/`, `regress/`, `fuzz/`, `vectors/`, `test-ca/`, `unit-tests/`);
+  - Go code under a `_` directory, or in a test-helper package named after another directory of the tree plus "test" (`httptest` beside `http`, `sshtest` beside `ssh`);
+  - Python scripts named as tests (`acvp-test.py`, `test-vectors.py`, `tests.py`);
+  - keys and certificates named as test ones, whose subject or issuer says test, or that a script next to them issues;
+  - Dockerfiles whose header says they are not for production, with no condition attached ("unless", "without", "until").
+
+  What these signals miss stays production:
+  - *Build and CI images.* A Dockerfile that only builds or tests (libsignal's `java/Dockerfile`, Go's BoringCrypto container) is read as a runtime image.
+  - *Lockfiles.* A lockfile is judged by its own path. A test-only crate or module elsewhere (bitwarden's `util/RustSdk`, circl's avo `asm/` modules) counts as production, and a workspace `Cargo.lock` mixes production crates with test and example ones.
+  - *Unnamed test code.* Test code in a directory with no test word in its name, such as jose's `tap/` or a load-testing plugin, counts as production.
+  - *Unnamed keys.* A private key is judged by its name and directory only, even when its certificate says test.
+  - *CI tooling.* `ci/` holds release images and signing scripts as well as CI helpers, so it is not a signal: agave's `ci/xtask` counts as production.
+  - *Go helpers without a namesake.* A test-helper package whose name is not another directory plus "test" (tailscale's `tstest`, go-ethereum's `v4test`) counts as production, so that `selftest`, `speedtest` and `loadtest` do too.
+  - *Feature names.* A directory ending in a test word counts unless the word before it makes a product feature (`ab-test`, `split-test`, `speed-test`); one that starts with demo (`demo-gateway`) is production.
+
+  In the other direction, a certificate for a test or staging host (`api.test.example.org`) that production code pins is hidden, and so is a self-signed production certificate and its key kept next to the script that issued them.
 - **Git subtrees and copied-in libraries.** Only conventional vendor directories (`vendor/`, `third_party/`, `node_modules/`, `deps/` and similar) count as vendored. A subtree like bitcoin's `src/secp256k1/` is scored as the project's own code. Use `exclude_paths` in `.qready.yml` if that is wrong for you.
 - **Protocol-mandated primitives.**
   - *JWE.* A generic call such as Java's `KeyAgreement.getInstance("ECDH")` is scored as "fix: now". qready cannot tell that it serves JWE ECDH-ES, where JOSE has no standard PQ KEM yet.
   - *GitHub secrets.* A sealed box (`box.SealAnonymous`, PyNaCl `SealedBox`, `crypto_box_seal`) is reported as protocol-mandated, with fix "none-yet" and no penalty, only when its own file shows GitHub's secrets API. That means the `secrets/public-key` endpoint, go-github's or Octokit's public-key calls, or `github.EncryptedSecret`. A GitHub client behind a wrapper in another file is not seen.
   - *Other APIs.* Other third-party APIs that dictate a classical format are not recognised.
-- **Hybrid halves are judged per file.** The classical half of a hybrid the project implements itself (QR604, not scored) is recognised when one file computes ML-KEM, names the hybrid, and names no classical-only method or TLS group on that curve. A file that names both keeps that curve's calls as QR101, except a call in a `case` arm whose label names the hybrid (Go's `crypto/tls` switch). This has these edges:
-  - *Unnamed classical method.* If the same file also runs a standalone X25519 key exchange without naming its method or group in a form qready reads, that call is taken for the half too. The forms are the SSH method names, Go's `tls.X25519`, `CurveP256` and `CurveP384` (an unqualified `X25519` only as a `case` value), `secp256r1` and `secp384r1`, and `"x25519"` as a string. The last two count only outside a class, function or `case` arm whose line names the hybrid, since Java and Python build the hybrid's own half from them. Other libraries' constants, such as wolfSSL's `WOLFSSL_ECC_X25519` or OpenPGP's algorithm tags, are not read.
-  - *Both named, no case label.* A hybrid arm chosen by `if` is not told apart, since a condition can be negated, so its half stays QR101. So does a half built from the curve's SEC name (`ec.SECP256R1()`, `"X25519"`) in Python or Java when no enclosing class or function names the hybrid, since it then reads as the standalone group.
+- **Hybrid halves are judged by name.** The classical half of a hybrid the project implements itself (QR604, not scored) needs a file that computes ML-KEM and names the hybrid. Then the `case` labels and declarations around the call decide, innermost first:
+  - **Names the hybrid:** the call is the half. Examples:
+    - the labels `case X25519MLKEM768:` and Java's `case MLKEM768_X25519 ->`;
+    - the declarations `generateMLKEMCompositeKeyPair` and paramiko's `class KexMLKEM768X25519`;
+    - a Go method on the type `X25519MLKEM768`.
+
+    `hybrid` or `composite` counts only with a post-quantum word beside it (`MLKEMComposite`), because "hybrid encryption" is also classical ECIES or HPKE.
+  - **A label for the classical side, or the default arm:** the call stays QR101. Examples are `case X25519:`, `case PublicKeyAlgorithmTags.X25519:`, Java's `case X25519 ->`, `default:` and Python's `case _:`.
+  - **A declaration for the classical side or the bare curve:** the call is QR101 unless a scope further out names the hybrid. Examples are `NewClassicRecipient`, `generateLegacyX25519KeyPair` and `X25519MakeKey`. A `_classical_share` helper inside the hybrid's class is still the half.
+  - **A label that names neither,** such as `case 1:`, leaves the call to the scopes outside it.
+
+  With none of these, the file decides. The call stays QR101 if the file names a classical-only method or TLS group on the curve, and is the half otherwise. This has these edges:
+  - *Scopes by indentation.* A scope is the nearest less-indented `case` label or declaration, up to 400 lines above the call. A label split over lines is joined, and a signature whose parameters run onto later lines is read from its first line. A label or declaration on the call's own line, or in a file indented against its nesting, is not seen. These declarations are read:
+    - Go, Python, Rust (`pub(crate) fn`, `mod`, `impl`), Kotlin and JavaScript keywords;
+    - typed functions in C, C++, Java and C#, also with an annotation on the line;
+    - JavaScript and TypeScript class methods.
+
+    `impl Trait for Type` is read as the trait's name, and `impl<T>` is not read.
+  - *Unnamed classical path.* Take a standalone X25519 exchange in a function whose name says nothing (`decrypt`, `keyShares`), in a file that names no classical-only method or group in a form qready reads. That call is taken for the half. The forms qready reads are:
+    - the SSH method names;
+    - Go's `tls.X25519`, `CurveP256` and `CurveP384`;
+    - `X25519` as a `case` value, also qualified (`PublicKeyAlgorithmTags.X25519`, `WOLFSSL_ECC_X25519`) and before Java's `->`;
+    - `secp256r1` and `secp384r1`;
+    - `"x25519"` as a string.
+
+    The last two count only where the scopes around them do not name the hybrid, because Java and Python build the hybrid's own half from them (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`).
+  - *Curve-named helpers.* A helper named after the curve that only the hybrid calls, such as a top-level `func x25519Share()`, stays QR101. qready does not see who calls it.
+  - *Default arms.* A `default` arm is read as classical even in a switch whose every arm is a hybrid.
+  - *`if` arms.* A hybrid arm chosen by `if` is not told apart, since a condition can be negated. In a file that names both, its half stays QR101 unless a scope around it names the hybrid.
   - *Hybrid split across files.* The classical half keeps its QR101.
 - **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.
 
@@ -23,7 +67,7 @@ qready is a static inventory and posture tool. It is useful because it is honest
 
 `--no-repo-config` (the action's default for pull requests from forks) stops a pull request from configuring away its own findings: `.qready.yml`, `.gitignore` files and inline `qready:ignore` are all ignored. Git ignores only untracked files, so a `.gitignore` entry never removes shipped code; it only hides it from a scanner that honours it. What `--no-repo-config` does not close:
 
-- **Path and content heuristics.** Files under `vendor/`, `third_party/`, `testdata/`, test paths and docs are scored as non-production, and so are files that declare themselves generated. Files over the size cap (2 MiB) and files that look binary (a NUL byte in the first 8,000 bytes) are skipped. A pull request can move code into such a path or add such a header. The report's footer counts what was omitted, and `--include-tests` scans tests and docs.
+- **Path and content heuristics.** Files under `vendor/`, `third_party/`, `testdata/`, test paths and docs are scored as non-production, and so are files that declare themselves generated. The same goes for keys and certificates named or issued as test ones, or that a script next to them issues, and for Dockerfiles whose header says they are not for production. Files over the size cap (2 MiB) and files that look binary (a NUL byte in the first 8,000 bytes) are skipped. A pull request can move code into such a path, add such a header or comment, or add such a script. The report's footer counts what was omitted, and `--include-tests` scans tests and docs.
 - **Baselines.** With `fail-on: new`, the baseline file decides what counts as new. Generate it from the base branch in a job the pull request cannot change, not from a file in the pull request's own tree.
 - **Build output.** Without `.gitignore`, anything earlier workflow steps wrote into the workspace (other than `node_modules/` and similar vendor directories) is scanned too. Run qready before build steps.
 
@@ -35,7 +79,12 @@ Repository files are read as data and never executed. Symlinks are never followe
 - **Keystores are never opened.** JKS, JCEKS and PKCS#12 files are recognised by their magic bytes (PKCS#12 only under a keystore extension) and listed as unopened: their contents need the password.
 - **Where material is looked for.** Files with a key or certificate extension (`.pem`, `.crt`, `.cer`, `.cert`, `.der`, `.pub`, `.key`, `.csr`, `.p12`, `.pfx`, `.jks`, `.jceks`, `.keystore`, `.truststore`) or an SSH key name (`id_rsa`, `id_ed25519.pub`, `authorized_keys`, `known_hosts` and similar), and PEM blocks or SSH public keys written out verbatim in source files of a covered language. A PEM block in YAML, JSON or a Helm chart, inside an escaped string (with literal `\n`), split across concatenated strings, or as bare base64 DER is not seen.
 - **Metadata only.** A private key gives its type and size, never its bytes. A passphrase-protected PKCS#8 key gives no algorithm at all. OpenPGP key blocks are listed by their armor header only: no algorithm, and whether a private one is passphrase-protected is not checked. An algorithm qready does not recognise (a composite or draft post-quantum OID) is listed as unrecognised, with no algorithm asset in the CBOM. Certificates are parsed, not validated: no chain building, no revocation check, and an expired certificate is listed like any other.
-- **Test paths.** Certificates and keys under test, example and docs paths are hidden unless `--include-tests` is set, like other findings there.
+- **Test material.** Certificates and keys under test, example and docs paths are hidden unless `--include-tests` is set, like other findings there. So are those outside such paths that look like test material:
+  - a file name with the word test (`test-file.crt`);
+  - a certificate or request whose subject or issuer has that word ("Test CA");
+  - a file in a directory whose scripts issue certificates, or one directory below a script that does and names that directory as a relative path (`1024/`, `./keys/`, not `/etc/ssl/certs/`).
+
+  A script counts when it signs a certificate with a key of its own (`openssl x509 -req`, `openssl ca`, `keytool -gencert`, `cfssl gencert` or `sign`, `certtool --generate-certificate`, `step certificate create --ca`), or self-signs one (`openssl req -x509`, `cfssl selfsign`, `certtool --generate-self-signed`, `step certificate create`) and requests none. A script that makes keys and certificate requests (`openssl genrsa` and `req -new`, `keytool -genkeypair` and `-certreq`) does not count, even with a self-signed placeholder: that is how production keys are made, with the certificate issued by a CA. So a test keystore made by `keytool -genkeypair` alone stays production. A script is a shell, PowerShell, batch, Python, Perl or Ruby file, a makefile, or a file without an extension that starts with `#!`. A Dockerfile is not: its commands make files inside an image. A key or certificate made by a program (rustls's `test_ca.rs`, a Python script using `cryptography`'s builders) or by a script elsewhere is not recognised that way. A test key whose name, directory and certificate do not say so stays production, as does a test certificate without "test" in its subject or issuer.
 
 ## Algorithm identifiers
 

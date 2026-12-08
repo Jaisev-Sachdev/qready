@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -330,5 +331,56 @@ func TestXCryptoPQScope(t *testing.T) {
 		if len(rules) != 1 || rules[0] != c.want {
 			t.Errorf("import %s: %v, want [%s]", c.imp, rules, c.want)
 		}
+	}
+}
+
+// ageTagGo is shaped like age's tag package: a classic P-256 recipient
+// next to the hybrid mlkem768p256tag one, in one file.
+const ageTagGo = `package tag
+
+import (
+	"crypto/ecdh"
+	"crypto/mlkem"
+	"crypto/rand"
+)
+
+// mlkem768p256tag and p256tag recipients.
+
+func NewClassicRecipient() (*ecdh.PrivateKey, error) {
+	return ecdh.P256().GenerateKey(rand.Reader)
+}
+
+func NewHybridRecipient() (*ecdh.PrivateKey, *mlkem.DecapsulationKey768, error) {
+	dk, err := mlkem.GenerateKey768()
+	if err != nil {
+		return nil, nil, err
+	}
+	k, err := ecdh.P256().GenerateKey(rand.Reader)
+	return k, dk, err
+}
+`
+
+// TestHybridHalfByFunction: the function around a call decides when the
+// file implements both a classical and a hybrid path.
+func TestHybridHalfByFunction(t *testing.T) {
+	res := scanFiles(t, map[string][]byte{
+		"go.mod":     []byte("module x\n\ngo 1.25\n"),
+		"tag/tag.go": []byte(ageTagGo),
+	})
+	got := map[int]string{}
+	for _, f := range findingsIn(res, "tag/tag.go") {
+		if f.Algorithm != "ECDH" {
+			continue
+		}
+		lines := f.Lines
+		if len(lines) == 0 {
+			lines = []int{f.Loc.StartLine}
+		}
+		for _, l := range lines {
+			got[l] = f.RuleID
+		}
+	}
+	if want := map[int]string{12: "QR101", 20: "QR604"}; !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v (NewClassicRecipient classical, NewHybridRecipient the half)", got, want)
 	}
 }
