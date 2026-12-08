@@ -54,11 +54,11 @@ type hybrid struct {
 
 // caseX25519 is X25519 as a whole case value: Go's crypto/tls CurveID
 // (case X25519:), an algorithm constant (PublicKeyAlgorithmTags.X25519,
-// WOLFSSL_ECC_X25519). Anywhere else a bare X25519 is as likely the function
-// (ecdh.X25519(), curve25519.X25519) or prose, and in a case label
-// ecdh.X25519() is the curve, not an algorithm. The name is the only
-// capturing group in classicOnly.
-const caseX25519 = `(?m:^[ \t]*case[ \t]+(?:[^\n]*[,\s.:_])?([Xx]25519)[ \t]*[,:])`
+// WOLFSSL_ECC_X25519), also before Java's "->". Anywhere else a bare X25519
+// is as likely the function (ecdh.X25519(), curve25519.X25519) or prose, and
+// in a case label ecdh.X25519() is the curve, not an algorithm. The name is
+// the only capturing group in classicOnly.
+const caseX25519 = `(?m:^[ \t]*case[ \t]+(?:[^\n]*[,\s.:_])?([Xx]25519)[ \t]*(?:[,:]|->))`
 
 var hybrids = []hybrid{
 	{
@@ -141,12 +141,18 @@ func (h hybrid) fileNamesClassical(src []byte, lines [][]byte) bool {
 }
 
 var (
-	// hybridWord and classicWord name the side a declaration is for
-	// (NewHybridRecipient, generateMLKEMCompositeKeyPair; NewClassicRecipient,
-	// generateLegacyX25519KeyPair). Classic McEliece is post-quantum.
-	hybridWord  = regexp.MustCompile(`(?i)hybrid|composite`)
+	// hybridWord names a declaration for a hybrid (generateMLKEMCompositeKeyPair)
+	// only with a post-quantum word beside it: on its own, "hybrid
+	// encryption" is also classical ECIES or HPKE.
+	hybridWord = regexp.MustCompile(`(?i)hybrid|composite`)
+	pqWord     = regexp.MustCompile(`(?i)ml[-_]?kem|kyber|pq|quantum|x[-_]?wing|ntru|frodo`)
+	// classicWord names a declaration for the classical side
+	// (NewClassicRecipient, generateLegacyX25519KeyPair). Classic McEliece
+	// is post-quantum.
 	classicWord = regexp.MustCompile(`(?i)classic|legacy`)
 	mceliece    = regexp.MustCompile(`(?i)classic[-_]?mc[-_]?eliece`)
+	// defaultLabel is the arm no other label takes.
+	defaultLabel = regexp.MustCompile(`^\s*(?:default\b|case\s+_\s*:)`)
 )
 
 // side is what the scopes around a call say about it.
@@ -161,17 +167,20 @@ const (
 // decide reads the scopes around a call, innermost first, and returns the
 // side they put it on, with the hybrid name they give, if any.
 //
-// A case label or declaration that names the hybrid makes it the half, one
-// that names the classical side (case X25519:, NewClassicRecipient) keeps it
-// QR101. A declaration named after the bare curve (X25519MakeKey) is left
-// for an outer scope to decide, and keeps the call QR101 if none does: it is
-// standalone code, or shared by both.
+// A case label decides at once: one that names a classical-only method or
+// group, and a default arm, put the call on the classical side; one that
+// names the hybrid puts it on the hybrid's. A label that names neither
+// leaves it to the scopes outside. A declaration that names the hybrid
+// decides too. One that names the classical side or the bare curve
+// (NewClassicRecipient, X25519MakeKey) leans classical, but a scope further
+// out that names the hybrid still wins: paramiko's _x25519_exchange is a
+// method of its hybrid's class.
 func (h hybrid) decide(ss []scope) (side, []byte) {
 	classic := false
 	for _, s := range ss {
 		if s.label {
 			switch {
-			case h.namesClassical(s.text):
+			case h.namesClassical(s.text) || defaultLabel.Match(s.text):
 				return sideClassic, nil
 			case h.names.Match(s.text):
 				return sideHybrid, h.names.Find(s.text)
@@ -179,13 +188,12 @@ func (h hybrid) decide(ss []scope) (side, []byte) {
 			continue
 		}
 		name := mceliece.ReplaceAll(s.text, nil)
-		hy := h.names.Match(name) || hybridWord.Match(name)
 		switch {
-		case classicWord.Match(name) && !hy:
-			return sideClassic, nil
-		case hy:
+		case h.names.Match(name):
 			return sideHybrid, h.names.Find(name)
-		case len(h.outside(h.curveName, name)) > 0:
+		case hybridWord.Match(name) && pqWord.Match(name):
+			return sideHybrid, nil
+		case classicWord.Match(name) || len(h.outside(h.curveName, name)) > 0:
 			classic = true
 		}
 	}
@@ -254,15 +262,24 @@ var (
 	skipLine = regexp.MustCompile(`^\s*(?:$|//|/\*|\*|#|[{}()\[\];,]+\s*$)`)
 	// notDecl starts a statement, not a declaration.
 	notDecl = regexp.MustCompile(`^\s*(?:if|else|elif|for|foreach|while|do|switch|match|select|return|throw|raise|new|delete|go|defer|await|yield|try|catch|except|finally|with|assert|goto|sizeof)\b`)
+	// annotations are Java and C# attributes before a declaration on its
+	// line (@Override).
+	annotations = `(?:@[\w.]+(?:\([^)]*\))?\s+)*`
 	// declKeyword declares a function, type or variable with a keyword (Go,
-	// Python, Rust, Kotlin, JavaScript): its name is the group.
-	declKeyword = regexp.MustCompile(`^\s*(?:(?:export|pub|async|public|private|protected|internal|static|final|abstract|sealed|open|override)\s+)*(?:func|fun|def|fn|function|class|struct|interface|enum|record|type|var|const|let|val)\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)`)
+	// Python, Rust, Kotlin, JavaScript): its name is group 2, a Go method's
+	// receiver group 1.
+	declKeyword = regexp.MustCompile(`^\s*` + annotations + `(?:(?:export|pub(?:\([^)]*\))?|async|unsafe|public|private|protected|internal|static|final|abstract|sealed|open|override)\s+)*(?:(?:const\s+|extern\s+"[^"]*"\s+)*fn|func|fun|def|function|class|struct|interface|enum|record|type|mod|impl|trait|var|const|let|val)\s+(?:\(([^)]*)\)\s*)?([A-Za-z_]\w*)`)
 	// declTyped is a C, C++, Java or C# function or method: types, then
 	// the name and "(".
-	declTyped = regexp.MustCompile(`^\s*(?:[\w<>\[\],.?*&:]+\s+)+[*&]*([A-Za-z_]\w*)\s*\(`)
+	declTyped = regexp.MustCompile(`^\s*` + annotations + `(?:[\w<>\[\],.?*&:]+\s+)+[*&]*([A-Za-z_]\w*)\s*\(`)
+	// declMethod is a JavaScript or TypeScript class method: a name, its
+	// parameters and "{" (async name(a, b) {).
+	declMethod = regexp.MustCompile(`^\s*(?:(?:static|async|get|set|public|private|protected|readonly|override)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*\([^();]*\)\s*(?::\s*[^{;=]+)?\{\s*$`)
 	// declBare is a C function name at the start of a line, its return type
 	// on the line before.
 	declBare = regexp.MustCompile(`^([A-Za-z_]\w*)\s*\(`)
+	// receiverType is the type in a Go method's receiver (k *X25519MLKEM768).
+	receiverType = regexp.MustCompile(`([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$`)
 )
 
 // maxScopeLines bounds how far above a call its scopes are looked for.
@@ -271,7 +288,9 @@ const maxScopeLines = 400
 // scopes returns the case labels and declarations around line n (1-based),
 // innermost first. It walks out through the lines that enclose line n, each
 // less indented than the last, up to a line with no indentation or
-// maxScopeLines lines. A label split over lines is joined. Indentation
+// maxScopeLines lines. A label split over lines is joined, and a signature
+// whose parameters run onto later lines is read from its first line. A Go
+// method's receiver type is a scope just outside the method. Indentation
 // stands in for nesting: a scope on the call's own line, or in a file
 // indented against its nesting, is not seen.
 func scopes(lines [][]byte, n int) []scope {
@@ -298,24 +317,49 @@ func scopes(lines [][]byte, n int) []scope {
 			out = append(out, scope{label: true, text: l})
 			continue
 		}
-		if name := declName(l); name != nil {
+		if bytes.HasPrefix(bytes.TrimSpace(l), []byte(")")) {
+			// ") []byte {" or "):" closes a signature that opened above.
+			for j := i - 1; j >= 0 && j >= stop; j-- {
+				if skipLine.Match(lines[j]) || indent(lines[j]) != in {
+					continue
+				}
+				if bytes.Contains(lines[j], []byte("(")) {
+					i, l = j, lines[j]
+				}
+				break
+			}
+		}
+		name, recv := declName(l)
+		if name != nil {
 			out = append(out, scope{text: name})
+		}
+		if recv != nil {
+			out = append(out, scope{text: recv})
 		}
 	}
 	return out
 }
 
-// declName returns the name a line declares, or nil.
-func declName(l []byte) []byte {
+// declName returns the name a line declares, or nil, and a Go method's
+// receiver type.
+func declName(l []byte) (name, recv []byte) {
 	if notDecl.Match(l) {
-		return nil
+		return nil, nil
 	}
-	for _, re := range []*regexp.Regexp{declKeyword, declTyped, declBare} {
+	if m := declKeyword.FindSubmatch(l); m != nil {
+		if m[1] != nil {
+			if r := receiverType.FindSubmatch(m[1]); r != nil {
+				recv = r[1]
+			}
+		}
+		return m[2], recv
+	}
+	for _, re := range []*regexp.Regexp{declTyped, declMethod, declBare} {
 		if m := re.FindSubmatch(l); m != nil {
-			return m[1]
+			return m[1], nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // indent is the width of a line's leading whitespace, with tab stops of 8.

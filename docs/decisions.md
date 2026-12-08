@@ -5,12 +5,24 @@ Short records of choices that shape qready, with the reason and what would chang
 ## 2026-12-08: Precision tuning round 2, hybrid halves judged by the code around the call
 
 **Decision.** QR604, the classical half of an in-code hybrid, is now judged by the `case` labels and declarations around the call, innermost first. The per-file rule from 2026-12-07 is only the fallback. Scoring v1's rules, weights and penalty classes are unchanged.
-- **A scope that names the hybrid** makes the call the half. That can be a `case` label, or a function, method or class name such as `NewHybridRecipient`, `generateMLKEMCompositeKeyPair` or `KexMLKEM768X25519`. In a declaration, a `hybrid` or `composite` word also counts.
-- **A scope that names the classical side** keeps the call QR101. That can be a `case` label with a classical-only name, now including a qualified value such as `PublicKeyAlgorithmTags.X25519`. It can also be a declaration that says `classic` or `legacy` and does not also name the hybrid. Classic McEliece is not read as "classic".
-- **A declaration named after the bare curve** (`X25519MakeKey`, `generateX25519KeyPair`) keeps the call QR101 unless a scope further out names the hybrid. paramiko's `_x25519_exchange` is a method of `KexMLKEM768X25519`, so it stays QR604.
-- **With no deciding scope**, the file decides as before. The call is QR101 if the file names a classical-only method or group, and QR604 otherwise.
+- **A scope that names the hybrid** makes the call the half. That can be:
+  - a `case` label;
+  - a function, method or class name such as `generateMLKEMCompositeKeyPair` or `KexMLKEM768X25519`;
+  - a Go method's receiver type.
 
-Scopes are found by indentation, up to 400 lines above the call. Statements such as `if`, `for` and `return` are not declarations.
+  In a declaration, a `hybrid` or `composite` word counts only with a post-quantum word beside it (`MLKEMComposite`), because "hybrid encryption" is also classical ECIES, HPKE or Tink.
+- **A label for the classical side, or a default arm,** keeps the call QR101. A classical label has a classical-only name, now including a qualified value such as `PublicKeyAlgorithmTags.X25519` or Java's `case X25519 ->`. A label that names neither, such as `case 1:`, leaves the call to the scopes outside.
+- **A declaration for the classical side or the bare curve** keeps the call QR101 unless a scope further out names the hybrid. That means one that says `classic` or `legacy`, or one named after the curve, such as `NewClassicRecipient` or `X25519MakeKey`.
+  - paramiko's `_x25519_exchange`, and a `_classical_share` helper inside the hybrid's class, stay QR604.
+  - Classic McEliece is not read as "classic".
+- **With no deciding scope**, the file decides as before. The call is QR101 if the file names a classical-only method or group, and QR604 otherwise. Round 1's `"x25519"`, `secp256r1` and `secp384r1` make the file name a classical group only where the scopes around them do not name the hybrid.
+
+Scopes are found by indentation, up to 400 lines above the call. Statements such as `if`, `for` and `return` are not declarations. Labels split over lines are joined, and so are signatures whose parameters run onto later lines. The declarations read are:
+- the keyword forms of Go, Python, Rust (`pub(crate) fn`, `mod`, `impl`), Kotlin and JavaScript;
+- typed C, C++, Java and C# functions, also with an annotation on the line;
+- JavaScript and TypeScript class methods.
+
+The review of the first version of this change added the post-quantum word, the default arm, the outer hybrid winning over an inner classical name, the receiver, and the extra forms. None of them changed a finding on the 40 pinned repositories.
 
 **Measured** on the 40 pinned repositories (shallow clones, default settings), against round 1:
 - No score and no verdict changed.
@@ -29,7 +41,7 @@ Not re-measured on the labelled sample. The age, Bouncy Castle and wolfSSL cases
 **Edges**, recorded in `docs/limitations.md`:
 - A curve-named helper that only the hybrid calls, such as a top-level `func x25519Share()`, stays QR101, because qready does not see who calls it.
 - `if` arms are still not read, because a condition can be negated.
-- A half built from the curve's SEC name in a file that names both reads as standalone.
+- A `default` arm is read as classical, even in a switch whose every arm is a hybrid.
 - A hybrid split across files keeps its QR101.
 
 **Revisit if** a fresh labelled sample shows QR604 on a standalone call, or QR101 on a hybrid half, in a function whose name says nothing about its path. Revisit also if scopes need a parser rather than indentation, for example in minified or badly indented code.

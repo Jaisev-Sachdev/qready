@@ -302,8 +302,23 @@ func TestScopes(t *testing.T) {
 		{"Python method in a class", "class KexMLKEM768X25519:\n    def _x25519_exchange(self, peer):\n        if peer:\n            k = X25519PrivateKey.generate()\n",
 			4, []string{"_x25519_exchange", "KexMLKEM768X25519"}},
 		{"Go method and package-level var", "var mlkem768X25519 = &hybridKEM{\n\tcurve: ecdh.X25519(),\n}\nfunc (k *kem) Gen() {\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tx := ecdh.X25519()\n}\n",
-			8, []string{"Gen"}},
+			8, []string{"Gen", "kem"}}, // the receiver type is a scope outside the method
 		{"Go var", "var mlkem768X25519 = &hybridKEM{\n\tcurve: ecdh.X25519(),\n}\n", 2, []string{"mlkem768X25519"}},
+		{"Go generic receiver", "func (k *hybrid[T]) share() {\n\tx := ecdh.X25519()\n}\n", 2, []string{"share", "hybrid"}},
+		{"Go signature over several lines", "func x25519Share(\n\tpeer []byte,\n) []byte {\n\treturn ecdh.X25519()\n}\n",
+			4, []string{"x25519Share"}},
+		{"Python signature over several lines", "class KexMLKEM768X25519:\n    def _x25519_exchange(\n        self, peer\n    ):\n        k = X25519PrivateKey.generate()\n",
+			5, []string{"_x25519_exchange", "KexMLKEM768X25519"}},
+		{"Rust pub(crate) mod and const fn", "pub(crate) mod kex {\n    pub const fn x25519_len() -> usize {\n        32\n", 3, []string{"x25519_len", "kex"}},
+		{"Rust impl block", "impl X25519MLKEM768 {\n    fn x25519_share(&self) -> [u8; 32] {\n        x25519(self.sk, self.peer)\n", 3, []string{"x25519_share", "X25519MLKEM768"}},
+		{"Rust pub(crate) fn", "pub(crate) fn x25519_share(peer: &[u8]) -> [u8; 32] {\n    x25519(secret, peer)\n", 2, []string{"x25519_share"}},
+		{"JavaScript class method", "class Kex {\n  async x25519Share(peer) {\n    return x25519.getSharedSecret(priv, peer)\n", 3, []string{"x25519Share", "Kex"}},
+		{"TypeScript method with a return type", "export class Kex {\n  private deriveX25519(peer: Uint8Array): Uint8Array {\n    return x25519.getSharedSecret(priv, peer)\n",
+			3, []string{"deriveX25519", "Kex"}},
+		{"a call with a callback is not a method", "class Kex {\n  run(function () {\n    x25519.getSharedSecret(priv, peer)\n", 3, []string{"Kex"}},
+		{"Java annotation on the method's line", "public class Gen\n{\n    @Override public byte[] x25519Agree(byte[] peer)\n    {\n        return agree(new X25519Agreement(), peer);\n",
+			5, []string{"x25519Agree", "Gen"}},
+		{"Java arrow label", "    switch (alg) {\n        case X25519 -> {\n            k = new X25519Agreement();\n", 3, []string{"case X25519 -> {"}},
 		{"statements are not declarations", "func f() {\n\tfor i := range xs {\n\t\tdefer close(i)\n\t\treturn encrypt(pub,\n\t\t\tecdh.X25519())\n",
 			5, []string{"f"}},
 	} {
@@ -593,5 +608,125 @@ func TestCaseLabelMultiLine(t *testing.T) {
 	cpp := bytes.Split([]byte("  switch (g) {\n  case Group::X25519MLKEM768:\n    f();\n"), []byte("\n"))
 	if got := scopeText(scopes(cpp, 3)); !slices.Equal(got, []string{"case Group::X25519MLKEM768:"}) {
 		t.Errorf("C++ label %q", got)
+	}
+}
+
+// TestHybridHalfReview covers the review of round 2: each case was a wrong
+// rule before its fix.
+func TestHybridHalfReview(t *testing.T) {
+	x := func(sym string) model.Finding { return kex("X25519", "", sym) }
+	for _, c := range []struct {
+		name string
+		src  string
+		at   []string // a line holding each X25519 call
+		want []string
+	}{
+		// 1. An outer hybrid scope wins over an inner classic-named helper.
+		{"classic-named helper in the hybrid's class", `class KexMLKEM768X25519:
+    def _classical_share(self):
+        return X25519PrivateKey.generate()
+`, []string{"X25519PrivateKey.generate"}, []string{RuleHybridHalf}},
+
+		// 2. "Hybrid" alone is also classical hybrid encryption (ECIES, HPKE).
+		{"hybrid without a PQ word", `// X25519MLKEM768 next to classical HPKE
+var suites = []tls.CurveID{tls.X25519}
+
+func eciesHybridEncrypt(pub []byte) {
+	k := ecdh.X25519()
+}
+
+func mlkemHybridEncrypt(pub []byte) {
+	h := ecdh.X25519()
+}
+`, []string{"k := ecdh.X25519()", "h := ecdh.X25519()"}, []string{"QR101", RuleHybridHalf}},
+
+		// 3. A default arm takes what the hybrid's label does not.
+		{"default arm in a hybrid-named function", `// x25519mlkem768
+func x25519MLKEM768Share(group CurveID) {
+	switch group {
+	case X25519MLKEM768:
+		h := ecdh.X25519()
+	case 1:
+		n := ecdh.X25519()
+	default:
+		s := ecdh.X25519()
+	}
+}
+`, []string{"h := ecdh.X25519()", "n := ecdh.X25519()", "s := ecdh.X25519()"}, []string{RuleHybridHalf, RuleHybridHalf, "QR101"}},
+		{"Python wildcard arm", `def share_mlkem768x25519(self, kind):
+    match kind:
+        case _:
+            return X25519PrivateKey.generate()
+`, []string{"X25519PrivateKey.generate"}, []string{"QR101"}},
+
+		// 4. A Go method's receiver type is a scope outside the method.
+		{"curve-named method on the hybrid's type", `// X25519MLKEM768
+func (k *X25519MLKEM768) x25519Share() []byte {
+	return ecdh.X25519()
+}
+`, []string{"return ecdh.X25519()"}, []string{RuleHybridHalf}},
+
+		// 5. A signature over several lines is read from its first line.
+		{"curve-named function, parameters on later lines", `// mlkem768x25519
+func x25519Share(
+	peer []byte,
+) []byte {
+	return ecdh.X25519()
+}
+`, []string{"return ecdh.X25519()"}, []string{"QR101"}},
+
+		// 6. Java's arrow labels name the classical group too.
+		{"Java case X25519 ->", `class Agree
+{
+    byte[] agree(int alg)
+    {
+        switch (alg)
+        {
+            case X25519 -> {
+                k = new X25519Agreement();
+            }
+            case MLKEM768_X25519 -> {
+                h = new X25519Agreement();
+            }
+        }
+    }
+}
+`, []string{"k = new X25519Agreement()", "h = new X25519Agreement()"}, []string{"QR101", RuleHybridHalf}},
+
+		// 7. Declarations in Rust, JavaScript and annotated Java.
+		{"Rust pub(crate) fn", `// mlkem768x25519
+pub(crate) fn x25519_share(peer: &[u8]) -> [u8; 32] {
+    x25519(secret, peer)
+}
+`, []string{"x25519(secret"}, []string{"QR101"}},
+		{"JavaScript class method", `// X25519MLKEM768
+class Kex {
+  x25519Share(peer) {
+    return x25519.getSharedSecret(priv, peer)
+  }
+}
+`, []string{"getSharedSecret"}, []string{"QR101"}},
+		{"Java annotation on the method's line", `// X25519MLKEM768
+public class Kex
+{
+    @Override public byte[] x25519Agree(byte[] peer)
+    {
+        return agree(new X25519Agreement(), peer);
+    }
+}
+`, []string{"new X25519Agreement()"}, []string{"QR101"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fs := []model.Finding{mlkem}
+			for _, s := range c.at {
+				fs = append(fs, at(x(s), lineOf(t, c.src, s)))
+			}
+			Refine([]byte(c.src), fs)
+			for i, f := range fs[1:] {
+				if f.RuleID != c.want[i] {
+					t.Errorf("%q (line %d): rule %s, want %s", c.at[i], f.Loc.StartLine, f.RuleID, c.want[i])
+				}
+			}
+		})
 	}
 }

@@ -15,11 +15,18 @@ All notable changes are listed here. Versions follow [semantic versioning](https
   The last two count only outside a class, function or `case` arm that names the hybrid. Java and Python build the hybrid's own half from them (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`). In a file that names both a hybrid and a standalone group, a call stays QR604 if its `case` label names the hybrid. A label split over lines is read whole. In Go's `crypto/tls/key_schedule.go`, the standalone X25519, P-256 and P-384 cases are QR101 again, and the three hybrid arms stay QR604. The first precision measurement had labelled the P-384 case a false positive.
   - **Score and verdict changes:** none on the 40 pinned repositories of the precision measurement. Go's KEX reason counts 24 classical sites instead of 21, and Bouncy Castle's 76 instead of 74, because its OpenPGP encryptor names `"X25519"`. See `docs/decisions.md`.
 - Whether a call is the classical half of a hybrid (QR604) is now decided by the code around the call, not only by its file. When a file computes ML-KEM and names the hybrid, qready reads the `case` labels and declarations around the call, innermost first:
-  - one that names the hybrid makes the call the half. Examples are `case X25519MLKEM768:`, `NewHybridRecipient`, Bouncy Castle's `generateMLKEMCompositeKeyPair` and paramiko's `class KexMLKEM768X25519`;
-  - one that names the classical side keeps it QR101. Examples are age's `NewClassicRecipient`, Bouncy Castle's `generateLegacyX25519KeyPair` and `case PublicKeyAlgorithmTags.X25519:`;
-  - a function named after the bare curve also keeps it QR101, unless a scope further out names the hybrid. Examples are wolfSSL's `X25519MakeKey` and Bouncy Castle's `generateX25519KeyPair`. paramiko's `_x25519_exchange` stays QR604, because it sits in the hybrid's class.
+  - **Names the hybrid:** a label or declaration that does makes the call the half. Examples are `case X25519MLKEM768:`, Bouncy Castle's `generateMLKEMCompositeKeyPair`, paramiko's `class KexMLKEM768X25519` and a Go method on the type `X25519MLKEM768`. `hybrid` or `composite` counts only with a post-quantum word beside it, because "hybrid encryption" is also classical ECIES or HPKE.
+  - **Classical label or default arm:** a label for the classical side keeps the call QR101, and so does a `default` arm. Examples are `case PublicKeyAlgorithmTags.X25519:` and Java's `case X25519 ->`.
+  - **Classical or curve-named declaration:** a declaration for the classical side, or one named after the bare curve, keeps the call QR101 unless a scope further out names the hybrid. Examples are age's `NewClassicRecipient`, Bouncy Castle's `generateLegacyX25519KeyPair` and `generateX25519KeyPair`, and wolfSSL's `X25519MakeKey`. paramiko's `_x25519_exchange` stays QR604, because it sits in the hybrid's class.
 
   Only when none of these is found does the file decide, as before. A qualified `case` value such as `PublicKeyAlgorithmTags.X25519` or `WOLFSSL_ECC_X25519` now also counts as a classical-only name.
+
+  Some forms are now read that were missed before:
+  - labels split over lines;
+  - signatures whose parameters run onto later lines;
+  - Rust's `pub(crate) fn`, `mod` and `impl`;
+  - JavaScript and TypeScript class methods;
+  - Java methods with an annotation on their line.
   - **Score and verdict changes:** none on the 40 pinned repositories. 13 findings go from QR604 back to QR101:
     - age: `tag.NewClassicRecipient`, `plugin.EncodeX25519Recipient` and two test helpers;
     - Bouncy Castle's OpenPGP: `generateX25519KeyPair`, `generateLegacyX25519KeyPair` and the `PublicKeyAlgorithmTags.X25519` arm of `decrypt`;

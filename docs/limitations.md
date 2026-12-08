@@ -14,21 +14,33 @@ qready is a static inventory and posture tool. It is useful because it is honest
   - *GitHub secrets.* A sealed box (`box.SealAnonymous`, PyNaCl `SealedBox`, `crypto_box_seal`) is reported as protocol-mandated, with fix "none-yet" and no penalty, only when its own file shows GitHub's secrets API. That means the `secrets/public-key` endpoint, go-github's or Octokit's public-key calls, or `github.EncryptedSecret`. A GitHub client behind a wrapper in another file is not seen.
   - *Other APIs.* Other third-party APIs that dictate a classical format are not recognised.
 - **Hybrid halves are judged by name.** The classical half of a hybrid the project implements itself (QR604, not scored) needs a file that computes ML-KEM and names the hybrid. Then the `case` labels and declarations around the call decide, innermost first:
-  - **Names the hybrid:** the call is the half. Examples are `case X25519MLKEM768:`, `NewHybridRecipient`, `generateMLKEMCompositeKeyPair` and paramiko's `class KexMLKEM768X25519`.
-  - **Names the classical side:** the call stays QR101. Examples are `case X25519:`, `case PublicKeyAlgorithmTags.X25519:`, `NewClassicRecipient` and `generateLegacyX25519KeyPair`.
-  - **Named after the bare curve:** a function such as `X25519MakeKey` keeps the call QR101 unless a scope further out names the hybrid.
+  - **Names the hybrid:** the call is the half. Examples:
+    - the labels `case X25519MLKEM768:` and Java's `case MLKEM768_X25519 ->`;
+    - the declarations `generateMLKEMCompositeKeyPair` and paramiko's `class KexMLKEM768X25519`;
+    - a Go method on the type `X25519MLKEM768`.
+
+    `hybrid` or `composite` counts only with a post-quantum word beside it (`MLKEMComposite`), because "hybrid encryption" is also classical ECIES or HPKE.
+  - **A label for the classical side, or the default arm:** the call stays QR101. Examples are `case X25519:`, `case PublicKeyAlgorithmTags.X25519:`, Java's `case X25519 ->`, `default:` and Python's `case _:`.
+  - **A declaration for the classical side or the bare curve:** the call is QR101 unless a scope further out names the hybrid. Examples are `NewClassicRecipient`, `generateLegacyX25519KeyPair` and `X25519MakeKey`. A `_classical_share` helper inside the hybrid's class is still the half.
+  - **A label that names neither,** such as `case 1:`, leaves the call to the scopes outside it.
 
   With none of these, the file decides. The call stays QR101 if the file names a classical-only method or TLS group on the curve, and is the half otherwise. This has these edges:
-  - *Scopes by indentation.* A scope is the nearest less-indented `case` label or declaration, up to 400 lines above the call. A label or declaration on the call's own line, or in a file indented against its nesting, is not seen.
+  - *Scopes by indentation.* A scope is the nearest less-indented `case` label or declaration, up to 400 lines above the call. A label split over lines is joined, and a signature whose parameters run onto later lines is read from its first line. A label or declaration on the call's own line, or in a file indented against its nesting, is not seen. These declarations are read:
+    - Go, Python, Rust (`pub(crate) fn`, `mod`, `impl`), Kotlin and JavaScript keywords;
+    - typed functions in C, C++, Java and C#, also with an annotation on the line;
+    - JavaScript and TypeScript class methods.
+
+    `impl Trait for Type` is read as the trait's name, and `impl<T>` is not read.
   - *Unnamed classical path.* Take a standalone X25519 exchange in a function whose name says nothing (`decrypt`, `keyShares`), in a file that names no classical-only method or group in a form qready reads. That call is taken for the half. The forms qready reads are:
     - the SSH method names;
     - Go's `tls.X25519`, `CurveP256` and `CurveP384`;
-    - `X25519` as a `case` value, also qualified (`PublicKeyAlgorithmTags.X25519`, `WOLFSSL_ECC_X25519`);
+    - `X25519` as a `case` value, also qualified (`PublicKeyAlgorithmTags.X25519`, `WOLFSSL_ECC_X25519`) and before Java's `->`;
     - `secp256r1` and `secp384r1`;
     - `"x25519"` as a string.
 
     The last two count only where the scopes around them do not name the hybrid, because Java and Python build the hybrid's own half from them (`KeyAgreement.getInstance("X25519")`, `ec.SECP256R1()`).
   - *Curve-named helpers.* A helper named after the curve that only the hybrid calls, such as a top-level `func x25519Share()`, stays QR101. qready does not see who calls it.
+  - *Default arms.* A `default` arm is read as classical even in a switch whose every arm is a hybrid.
   - *`if` arms.* A hybrid arm chosen by `if` is not told apart, since a condition can be negated. In a file that names both, its half stays QR101 unless a scope around it names the hybrid.
   - *Hybrid split across files.* The classical half keeps its QR101.
 - **PQ schemes outside ML-KEM/ML-DSA.** FrodoKEM, HQC, BIKE, Falcon and SLH-DSA are recognised by name in some places but have no complete algorithm registry entries yet.

@@ -538,16 +538,17 @@ The project implements a hybrid key exchange itself (for example
 paramiko's mlkem768x25519-sha256), and this classical key agreement is
 its classical half. The file computes ML-KEM and names a hybrid that
 pairs ML-KEM with this curve. The case labels and declarations around
-the call decide next, innermost first. One that names the hybrid
-(case X25519MLKEM768, NewHybridRecipient) makes the call the half. One
-that names the classical side (case X25519, NewClassicRecipient) keeps
-it QR101, and so does one named after the bare curve (X25519MakeKey)
+the call decide next, innermost first. A label or declaration that
+names the hybrid (case X25519MLKEM768, generateMLKEMCompositeKeyPair)
+makes the call the half. A label for the classical side (case X25519)
+or a default arm keeps it QR101. A declaration for the classical side
+or the bare curve (NewClassicRecipient, X25519MakeKey) keeps it QR101
 unless a scope further out names the hybrid. With no such scope, the
 file must name no classical-only method or TLS group on the curve
-(curve25519-sha256, Go's tls.X25519 or CurveP256, secp384r1). The
-hybrid as a whole resists a quantum attacker, so this call is not a
-site to migrate. It is listed for the inventory (CBOM)
-and is not penalised; the ML-KEM half is credited as QR600.
+(curve25519-sha256, Go's tls.X25519 or CurveP256, secp384r1 outside
+the hybrid's code). The hybrid as a whole resists a quantum attacker,
+so this call is not a site to migrate. It is listed for the inventory
+(CBOM) and is not penalised; the ML-KEM half is credited as QR600.
 
 **References:**
 - FIPS 203 ML-KEM (final 2024-08-13). https://csrc.nist.gov/pubs/fips/203/final
