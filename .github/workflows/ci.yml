@@ -39,7 +39,7 @@ jobs:
           awk '/^      run: \|/{f=1; n++; next} f && /^    - name:/{f=0} f && /^      [a-z]/{f=0} f{sub(/^        /,""); print > ("step" n ".sh")}' action/action.yml
           for s in step*.sh; do bash -n "$s"; done
           rm -f step*.sh
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
 
@@ -122,7 +122,7 @@ jobs:
         run: go run ./cmd/qready scan . --format text --format sarif --out-dir "$RUNNER_TEMP/qready" --no-color
       - name: Upload SARIF
         if: github.event_name == 'push'
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/qready/qready.sarif
           category: qready-self
